@@ -40,8 +40,7 @@ _Nothing in progress._
 - [ ] every key translated by the `translator` subagent; informal `ты`, common gamer terms
 - [ ] counts (`{count}`, `{ok}/{total}`, `{sent}`) read right for any number: `t()` has no plurals, so a
       label with a colon goes first (`Ответили: {ok} из {total}`); the count tests in test_i18n.py pass
-- [ ] `advice.nearest_region` points at the relay list by the check's name, like en.py, not "above"
-      (in the window the verdict sits above the rows)
+- [ ] `advice.nearest_region` names the relay check by its title, like hy and en (a test checks it)
 
 ### WL-50 · Find the default gateway (router) address
 `feature` · `P1` · `S` · NET · depends on: —

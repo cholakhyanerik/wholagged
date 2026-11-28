@@ -303,6 +303,13 @@ def test_report_advice_names_the_copy_button_as_the_window_shows_it(lang):
     assert t("gui.copy_report") in t("advice.report_to_isp")
 
 
+@pytest.mark.parametrize("lang", i18n.LANGUAGES)
+def test_region_advice_points_at_the_relay_check_by_its_title(lang):
+    # Not "see above": in the window the verdict sits above the check rows, in the report and the CLI below them.
+    i18n.set_language(lang)
+    assert t("check.relays.title") in t("advice.nearest_region")
+
+
 # The whole Armenian block (its full stop "։" too, which looks like a colon), Cyrillic, and the «» that hy and ru use.
 NOT_ENGLISH = re.compile(r"[԰-֏Ѐ-ӿ«»]")
 

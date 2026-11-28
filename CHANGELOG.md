@@ -4,6 +4,14 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.3.16] - 2026-11-29
+
+### Fixed
+- The "pick the nearest region" advice in Armenian told you to look for the relay list "above". In the
+  window the list sits below the verdict. The advice now names the check, «Valve-ի խաղային ցանց», so
+  it is right in the window, the copied report and the `--cli` output. A test keeps every language
+  pointing at the check by its title. (WL-27)
+
 ## [0.3.15] - 2026-11-29
 
 ### Added
@@ -309,6 +317,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.3.16]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.15...v0.3.16
 [0.3.15]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.13...v0.3.14
 [0.3.13]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.12...v0.3.13

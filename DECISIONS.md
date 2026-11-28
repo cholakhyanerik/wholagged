@@ -5,6 +5,12 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-11-29
 
+- **The Armenian `advice.nearest_region` fix is applied, as 0.3.16 (WL-27).** The owner allowed the
+  `hy.py` edit that the permission system had blocked for the translator (entry below). It shipped as its
+  own patch version, because 0.3.15 was already tagged. Like 0.3.15, it is tagged but not uploaded to
+  PyPI. A test now requires every language's text to contain `check.relays.title`, so the pointer can't
+  drift back to "above" or "below".
+
 - **WL-27 is a patch release, 0.3.15, and is tagged but not uploaded to PyPI (WL-27).** The English texts
   can't be picked yet (WL-30–32), so nothing a player sees changes. That follows WL-22 … WL-26, which also
   prepared the languages in patch versions. The next code release uploads it.

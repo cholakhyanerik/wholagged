@@ -152,7 +152,9 @@ MESSAGES: dict[str, str] = {
     "advice.close_downloads": "Փակիր download-ները և stream-ները",
     "advice.restart_router": "Վերագործարկիր router-ը",
     "advice.report_if_loss_on_cable": "Եթե cable-ով էլ է կորուստ, {report_to_isp}",
-    "advice.nearest_region": "Dota-ի matchmaking-ում ընտրիր ամենամոտ region-ը (relay-ների ցուցակը տես վերևում)",
+    "advice.nearest_region": (
+        "Dota-ի matchmaking-ում ընտրիր ամենամոտ region-ը (relay-ների ցուցակը տես «Valve-ի խաղային ցանց» տողում)"
+    ),
     "advice.network_hog": "Ստուգիր՝ արդյոք մեկ ուրիշը ցանցը չի ծանրաբեռնում",
     "advice.steam_restart": "Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր",
     "advice.verify_files": "Dota 2 → Properties → Installed Files → Verify integrity of game files",
