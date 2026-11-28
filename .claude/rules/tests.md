@@ -21,7 +21,9 @@ paths:
 - Each verdict branch has a scenario in `test_scenarios.py`.
 - Helpers are tested in `test_parsing.py` and `test_net_helpers.py`.
 - `test_i18n.py` covers `t()` and `Msg` (lookup, fallbacks, placeholders, rendering a finished run and
-  its verdict again) and checks that every catalogue uses the same placeholders as `hy`. It also scans `src/` (with `ast`) so
+  its verdict again) and checks that every catalogue uses the same placeholders as `hy`, that each one in
+  `COMPLETE_TRANSLATIONS` has exactly `hy`'s keys, and that ru/en never put a count right before a word
+  (ru: nor right after one). It also scans `src/` (with `ast`) so
   every `t("…")` / `Msg("…")` key is in `hy.py` with the right params, and fails on any Armenian letter in a
   package module outside `locales/`. The window's texts are tested from the catalogue (`WINDOW_HY` pins the
   Armenian words), never by importing `gui.py`: on the Linux runner Qt needs system libraries (WL-92).

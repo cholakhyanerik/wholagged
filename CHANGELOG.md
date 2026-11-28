@@ -4,6 +4,18 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.3.15] - 2026-11-29
+
+### Added
+- A full English translation of everything the app shows: the window, the checks, the verdicts, the advice,
+  the copied report and the `--cli` output. The app still starts in Armenian; picking the language
+  comes with the next language tasks. English is also what any language shows for a text it hasn't
+  translated yet. (WL-27)
+- For contributors: the tests now check that the English catalogue has exactly the Armenian keys, and
+  that Russian and English never put a count right before the noun it counts: with no plural forms in the
+  app, that would read "1 servers". In Russian, a count may not follow a verb that agrees with it either.
+  (WL-27)
+
 ## [0.3.14] - 2026-11-28
 
 ### Security
@@ -297,6 +309,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.3.15]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.13...v0.3.14
 [0.3.13]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.12...v0.3.13
 [0.3.12]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.11...v0.3.12

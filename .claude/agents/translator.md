@@ -11,8 +11,14 @@ and English (`en`). Read `CLAUDE.md`, `.claude/rules/i18n.md` and `.claude/rules
 
 ## Sources of truth
 - App strings: the catalogues `src/wholagged/locales/hy.py` (source), `ru.py` and `en.py` (`MESSAGES`
-  dicts, same keys and `{placeholders}` in all three). Strings not moved yet (WL-21 … WL-26) still live
-  inline in `checks.py`, `verdict.py`, `report.py`, `gui.py` and `__init__.py`.
+  dicts, same keys and `{placeholders}` in all three). Every user-facing string of the app is in them;
+  `en.py` has every `hy` key (a test checks the key set), `ru.py` gets them in WL-28.
+- English is every language's fallback, so a new `hy` key needs its `en` text in the same change.
+- Counts: `t()` has no plural forms. In ru and en a count never stands right before the noun it counts
+  (`{count} servers` is wrong for 1): put a label first (`servers: {count}`, `серверов: {count}`) or keep
+  the count alone in brackets. In Russian a verb or short adjective right before a count agrees with it
+  too (`Ответили {ok}` is wrong for 1): end the label with a colon (`Ответили: {ok} из {total}`).
+  `{ok} of {total}` / `{ok} из {total}` is fine. Tests check both, by parameter name.
 - Docs: `README.md` (English) is the source; `README.hy.md` and `README.ru.md` mirror it section by section,
   in the same short-list style. `alias/dota-netcheck/README.md` (the old name's PyPI page) has its English,
   Armenian and Russian parts in one file; keep them in step, with identical code blocks.

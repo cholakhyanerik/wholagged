@@ -35,15 +35,13 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-27 · English catalogue
-`feature` · `P1` · `S` · I18N · depends on: WL-21 … WL-26
-- [ ] every key translated by the `translator` subagent; reads naturally
-- [ ] counts (`{count}`, `{ok}/{total}`) are worded so they read right for any number: `t()` has no plurals
-
 ### WL-28 · Russian catalogue
 `feature` · `P1` · `S` · I18N · depends on: WL-21 … WL-26
 - [ ] every key translated by the `translator` subagent; informal `ты`, common gamer terms
-- [ ] counts (`{count}`, `{ok}/{total}`) are worded so they read right for any number: `t()` has no plurals
+- [ ] counts (`{count}`, `{ok}/{total}`, `{sent}`) read right for any number: `t()` has no plurals, so a
+      label with a colon goes first (`Ответили: {ok} из {total}`); the count tests in test_i18n.py pass
+- [ ] `advice.nearest_region` points at the relay list by the check's name, like en.py, not "above"
+      (in the window the verdict sits above the rows)
 
 ### WL-50 · Find the default gateway (router) address
 `feature` · `P1` · `S` · NET · depends on: —
@@ -81,8 +79,9 @@ approval, and SHA pinning is a convention, not enforced.
 - [ ] settings listed in CLAUDE.md rule 9 and `.claude/rules/ci.md`
 
 ### WL-29 · Test that the three catalogues are complete
-`test` · `P1` · `XS` · I18N · depends on: WL-27, WL-28
-- [ ] same key set in hy/ru/en (tests/test_i18n.py already checks placeholders against hy and empty texts)
+`test` · `P1` · `XS` · I18N · depends on: WL-28
+- [ ] `ru` joins `COMPLETE_TRANSLATIONS` in tests/test_i18n.py, so it has exactly hy's keys like `en`
+      (the counts, placeholder and empty-text checks already cover ru)
 
 ### WL-30 · Pick the language from the OS locale
 `feature` · `P1` · `XS` · I18N · depends on: WL-29

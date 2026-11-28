@@ -4,4 +4,222 @@ from __future__ import annotations
 
 MESSAGES: dict[str, str] = {
     "app.subtitle": "Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?",
+    # The six checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs
+    # (the window adds "…" after the hint while the check runs).
+    "check.internet.title": "Internet connection",
+    "check.internet.hint": "Connects to the Cloudflare, Google and Quad9 servers",
+    "check.dns.title": "DNS",
+    "check.dns.hint": "Resolves the Steam and Google addresses",
+    "check.steam_api.title": "Steam Web API",
+    "check.steam_api.hint": "Gets the list of login servers from Valve",
+    "check.steam_cm.title": "Steam login servers",
+    "check.steam_cm.hint": "Connects to the nearest Steam CM servers",
+    "check.dota_gc.title": "Dota 2 Game Coordinator",
+    "check.dota_gc.hint": "Asks the Web API for the GC version",
+    "check.relays.title": "Valve's game network",
+    "check.relays.hint": "Ping, packet loss and jitter to Valve's relays",
+    # Results of the checks, without a final full stop. {ms} is already formatted ("42 ms", "<1 ms"); {error} is
+    # one of the error.* texts or the system's own words for the error. `t()` has no plural forms, so a count
+    # ({count}, {ok}, {total}, {sent}) never stands right before the noun it counts: a label goes first
+    # ("login servers: {count}"), or the fraction stands alone in brackets ("({ok}/{total})").
+    "check.probe_failed": "{target} — failed ({error})",
+    "check.internet.fail": "No internet: couldn't connect to any outside server",
+    "check.internet.ok": "The internet works ({ok}/{total}, {ms})",
+    "check.dns.name_failed": "{name} — didn't resolve ({error})",
+    "check.dns.fail": "DNS isn't working: none of the addresses resolved",
+    "check.dns.some_failed": "Addresses that didn't resolve: {names}",
+    "check.dns.ok": "All addresses resolved ({ms})",
+    "check.steam_api.server_error": "Steam answered with an error ({error})",
+    "check.steam_api.cert_error": "Couldn't set up a secure (HTTPS) connection to Steam ({error})",
+    "check.steam_api.certificate": "Certificate: {reason}",
+    "check.steam_api.unreachable": "Couldn't reach the Steam Web API ({error})",
+    "check.steam_api.empty": "Steam answered, but the login server list is empty",
+    "check.steam_api.ok": "The Steam Web API answered ({ms}, login servers: {count})",
+    "check.steam_api.data_centers": "Nearest data centers: {dcs}",
+    # Steam login (CM) servers; the "web" texts are used when the CM list could not be fetched.
+    # check.steam_cm.partial: fewer than half of the servers answered.
+    "check.steam_cm.fallback": "Couldn't get the login server list, so Steam's web servers were checked instead",
+    "check.steam_cm.fail": "Couldn't connect to any Steam login server",
+    "check.steam_cm.web_fail": "Couldn't connect to any Steam web server",
+    "check.steam_cm.ok": "Steam login servers are reachable ({ok}/{total}, median {ms})",
+    "check.steam_cm.web_ok": "Steam web servers are reachable ({ok}/{total}, median {ms})",
+    "check.steam_cm.partial": "Only some servers are reachable ({ok}/{total})",
+    # Dota 2 Game Coordinator. {version} is Valve's version number.
+    "check.dota_gc.note": "Checked indirectly through the Web API; to be fully sure, look at steamstat.us",
+    "check.dota_gc.down": "The Dota GC isn't answering ({error})",
+    "check.dota_gc.unknown": "Couldn't check ({error})",
+    "check.dota_gc.bad_answer": "The answer isn't what we expected, so we can't tell",
+    "check.dota_gc.ok": "The Dota GC is answering ({ms})",
+    "check.dota_gc.ok_version": "The Dota GC is answering ({ms}, version {version})",
+    # Valve's game network (relays). {pop} is a relay site's name from Valve ("Frankfurt"); {loss} is a
+    # percentage, keep its ":.0f" (no decimals); {avg} and {jitter} are formatted like {ms}, or "—".
+    # {sent} is the number of pings sent to one relay (10 by default).
+    "check.relays.list_failed": "Couldn't get the relay list ({error})",
+    "check.relays.empty": "The relay list is empty",
+    "check.relays.routing": "Valve's relays don't answer ping, though the rest of the internet does",
+    "check.relays.checked": "Relays checked: {count}",
+    "check.relays.icmp_blocked": "ICMP ping seems to be blocked on this network, so we can't check the relays",
+    "check.relays.responded": "Relays that answered: {ok}/{total}",
+    "check.relays.quality": "{pop}: pings sent {sent}, loss {loss:.0f}%, average {avg}, jitter {jitter}",
+    "check.relays.lossy": "Packet loss {loss:.0f}%: the connection is unstable",
+    "check.relays.high_ping": "High ping: {ms} ({pop})",
+    "check.relays.jittery": "The ping jumps around (jitter {ms})",
+    "check.relays.ok": "Best: {pop}, {ms}, loss {loss:.0f}%",
+    # The runner: a check after a failed internet check, and a check that crashed (a bug in the app).
+    "check.skipped_no_internet": "Skipped because there's no internet",
+    "check.internal_error": "Internal error in the check: {error}",
+    # The verdict (`verdict.decide()`): one headline and one explanation per rule. {loss} is a raw percentage,
+    # keep its ":.0f" (no decimals); {ms} and {jitter} are already formatted like "187 ms". Headlines have no
+    # final full stop; explanations are full sentences that end with one.
+    "verdict.no_internet.headline": "The problem is your internet",
+    "verdict.no_internet.explanation": "Your computer can't connect to any outside server, not just Valve's.",
+    "verdict.dns.headline": "The problem is DNS",
+    "verdict.dns.explanation": (
+        "The internet works, but Steam's addresses don't resolve, so Dota can't find Valve's servers."
+    ),
+    "verdict.cert.headline": "The problem is the HTTPS certificate check",
+    "verdict.cert.explanation": (
+        "The internet works, but a secure (HTTPS) connection to Steam can't be set up "
+        "because the certificate check fails. This usually isn't a provider problem: "
+        "the cause is on your computer or on the network's sign-in page."
+    ),
+    "verdict.valve.headline": "The problem is most likely on Valve's side",
+    "verdict.valve.explanation": (
+        "Your connection gets through to Valve's servers, but Valve returns an error "
+        "or the Dota GC isn't answering. There's nothing to fix on your side."
+    ),
+    "verdict.unreachable.headline": "You can't reach Valve's servers",
+    "verdict.unreachable.explanation": (
+        "The internet works, but none of Steam's servers could be reached. "
+        "Either Steam is completely down, or your provider, a VPN or a firewall is blocking the way to Valve."
+    ),
+    "verdict.partial.headline": "Some of Valve's servers are blocked for you",
+    "verdict.partial.explanation": (
+        "Some Steam servers answer and some don't. This is usually caused by a firewall, a VPN "
+        "or your provider's routing."
+    ),
+    "verdict.routing.headline": "The route to Valve's game network is broken",
+    "verdict.routing.explanation": (
+        "Steam and the internet are reachable, but Valve's relay servers don't answer ping. "
+        "This is usually a routing problem at your provider."
+    ),
+    "verdict.lossy.headline": "The connection works, but it's unstable (packet loss)",
+    "verdict.lossy.explanation": (
+        "About {loss:.0f}% of packets get lost on the way to Valve's relay servers. "
+        "That's exactly what causes lag, disconnects and losing the connection to the GC."
+    ),
+    "verdict.high_ping.headline": "The connection works, but the ping is high",
+    "verdict.high_ping.explanation": (
+        "Your ping to Valve's nearest relay is {ms}. You can play, but you'll feel the lag."
+    ),
+    "verdict.jittery.headline": "The connection works, but the ping jumps around",
+    "verdict.jittery.explanation": (
+        "Jitter is {jitter}: the ping keeps jumping, and in the game that feels like rubber-banding."
+    ),
+    "verdict.pc.headline": "The network is fine, and Valve is answering too",
+    "verdict.pc.explanation": (
+        "The internet, DNS, Steam and Valve's game network all answer. "
+        'If Dota still says "Searching for Game Coordinator", '
+        "the problem is probably on your computer or in the Steam client."
+    ),
+    # Advice: things the user can do now, without a final full stop. One key per piece of advice, shared by the
+    # verdicts that give it. Phrases used inside other advice: {steamstat}, {hotspot} and {report_to_isp} are the
+    # whole text of the advice of the same name (advice.steamstat, …). Those three start with a capital letter
+    # and read on their own too, so the advice around them puts them at its start (followed by ";"), or after an
+    # arrow, a colon or a question.
+    # advice.report_to_isp quotes gui.copy_report exactly; quotes are straight double quotes throughout.
+    "advice.hotspot": (
+        "Hotspot test: connect your computer to your phone's mobile internet and check again. "
+        "If it works over the hotspot, the problem is with your home provider"
+    ),
+    "advice.steamstat": "Open steamstat.us and look at the Dota 2 Game Coordinator line",
+    "advice.report_to_isp": 'Click "Copy report" and send it to your provider\'s support: it\'s evidence, not a complaint',
+    "advice.router_power_cycle": "Check the router: turn it off for 30 seconds, then turn it back on",
+    "advice.wifi_try_cable": "If you're on Wi-Fi, try a cable or move closer to the router",
+    "advice.call_isp": "If there's still no internet after restarting the router, call your provider",
+    "advice.dns_change": "Change your DNS to 1.1.1.1 and 8.8.8.8 (Windows → Network adapter → IPv4 → DNS)",
+    "advice.dns_flush": "In cmd, run: ipconfig /flushdns",
+    "advice.dns_vpn_adblock": "If you use a VPN or an ad-blocking DNS (like AdGuard or Pi-hole), turn it off",
+    "advice.cert_clock": (
+        "Check your computer's time, date and time zone: with the wrong time, certificates are rejected"
+    ),
+    "advice.cert_antivirus": (
+        "Turn off HTTPS / SSL scanning (web shield) in your antivirus for now, then check again"
+    ),
+    "advice.cert_captive_portal": (
+        "If you're on hotel or café Wi-Fi, open a browser and sign in on the network's page"
+    ),
+    "advice.cert_macos_python": 'If your Python is from python.org, run "Install Certificates.command"',
+    "advice.steamstat_wait": "{steamstat}; if it's red there too, just wait",
+    "advice.valve_recovers": "Valve usually fixes it within a few minutes to an hour",
+    "advice.after_patch": "This often happens in the first hour after a patch",
+    "advice.steamstat_all_red": "{steamstat}; if everything is red, it's Valve's problem",
+    "advice.if_green_hotspot": "If it's green there → {hotspot}",
+    "advice.vpn_firewall_off": "Turn off your VPN and, for now, your antivirus firewall",
+    "advice.firewall_allow": "Allow steam.exe and dota2.exe through Windows Firewall",
+    "advice.vpn_proxy_off": "Turn off your VPN / proxy",
+    "advice.gaming_vpn": "A gaming VPN (route optimizer) can sometimes get around a bad route",
+    "advice.use_cable": "Connect with a cable instead of Wi-Fi",
+    "advice.close_downloads_torrents": "Close downloads, torrents and streams",
+    "advice.close_downloads": "Close downloads and streams",
+    "advice.restart_router": "Restart the router",
+    "advice.report_if_loss_on_cable": "Packet loss on a cable too? {report_to_isp}",
+    "advice.nearest_region": (
+        "Pick the nearest region in Dota's matchmaking (see the relay list under Valve's game network)"
+    ),
+    "advice.network_hog": "Check whether someone else is hogging the network",
+    "advice.steam_restart": "Quit Steam completely (Steam → Exit) and open it again",
+    "advice.verify_files": "Dota 2 → Properties → Installed Files → Verify integrity of game files",
+    "advice.clear_launch_options": "Dota 2 → Properties → clear the Launch Options",
+    "advice.vpn_off": "Turn off your VPN if it's on",
+    "advice.gc_unchecked": "The GC couldn't be checked directly: {steamstat}",
+    "advice.relays_icmp_blocked": "Relay ping wasn't checked (ICMP is blocked), so packet loss is unknown",
+    "advice.relays_unchecked": "Relay ping wasn't checked, so packet loss is unknown",
+    # Whose side the problem is on (`models.Side`), shown after report.side.
+    "side.you": "Your internet / connection",
+    "side.isp": "Your provider's route, a VPN or a firewall",
+    "side.valve": "Valve's servers",
+    "side.pc": "Your computer / the Steam client",
+    "side.unclear": "Valve or your provider (see the advice)",
+    # The window's short chip above the verdict, written in capitals as a badge.
+    "side.you.chip": "YOUR SIDE",
+    "side.isp.chip": "PROVIDER / ROUTE",
+    "side.valve.chip": "VALVE'S SIDE",
+    "side.pc.chip": "NETWORK IS FINE",
+    "side.unclear.chip": "VALVE OR PROVIDER",
+    # The window: a check row's state (`models.Status`, and status.running while the check runs).
+    "status.ok": "OK",
+    "status.warn": "Warning",
+    "status.fail": "Not working",
+    "status.skip": "Skipped",
+    "status.running": "Checking…",
+    # The window's buttons and the line next to the main button (gui.duration before a run, gui.ready after it).
+    # The code adds the ▸ / ▾ after gui.details and the ✓ after gui.copied; steamstat.us is a name and has no key.
+    # gui.outage_reports opens other players' outage reports for Dota 2 (isdown.app).
+    "gui.run": "Start check",
+    "gui.run_again": "Check again",
+    "gui.running": "Checking…",
+    "gui.duration": "About 10–20 seconds",
+    "gui.ready": "Done",
+    "gui.details": "Details",
+    "gui.copy_report": "Copy report",
+    "gui.copied": "Copied",
+    "gui.outage_reports": "Outage reports",
+    # Labels of the copied report and the --cli output; the code adds ": " and the value after each.
+    # report.verdict is written in capitals, as a heading. report.advice is also the window's title above the advice.
+    "report.time": "Time",
+    "report.system": "System",
+    "report.verdict": "VERDICT",
+    "report.side": "Whose side",
+    "report.advice": "What to do",
+    # --cli: shown after "wholagged <version> · Dota 2 — " while the checks run.
+    "cli.checking": "checking...",
+    # Short error words, lowercase, shown in brackets after what failed.
+    "error.timeout": "timed out",
+    "error.refused": "connection refused",
+    "error.reset": "connection reset",
+    "error.dns": "DNS lookup failed",
+    "error.ssl": "SSL error",
+    "error.too_big": "response too large",
+    "error.not_json": "response isn't JSON",
 }

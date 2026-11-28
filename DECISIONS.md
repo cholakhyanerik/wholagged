@@ -3,6 +3,32 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-11-29
+
+- **WL-27 is a patch release, 0.3.15, and is tagged but not uploaded to PyPI (WL-27).** The English texts
+  can't be picked yet (WL-30–32), so nothing a player sees changes. That follows WL-22 … WL-26, which also
+  prepared the languages in patch versions. The next code release uploads it.
+- **Counts are checked by parameter name (`COUNTS`: `count`, `ok`, `total`, `sent`) (WL-27).** `t()` has no
+  plural forms, so in ru and en a count must never stand right before the noun it counts. The parameter
+  name is the only thing that marks a count in a template. A test fails if one of the four names stops
+  being used, and a new count parameter is added to the list (`.claude/rules/i18n.md`). `of` / `из` may
+  stand next to a count, because neither agrees with the number. For Russian alone, a count may not come
+  right after a word either: a verb or short adjective there agrees with it ("Ответили 1"). English
+  past-tense verbs don't, so "pings sent {sent}" stays.
+- **English wording choices (WL-27):** "computer", not "PC", since macOS and Linux users see the texts too;
+  "provider", not "ISP", to match the rest of the app; "Done" for `gui.ready`, since it is only shown after
+  a run; "pings sent {sent}", since gamers read "pings 10" as a 10 ms ping; "DNS lookup failed" for
+  `error.dns`, which keeps the "DNS" of the Armenian text; "Addresses that didn't resolve: {names}", since
+  one name failing is the common case; straight double quotes throughout. `advice.report_to_isp` quotes the "Copy report" button exactly, and a test now keeps every
+  language's text naming the button the way the window shows it.
+- **English `advice.nearest_region` names the check instead of saying "above" (WL-27).** In the window the
+  verdict sits above the check rows, so Armenian's "see the relay list above" is right only in the report
+  and the CLI. The English text says "under Valve's game network". The same fix for `hy.py`, written by the
+  translator, was blocked by the permission system when the translator tried to apply it. It is waiting
+  for the owner: `(relay-ների ցուցակը տես «Valve-ի խաղային ցանց» տողում)`.
+- **WL-29 shrinks to adding `ru` to `COMPLETE_TRANSLATIONS` (WL-27).** The key-set test exists now and
+  covers `en`. The placeholder, format-spec, empty-text and count checks already run for `ru`.
+
 ## 2026-11-28
 
 - **WL-106 is done: the owner yanked wholagged 0.3.8, 0.3.11 and 0.3.12 (WL-106).** PyPI's JSON marks all

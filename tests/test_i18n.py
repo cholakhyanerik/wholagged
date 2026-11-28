@@ -284,6 +284,126 @@ def test_translations_keep_the_armenian_format_specs(lang):
             assert _fields(text) == _fields(source[key]), key
 
 
+# The translations that have every key so far. WL-28 fills ru.py; WL-29 adds "ru" here.
+COMPLETE_TRANSLATIONS = ["en"]
+
+
+@pytest.mark.parametrize("lang", COMPLETE_TRANSLATIONS)
+def test_translation_has_exactly_the_armenian_keys(lang):
+    source, messages = _messages("hy").keys(), _messages(lang).keys()
+    assert sorted(source - messages) == []  # missing: shown in the fallback language, or as the key itself
+    assert sorted(messages - source) == []  # extra: a misspelt key, or one the code no longer uses
+
+
+@pytest.mark.parametrize("lang", i18n.LANGUAGES)
+def test_report_advice_names_the_copy_button_as_the_window_shows_it(lang):
+    # "Press «Copy report»": a reworded button would send the player looking for a button that isn't there. Read
+    # with t(), as shown: a language with only one of the two texts would mix its button with English advice.
+    i18n.set_language(lang)
+    assert t("gui.copy_report") in t("advice.report_to_isp")
+
+
+# The whole Armenian block (its full stop "։" too, which looks like a colon), Cyrillic, and the «» that hy and ru use.
+NOT_ENGLISH = re.compile(r"[԰-֏Ѐ-ӿ«»]")
+
+
+def test_english_has_no_armenian_or_cyrillic_characters():
+    # English is every language's fallback: a stray character of another script would show up everywhere.
+    lines = Path(locales.__file__).with_name("en.py").read_text(encoding="utf-8").splitlines()
+    assert [f"{n}: {line.strip()}" for n, line in enumerate(lines, 1) if NOT_ENGLISH.search(line)] == []
+    assert NOT_ENGLISH.search(chr(0x589)) and NOT_ENGLISH.search("«")  # the Armenian full stop, the quotes
+
+
+# Parameters that hold a number of things. `t()` has no plural forms, so in ru and en a count never stands right
+# before the noun it counts ("{count} servers" is wrong for 1): a label goes first ("servers: {count}"), or the count
+# stands alone in brackets. In Russian a verb or a short adjective right before a count agrees with it too
+# ("Ответили 1" is wrong): there the label ends with a colon ("Ответили: {ok} из {total}"). A word that doesn't agree
+# with the number may stand next to it ("{ok} of {total}"). Armenian is not checked: its nouns stay singular after a
+# number, and its verbs don't agree with it.
+COUNTS = {"count", "ok", "total", "sent"}
+COUNT_JOINERS = {"of", "из"}
+_FIRST_WORD = re.compile(r"\s*([^\W\d_]+)")
+_LAST_WORD = re.compile(r"([^\W\d_]+)\s*$")
+
+
+def _counts_before_a_word(text: str) -> list[str]:
+    """Each count field in `text` that is followed by a word, such as `{total} servers`."""
+    found, previous = [], None
+    for literal, name, _, _ in string.Formatter().parse(text):  # `literal` is the text between `previous` and `name`
+        word = _FIRST_WORD.match(literal)
+        if previous in COUNTS and word and word[1].lower() not in COUNT_JOINERS:
+            found.append(f"{{{previous}}}{literal[: word.end()]}")
+        previous = name
+    return found
+
+
+def _counts_after_a_word(text: str) -> list[str]:
+    """Each count field in `text` that comes right after a word, such as `Ответили {ok}`."""
+    found = []
+    for literal, name, _, _ in string.Formatter().parse(text):  # `literal` is the text right before `name`
+        word = _LAST_WORD.search(literal)
+        if name in COUNTS and word and word[1].lower() not in COUNT_JOINERS:
+            found.append(f"{literal[word.start() :]}{{{name}}}")
+    return found
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("Steam answered ({ms}, {count} login servers)", ["{count} login"]),
+        ("Only {ok}/{total} servers reachable", ["{total} servers"]),
+        ("{ok} of {total} relays", ["{total} relays"]),
+        ("{pop}: {sent}\xa0pings", ["{sent}\xa0pings"]),  # any space, a no-break one too
+        ("{ok} из {total} серверов", ["{total} серверов"]),
+        ("{count}servers", ["{count}servers"]),
+        ("Steam answered ({ms}, login servers: {count})", []),
+        ("Internet works ({ok}/{total}, {ms})", []),
+        ("{ok} of {total}", []),
+        ("Ответили: {ok} из {total}", []),
+        ("Median {ms} over the rest", []),  # not a count
+        ("{count}", []),
+        ("{count} — 5 ms", []),
+    ],
+)
+def test_count_scan_finds_a_count_right_before_a_word(text, found):
+    assert _counts_before_a_word(text) == found
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("Ответили {ok} из {total}", ["Ответили {ok}"]),
+        ("Проверено\xa0{count}", ["Проверено\xa0{count}"]),  # any space, a no-break one too
+        ("Доступны только{ok}", ["только{ok}"]),
+        ("Ответили: {ok} из {total}", []),
+        ("Проверено релеев: {count}", []),
+        ("Интернет работает ({ok}/{total}, {ms})", []),
+        ("Медиана {ms}", []),  # not a count
+        ("{count}", []),
+    ],
+)
+def test_count_scan_finds_a_count_right_after_a_word(text, found):
+    assert _counts_after_a_word(text) == found
+
+
+@pytest.mark.parametrize("lang", ["ru", "en"])
+def test_no_count_right_before_a_word(lang):
+    found = {key: words for key, text in _messages(lang).items() if (words := _counts_before_a_word(text))}
+    assert found == {}
+
+
+def test_no_russian_count_right_after_a_word():
+    # English may: "pings sent {sent}" reads right for any number, a past-tense verb doesn't agree with it.
+    found = {key: words for key, text in _messages("ru").items() if (words := _counts_after_a_word(text))}
+    assert found == {}
+
+
+def test_every_count_parameter_is_still_used_by_the_armenian_texts():
+    # A count parameter renamed in the code and the catalogues would leave the check above looking for nothing.
+    used = set().union(*(_placeholders(text) for text in _messages("hy").values()))
+    assert used >= COUNTS
+
+
 # --- texts moved out of the code -----------------------------------------------------------------
 
 
@@ -1669,8 +1789,8 @@ def test_window_shows_the_same_armenian_words_as_before():
 @pytest.mark.parametrize("lang", i18n.LANGUAGES)
 def test_window_texts_carry_no_layout(lang):
     # A text that brought its own ▸ / ▾ / ✓ would show it twice, and a space or a line break would shift the label.
-    # ru and en may not have these keys yet (WL-27 / WL-28 translate them): then there is nothing to check there.
+    # ru may not have these keys yet (WL-28 translates them): then there is nothing to check there.
     texts = {key: text for key, text in _messages(lang).items() if _is_window_key(key)}
-    assert lang != "hy" or {*CHIP_KEYS, *STATUS_KEYS, "gui.details", "gui.copied"} <= texts.keys()  # the scan works
+    assert lang == "ru" or {*CHIP_KEYS, *STATUS_KEYS, "gui.details", "gui.copied"} <= texts.keys()  # the scan works
     assert [key for key, text in texts.items() if any(mark in text for mark in WINDOW_MARKS)] == []
     assert [key for key, text in texts.items() if text != text.strip() or len(text.splitlines()) != 1] == []
