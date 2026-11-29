@@ -5,6 +5,32 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-11-29
 
+- **Armenian wins if any Windows language setting names it (WL-30).** Three settings are read: the display
+  language, the regional format and the user's language list (Settings → Language, in the registry under
+  `HKCU\Control Panel\International\User Profile`, value `Languages`). Many Armenian players run
+  Windows with an English or Russian display language and regional format, because the Armenian display
+  language is only a partial pack. Armenian is then only in the list, where the Armenian keyboard puts it. The review of WL-30 found
+  exactly that on a typical Armenian setup (display and format `en-US`, list `en-US, ru, hy`), which the
+  first version turned to English. Otherwise the display language decides (on POSIX: `LANGUAGE`, then
+  `LC_ALL`, `LC_MESSAGES`, `LANG`), since it is what the user reads the system in. "Country or region"
+  (the GeoID) is not used: Russian speakers living in Armenia set it too. A Russian speaker with an
+  Armenian keyboard gets Armenian; WL-31 (`--lang`) and WL-32 (the switcher) let them change it.
+- **Windows reads the language through `kernel32`, not `locale` (WL-30).** `locale.getlocale()` on
+  Windows gives names like `Armenian_Armenia` and the ANSI code page, not `hy-AM`. `GetUserDefaultUILanguage`
+  + `LCIDToLocaleName` and `GetUserDefaultLocaleName` give BCP 47 names, cost microseconds, and need no
+  extra package. kernel32 loads from System32 only, like iphlpapi. The language list comes from `winreg`
+  (standard library), read once and capped at 32 names.
+- **`system_language()` catches any exception (WL-30 review).** It runs before the window or the CLI
+  exists, so an unexpected error there (a ctypes `ArgumentError`, a registry oddity) would stop the app
+  from starting. A failed detection only means English.
+- **`main()` sets the language; the module default stays `hy` (WL-30).** Picking it at import would make
+  the tests depend on the machine (`test_default_language_is_armenian`, the Armenian report layout) and
+  would read the OS in library use too.
+- **0.4.0 is a minor release, tagged but not uploaded to PyPI until WL-31 (WL-30).** This is the first
+  version where a player can see Russian or English. But an Armenian player whose computer has no
+  Armenian setting would lose Armenian, with no way back until `--lang` exists. Rule 4: they ship together,
+  so WL-31 moved to the top of To Do as P1.
+
 - **The Windows build uses PyInstaller in one-folder mode, packed into an MSIX; never onefile (WL-80).**
   Measured on this project on 2026-11-29: Python 3.15.2, PySide6 6.12, Windows 11 x64. The probe opens the
   main window offscreen and quits; start-up is the median of six runs after the first.

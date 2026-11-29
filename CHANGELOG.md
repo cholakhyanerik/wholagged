@@ -4,6 +4,17 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.4.0] - 2026-11-29
+
+### Added
+- The app now speaks your language: Armenian, Russian or English, picked from your computer's settings.
+  - It starts in Armenian if Armenian is your Windows display language, your regional format, or one of
+    the languages in Settings → Language (where the Armenian keyboard puts it).
+  - Otherwise your system's display language decides: Russian for Russian, Belarusian, Kazakh and Kyrgyz,
+    English for everything else.
+  - The window, the verdict, the advice, the copied report and the `--cli` output all follow it.
+  - Picking the language by hand comes next. (WL-30)
+
 ## [0.3.19] - 2026-11-29
 
 ### Changed
@@ -348,6 +359,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.4.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.19...v0.4.0
 [0.3.19]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.18...v0.3.19
 [0.3.18]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.17...v0.3.18
 [0.3.17]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.16...v0.3.17

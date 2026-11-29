@@ -20,8 +20,6 @@ wholagged is a small desktop tool that answers that one question in about 10–2
 
 It runs on Windows; macOS and Linux support is in progress.
 
-> **Note:** the app's interface is in Armenian. An Armenian version of this README is available in [README.hy.md](README.hy.md).
-
 ## Features
 
 - **One-click diagnosis.** Six checks run one after another; the window updates as each one finishes.
@@ -34,6 +32,12 @@ It runs on Windows; macOS and Linux support is in progress.
   - no console window flashing up;
   - the results don't depend on the Windows language.
 - **GUI or terminal.** A PySide6 window by default; `--cli` prints the same checks in the terminal.
+- **In your language.** Armenian, Russian or English, picked from your computer's language settings:
+  - Armenian if Armenian is your Windows display language, your regional format, or one of the languages
+    in Settings → Language (for example, because you type with the Armenian keyboard);
+  - otherwise your system's display language decides: Russian for Russian, Belarusian, Kazakh and Kyrgyz,
+    English for everything else.
+  - Picking the language by hand is planned.
 - **Quick links** to [steamstat.us](https://steamstat.us/) and [isdown.app](https://isdown.app/status/dota-2),
   to compare with what other players are seeing.
 

@@ -35,9 +35,11 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-30 · Pick the language from the OS locale
-`feature` · `P1` · `XS` · I18N · depends on: —
-- [ ] `hy*` → hy; `ru`, `be`, `kk`, `ky` → ru; anything else → en; unit tests
+### WL-31 · `--lang hy|ru|en` command-line option
+`feature` · `P1` · `XS` · I18N · depends on: WL-30
+Until it lands, a player whose computer isn't set to Armenian can't get Armenian back, so 0.4.0
+(WL-30) is not uploaded to PyPI before it.
+- [ ] works for `--cli` and for the window; invalid value prints the allowed ones
 
 ### WL-51 · New check "Home network": ping, loss and jitter to the router
 `feature` · `P1` · `S` · NET · depends on: WL-50
@@ -81,10 +83,6 @@ approval, and SHA pinning is a convention, not enforced.
       published release's tag can't be moved (WL-15 audit)
 - [ ] settings listed in CLAUDE.md rule 9 and `.claude/rules/ci.md`
 
-### WL-31 · `--lang hy|ru|en` command-line option
-`feature` · `P2` · `XS` · I18N · depends on: WL-30
-- [ ] works for `--cli` and for the window; invalid value prints the allowed ones
-
 ### WL-32 · Language switcher in the window header
 `ux` · `P1` · `S` · I18N · depends on: WL-30
 - [ ] ՀԱՅ / РУС / ENG control in the header, styled like the existing buttons
@@ -108,12 +106,19 @@ approval, and SHA pinning is a convention, not enforced.
 ### WL-35 · Russian README and language links in all READMEs
 `docs` · `P1` · `S` · I18N · depends on: WL-27
 - [ ] `README.ru.md` mirrors README.md; the language bar in all three files lists English · Հայերեն · Русский
-- [ ] the "interface is in Armenian" note is replaced by the list of UI languages
 
 ### WL-40 · Per-platform advice (Windows / macOS / Linux)
 `feature` · `P2` · `S` · XPLAT · depends on: WL-24
 - [ ] firewall, DNS-flush, adapter and process-name tips have macOS and Linux variants; tests per platform
 - [ ] README known issue "Advice is Windows-specific" removed
+
+### WL-107 · macOS: pick the language from the system settings, not only from `LANG`
+`feature` · `P2` · `XS` · XPLAT · depends on: —
+An app started outside a terminal (from Finder, or later as a `.app`) has no `LANG`, so `system_language()`
+gives English there. Terminal.app sets `LANG`, so `uvx wholagged` started from it is fine.
+- [ ] read the preferred languages (`AppleLanguages`: CoreFoundation via ctypes, or
+      `defaults read -g AppleLanguages` with a fixed argv and a timeout) when no POSIX variable names one;
+      unit tests with sample output
 
 ### WL-41 · Native unprivileged ICMP on Linux and macOS
 `feature` · `P2` · `S` · XPLAT · depends on: —

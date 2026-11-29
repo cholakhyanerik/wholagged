@@ -10,18 +10,30 @@ A field without a value stays visible as written (`{name}`, `{pops[0]}`, `{ms:.0
 
 Texts that outlive the moment they are made (check results, made in the worker thread) are `Msg` objects:
 strings that also keep their key and params, so `render()` can show them again after a language switch.
+
+`system_language()` picks the language from the computer's settings; `main()` sets it once at start.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import string
-from collections.abc import Mapping
+import sys
+from collections.abc import Iterable, Mapping
 from typing import Self
 
 LANGUAGES = ("hy", "ru", "en")  # the app's languages (CLAUDE.md rule 14)
-DEFAULT_LANGUAGE = "hy"  # the UI has been Armenian so far; WL-30 picks the language from the OS
+DEFAULT_LANGUAGE = "hy"  # until main() sets the computer's language; tests and library use keep this one
 FALLBACK_LANGUAGE = "en"
+# Locales whose speakers get Russian: Russian itself, and Belarusian, Kazakh and Kyrgyz, whose speakers
+# mostly read Russian too. Any other locale gets English.
+_RUSSIAN_READERS = frozenset({"ru", "be", "kk", "ky"})
+_LOCALE_LANGUAGE = re.compile(r"[-_.@]")  # "hy-AM", "ru_RU.UTF-8", "be_BY@latin": the language comes first
+_LOCALE_NAME_MAX_LENGTH = 85  # winnls.h
+_LANGUAGE_CODE_MAX_LENGTH = 8  # BCP 47: a primary language subtag has 2-8 letters
+_USER_LANGUAGES_SHOWN = 32  # Settings > Language rarely lists more than a few; bound the work anyway
+_LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800  # as in icmp.py; not imported, so i18n stays light
 
 _language = DEFAULT_LANGUAGE
 _catalogues: dict[str, Mapping[str, str]] = {}
@@ -42,6 +54,106 @@ def set_language(lang: str) -> None:
     if code not in LANGUAGES:
         raise ValueError(f"unknown language {lang!r}; use one of: {', '.join(LANGUAGES)}")
     _language = code
+
+
+def language_for_locale(name: object) -> str | None:
+    """The app language for one locale name ("hy-AM", "ru_RU.UTF-8", "en"), or None if it names no language."""
+    if not isinstance(name, str):
+        return None
+    code = _LOCALE_LANGUAGE.split(name.strip(), maxsplit=1)[0]
+    # ASCII is checked before lower(), which would turn the Kelvin sign U+212A into "k".
+    if not (code.isascii() and code.isalpha() and len(code) <= _LANGUAGE_CODE_MAX_LENGTH):
+        return None  # empty or garbage
+    code = code.lower()
+    if code in ("c", "posix"):
+        return None  # the C locale says nothing about the user's language
+    if code.startswith("hy"):  # hy, hye, hyw (Western Armenian)
+        return "hy"
+    return "ru" if code in _RUSSIAN_READERS else "en"
+
+
+def language_from_locales(names: Iterable[object]) -> str:
+    """Armenian if any of `names` is Armenian; otherwise the first one that names a language; else English.
+
+    Armenian wins from any position: many Armenian players run Windows with a Russian or English display
+    language but have Armenian in their regional format or their language list (Settings > Language), and
+    they are the app's first audience.
+    """
+    found = [lang for name in names if (lang := language_for_locale(name))]
+    if "hy" in found:
+        return "hy"
+    return found[0] if found else FALLBACK_LANGUAGE
+
+
+def system_language(platform: str = sys.platform) -> str:
+    """The app language for this computer's settings (one of LANGUAGES). Never raises."""
+    try:
+        names = _windows_locales() if platform == "win32" else _posix_locales(os.environ)
+    except Exception:  # noqa: BLE001 - no ctypes or kernel32, a missing export, anything: the app must start
+        names = []
+    return language_from_locales(names)
+
+
+def _posix_locales(env: Mapping[str, str]) -> list[str]:
+    """The message locales in gettext's order: the LANGUAGE list, then LC_ALL, LC_MESSAGES and LANG.
+
+    Unlike gettext, a variable that names no language (`LC_ALL=C`) doesn't stop the search: the next one
+    still counts, so a terminal's `C` doesn't hide the user's `LANG`.
+    """
+    return [*env.get("LANGUAGE", "").split(":"), env.get("LC_ALL", ""), env.get("LC_MESSAGES", ""), env.get("LANG", "")]
+
+
+def _windows_locales() -> list[str]:
+    """The Windows display language, the regional format, then the languages in Settings > Language.
+
+    The two sources fail on their own: without kernel32's names the language list still counts.
+    """
+    try:
+        names = _windows_ui_and_format()
+    except Exception:  # noqa: BLE001 - no ctypes or kernel32, a missing export: the list may still name it
+        names = []
+    return [*names, *_windows_user_languages()]
+
+
+def _windows_user_languages() -> list[str]:
+    """The user's language list (Settings > Language, as `Get-WinUserLanguageList` shows it), or [].
+
+    Many Armenian players keep an English or Russian display language and format, and Armenian is only in
+    this list (with its keyboard). The "Country or region" setting is not used: Russian speakers who live
+    in Armenia set it too.
+    """
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\International\User Profile") as key:
+            value, kind = winreg.QueryValueEx(key, "Languages")
+    except (ImportError, OSError):
+        return []
+    if kind != winreg.REG_MULTI_SZ or not isinstance(value, list):
+        return []
+    return [name for name in value[:_USER_LANGUAGES_SHOWN] if isinstance(name, str)]
+
+
+def _windows_ui_and_format() -> list[str]:
+    """The Windows display language, then the regional format ("Region" settings), as locale names."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", winmode=_LOAD_LIBRARY_SEARCH_SYSTEM32)
+    kernel32.GetUserDefaultUILanguage.argtypes = []
+    kernel32.GetUserDefaultUILanguage.restype = wintypes.WORD  # LANGID
+    kernel32.LCIDToLocaleName.argtypes = [wintypes.DWORD, wintypes.LPWSTR, ctypes.c_int, wintypes.DWORD]
+    kernel32.LCIDToLocaleName.restype = ctypes.c_int
+    kernel32.GetUserDefaultLocaleName.argtypes = [wintypes.LPWSTR, ctypes.c_int]
+    kernel32.GetUserDefaultLocaleName.restype = ctypes.c_int
+
+    names = []
+    buf = ctypes.create_unicode_buffer(_LOCALE_NAME_MAX_LENGTH)
+    if kernel32.LCIDToLocaleName(kernel32.GetUserDefaultUILanguage(), buf, _LOCALE_NAME_MAX_LENGTH, 0):
+        names.append(buf.value)
+    if kernel32.GetUserDefaultLocaleName(buf, _LOCALE_NAME_MAX_LENGTH):
+        names.append(buf.value)
+    return names
 
 
 def _load(lang: str) -> Mapping[str, str]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import ctypes
 import datetime as dt
 import importlib
 import pickle
@@ -14,7 +15,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -98,6 +99,586 @@ def test_only_the_needed_catalogues_are_loaded():
     t("no.such.key")
     assert set(i18n._catalogues) == {"ru", "en"}  # the fallback is loaded on the first miss
     assert i18n._catalogues["ru"] is _messages("ru")  # cached as is, no copy
+
+
+# --- the computer's language: system_language() and main() --------------------------------------
+
+# Windows SDK values, written out here so the tests don't just repeat i18n's own constants.
+LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800  # libloaderapi.h
+LOCALE_NAME_MAX_LENGTH = 85  # winnls.h
+LANGID_HY_AM = 0x042B
+LANGID_EN_US = 0x0409
+POSIX_LOCALE_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
+
+
+@pytest.mark.parametrize("name", ["hy", "hy-AM", "hy_AM.UTF-8", "HY-am", "hyw", "hye", " hy-AM\n", "hy_AM@latin"])
+def test_armenian_locale_names_give_armenian(name):
+    assert i18n.language_for_locale(name) == "hy"
+
+
+@pytest.mark.parametrize("name", ["ru", "ru-RU", "ru_RU.UTF-8", "RU_ru", "be-BY", "be_BY@latin", "kk-KZ", "ky-KG"])
+def test_russian_reader_locale_names_give_russian(name):
+    assert i18n.language_for_locale(name) == "ru"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "en",
+        "en-US",
+        "uk-UA",
+        "de",
+        "fr_FR",
+        "tr-TR",
+        "ka-GE",
+        "az-Latn-AZ",
+        "sr-Latn-RS",
+        "zh-Hans-CN",
+        "qps-ploc",
+        "abcdefgh",  # 8 letters: the longest language subtag BCP 47 allows
+        "abcdefgh-AM",
+    ],
+)
+def test_any_other_locale_name_gives_english(name):
+    assert i18n.language_for_locale(name) == "en"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "",
+        "  ",
+        "C",
+        "c",
+        "C.UTF-8",
+        "POSIX",
+        "posix",
+        ".UTF-8",  # a codeset without a language
+        "-AM",  # a region without a language
+        "123",
+        "hy1",
+        chr(0x570) + chr(0x575),  # the Armenian letters for "hy": not a locale code
+        chr(0xFF48) + chr(0xFF59),  # full-width "hy"
+        chr(0x212A) * 2,  # two Kelvin signs: lower() makes them ASCII "kk", which would read as Kazakh
+        chr(0x212A) + "y",  # lower() makes it "ky", which would read as Kyrgyz
+        "abcdefghi",  # 9 letters: longer than any language subtag
+        "hy" * 50,  # starts with "hy", but far too long to be a language code
+        None,
+        5,
+        b"hy",
+        ["hy"],
+    ],
+    ids=repr,
+)
+def test_locale_name_that_names_no_language_gives_none(name):
+    assert i18n.language_for_locale(name) is None
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["en-US", "hy-AM"], "hy"),  # Armenian wins from any position: an English Windows with an Armenian region
+        (["ru-RU", "hy"], "hy"),
+        (["ru-RU", "en-US", "", "hyw"], "hy"),
+        (["ru-RU", "en-US"], "ru"),  # otherwise the first name that names a language decides
+        (["en-US", "ru-RU"], "en"),
+        (["", "C", "ru"], "ru"),
+        ([None, 5, "POSIX", "kk-KZ", "en"], "ru"),
+        ([], "en"),  # nothing to go by: English
+        (["", "C.UTF-8", "POSIX", None], "en"),
+    ],
+)
+def test_language_from_locales_prefers_armenian_then_the_first_usable_name(names, expected):
+    assert i18n.language_from_locales(names) == expected
+
+
+def test_language_from_locales_takes_any_iterable():
+    assert i18n.language_from_locales(name for name in ("C", "en-US", "hy-AM")) == "hy"  # a generator
+    assert i18n.language_from_locales(iter(["ru_RU.UTF-8"])) == "ru"
+    assert i18n.language_from_locales(()) == "en"
+
+
+def test_posix_locales_follow_gettexts_order():
+    env = {"LANG": "d", "LC_MESSAGES": "c", "LC_ALL": "b", "LANGUAGE": "a1:a2", "LC_CTYPE": "x"}
+    assert i18n._posix_locales(env) == ["a1", "a2", "b", "c", "d"]  # LC_CTYPE is not a message locale
+
+
+def test_posix_locales_of_an_empty_environment_name_no_language():
+    names = i18n._posix_locales({})  # no KeyError
+    assert i18n.language_from_locales(names) == "en"
+
+
+@pytest.fixture
+def locale_env(monkeypatch):
+    """None of the locale variables this machine has; call the result to set the ones a test needs."""
+    for name in POSIX_LOCALE_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+    def set_env(**values: str) -> None:
+        for name, value in values.items():
+            monkeypatch.setenv(name, value)
+
+    return set_env
+
+
+def _must_not_be_called(*args: object, **kwargs: object):
+    raise AssertionError("called where it must not be")  # not one of the errors system_language() catches
+
+
+POSIX_ENV_CASES = {
+    "lang-armenian": ({"LANG": "hy_AM.UTF-8"}, "hy"),
+    "language-list-first": ({"LANGUAGE": "ru:en", "LANG": "en_US.UTF-8"}, "ru"),
+    "armenian-in-lc-all-beats-language": ({"LANGUAGE": "en", "LC_ALL": "hy_AM.UTF-8"}, "hy"),
+    "armenian-late-in-the-language-list": ({"LANGUAGE": "en_GB:hy", "LANG": "en_GB.UTF-8"}, "hy"),
+    "lc-messages-over-a-c-lang": ({"LC_MESSAGES": "ru_RU.UTF-8", "LANG": "C"}, "ru"),
+    "c-lc-all-names-nothing": ({"LC_ALL": "C", "LANG": "be_BY.UTF-8"}, "ru"),
+    "first-usable-decides": ({"LANGUAGE": "de_DE:ru_RU", "LANG": "ru_RU.UTF-8"}, "en"),
+    "nothing-set": ({}, "en"),
+    "c-utf8": ({"LANG": "C.UTF-8"}, "en"),
+    "posix": ({"LC_ALL": "POSIX"}, "en"),
+}
+
+
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+@pytest.mark.parametrize(("env", "expected"), POSIX_ENV_CASES.values(), ids=POSIX_ENV_CASES.keys())
+def test_posix_language_comes_from_the_locale_variables(monkeypatch, locale_env, platform, env, expected):
+    monkeypatch.setattr(i18n, "_windows_locales", _must_not_be_called)  # kernel32 is never asked off Windows
+    locale_env(**env)
+    assert i18n.system_language(platform=platform) == expected
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["en-US", "hy-AM"], "hy"),  # English Windows, Armenian regional format
+        (["ru-RU", "hy-AM"], "hy"),
+        (["hy-AM", "en-US"], "hy"),
+        (["ru-RU", "en-US"], "ru"),
+        (["en-US", "ru-RU"], "en"),  # the display language comes first
+        (["", "ru-RU"], "ru"),
+        ([], "en"),
+    ],
+)
+def test_windows_language_comes_from_the_display_language_then_the_region(monkeypatch, names, expected):
+    monkeypatch.setattr(i18n, "_windows_locales", lambda: names)
+    assert i18n.system_language(platform="win32") == expected
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        OSError(126, "The specified module could not be found"),
+        AttributeError("function 'LCIDToLocaleName' not found"),
+        ValueError("embedded null character"),
+        TypeError("an integer is required"),
+        RuntimeError("anything else"),
+        ctypes.ArgumentError("argument 1: TypeError: wrong type"),
+    ],
+    ids=["no-kernel32", "missing-export", "value-error", "type-error", "runtime-error", "ctypes-argument-error"],
+)
+def test_windows_failure_gives_english_instead_of_raising(monkeypatch, error):
+    def failing():
+        raise error
+
+    monkeypatch.setattr(i18n, "_windows_locales", failing)
+    assert i18n.system_language(platform="win32") == "en"
+
+
+def test_windows_never_reads_the_posix_locale_variables(monkeypatch, locale_env):
+    locale_env(LANGUAGE="hy", LC_ALL="hy_AM.UTF-8", LANG="hy_AM.UTF-8")  # as Git Bash or MSYS may set them
+    monkeypatch.setattr(i18n, "_windows_locales", lambda: ["en-US", "en-US"])
+    assert i18n.system_language(platform="win32") == "en"
+
+
+class _FakeExport:
+    """One kernel32 function: callable, and holds the argtypes and restype the loader declares."""
+
+    def __init__(self, func: Callable[..., int]) -> None:
+        self._func = func
+        self.argtypes = self.restype = None
+
+    def __call__(self, *args: object) -> int:
+        return self._func(*args)
+
+
+class _FakeKernel32:
+    """kernel32's three locale functions as winnls.h describes them: a name call writes into the caller's buffer.
+
+    A name given as None makes its call fail: it writes nothing and returns 0.
+    """
+
+    def __init__(self, ui_name: str | None = "hy-AM", region_name: str | None = "ru-RU", ui_langid=LANGID_HY_AM):
+        self.ui_name, self.region_name, self.ui_langid = ui_name, region_name, ui_langid
+        self.calls: list[tuple[object, ...]] = []
+        self.GetUserDefaultUILanguage = _FakeExport(lambda: self.ui_langid)
+        self.LCIDToLocaleName = _FakeExport(self._lcid_to_locale_name)
+        self.GetUserDefaultLocaleName = _FakeExport(self._user_default_locale_name)
+
+    def _lcid_to_locale_name(self, lcid, buf, size, flags):
+        self.calls.append(("LCIDToLocaleName", lcid, size, flags))
+        return self._write(buf, size, self.ui_name if lcid == self.ui_langid else None)
+
+    def _user_default_locale_name(self, buf, size):
+        self.calls.append(("GetUserDefaultLocaleName", size))
+        return self._write(buf, size, self.region_name)
+
+    @staticmethod
+    def _write(buf, size, name):
+        assert isinstance(buf, ctypes.Array)
+        assert size <= len(buf)  # never told to write past the end of the buffer
+        if name is None:
+            return 0
+        buf.value = name
+        return len(name) + 1  # the characters written, the terminating null included
+
+
+def _load_kernel32(monkeypatch, kernel32) -> list[tuple[str, int | None]]:
+    """Make `ctypes.WinDLL` give `kernel32`. Returns the (name, winmode) of every DLL load."""
+    loads = []
+
+    def fake_windll(name, mode=0, handle=None, use_errno=False, use_last_error=False, winmode=None):  # CDLL's
+        loads.append((name, winmode))
+        return kernel32
+
+    monkeypatch.setattr(ctypes, "WinDLL", fake_windll, raising=False)  # there is no WinDLL off Windows
+    return loads
+
+
+def _set_language_list(monkeypatch, *names: str) -> None:
+    """Make the Settings > Language list `names` (none: empty), so a test never reads this PC's registry."""
+    monkeypatch.setattr(i18n, "_windows_user_languages", lambda: list(names))
+
+
+def test_windows_ui_and_format_loads_kernel32_from_system32_only(monkeypatch):
+    kernel32 = _FakeKernel32()
+    loads = _load_kernel32(monkeypatch, kernel32)
+    assert i18n._windows_ui_and_format() == ["hy-AM", "ru-RU"]  # the display language, then the regional format
+    assert loads == [("kernel32", LOAD_LIBRARY_SEARCH_SYSTEM32)]
+    assert kernel32.calls == [
+        ("LCIDToLocaleName", LANGID_HY_AM, LOCALE_NAME_MAX_LENGTH, 0),  # the display language's LANGID as an LCID
+        ("GetUserDefaultLocaleName", LOCALE_NAME_MAX_LENGTH),
+    ]
+
+
+def test_windows_ui_and_format_declares_each_kernel32_prototype(monkeypatch):
+    # GetUserDefaultUILanguage returns a WORD: read as a whole int, its LANGID could carry garbage upper bits.
+    from ctypes import wintypes
+
+    kernel32 = _FakeKernel32()
+    _load_kernel32(monkeypatch, kernel32)
+    i18n._windows_ui_and_format()
+    names = ("GetUserDefaultUILanguage", "LCIDToLocaleName", "GetUserDefaultLocaleName")
+    prototypes = {name: (getattr(kernel32, name).argtypes, getattr(kernel32, name).restype) for name in names}
+    assert prototypes == {
+        "GetUserDefaultUILanguage": ([], wintypes.WORD),
+        "LCIDToLocaleName": ([wintypes.DWORD, wintypes.LPWSTR, ctypes.c_int, wintypes.DWORD], ctypes.c_int),
+        "GetUserDefaultLocaleName": ([wintypes.LPWSTR, ctypes.c_int], ctypes.c_int),
+    }
+
+
+@pytest.mark.parametrize(
+    ("ui_name", "region_name", "expected"),
+    [
+        (None, None, []),
+        (None, "ru-RU", ["ru-RU"]),
+        ("hy-AM", None, ["hy-AM"]),  # the buffer still holds the display language: it isn't taken twice
+    ],
+    ids=["both-fail", "display-language-fails", "region-fails"],
+)
+def test_windows_ui_and_format_leaves_out_a_call_that_fails(monkeypatch, ui_name, region_name, expected):
+    _load_kernel32(monkeypatch, _FakeKernel32(ui_name=ui_name, region_name=region_name))
+    assert i18n._windows_ui_and_format() == expected
+
+
+def test_system_language_on_windows_reads_kernel32(monkeypatch, locale_env):
+    # The whole chain, on any OS: an English Windows with an Armenian regional format. No locale variable is set
+    # and the language list is empty, so the Armenian can only come from kernel32.
+    _load_kernel32(monkeypatch, _FakeKernel32(ui_name="en-US", region_name="hy-AM", ui_langid=LANGID_EN_US))
+    _set_language_list(monkeypatch)
+    assert i18n.system_language(platform="win32") == "hy"
+
+
+def test_windows_without_windll_gives_english(monkeypatch):
+    monkeypatch.delattr(ctypes, "WinDLL", raising=False)  # AttributeError, as on a ctypes without WinDLL
+    _set_language_list(monkeypatch)
+    assert i18n.system_language(platform="win32") == "en"
+
+
+def test_windows_kernel32_that_does_not_load_gives_english(monkeypatch):
+    def failing_windll(name, mode=0, handle=None, use_errno=False, use_last_error=False, winmode=None):
+        raise OSError(126, "The specified module could not be found")
+
+    monkeypatch.setattr(ctypes, "WinDLL", failing_windll, raising=False)
+    _set_language_list(monkeypatch)
+    assert i18n.system_language(platform="win32") == "en"
+
+
+@pytest.mark.parametrize("missing", ["GetUserDefaultUILanguage", "LCIDToLocaleName", "GetUserDefaultLocaleName"])
+def test_windows_kernel32_without_an_export_gives_english(monkeypatch, missing):
+    kernel32 = _FakeKernel32(ui_name="hy-AM", region_name="hy-AM")
+    delattr(kernel32, missing)  # what ctypes raises for an export the DLL doesn't have: AttributeError
+    _load_kernel32(monkeypatch, kernel32)
+    _set_language_list(monkeypatch)
+    assert i18n.system_language(platform="win32") == "en"
+
+
+def test_windows_without_ctypes_gives_english_instead_of_raising(monkeypatch):
+    # main() asks before anything else, so a raise here stops the app from starting at all.
+    monkeypatch.setitem(sys.modules, "ctypes", None)  # a Python without ctypes: `import ctypes` raises ImportError
+    _set_language_list(monkeypatch)
+    assert i18n.system_language(platform="win32") == "en"
+
+
+# The Settings > Language list, read from the registry.
+USER_PROFILE_KEY = r"Control Panel\International\User Profile"
+
+
+class _FakeRegistryKey:
+    """An open key: a context manager that counts how often it was closed."""
+
+    def __init__(self, registry: _FakeWinreg) -> None:
+        self.registry = registry
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.registry.closed += 1
+
+
+class _FakeWinreg(ModuleType):
+    """`winreg` with one value, `Languages`, as Windows stores it (REG_MULTI_SZ: a list of str).
+
+    `open_error` / `query_error` are raised by OpenKey / QueryValueEx, as for a key or value that isn't there.
+    """
+
+    HKEY_CURRENT_USER = 0x80000001  # winreg's own values
+    KEY_READ = 0x20019
+    REG_SZ = 1
+    REG_MULTI_SZ = 7
+
+    def __init__(self, value=("en-US", "ru", "hy"), kind=REG_MULTI_SZ, open_error=None, query_error=None) -> None:
+        super().__init__("winreg")
+        self.value = list(value) if isinstance(value, tuple) else value
+        self.kind, self.open_error, self.query_error = kind, open_error, query_error
+        self.opened: list[tuple[int, str, int]] = []
+        self.queried: list[tuple[_FakeRegistryKey, str]] = []
+        self.closed = 0
+
+    def OpenKey(self, key, sub_key, reserved=0, access=KEY_READ):  # winreg.OpenKey's signature
+        self.opened.append((key, sub_key, access))
+        if self.open_error:
+            raise self.open_error
+        return _FakeRegistryKey(self)
+
+    def QueryValueEx(self, key, value_name):
+        self.queried.append((key, value_name))
+        if self.query_error:
+            raise self.query_error
+        return self.value, self.kind
+
+
+def _use_winreg(monkeypatch, registry: _FakeWinreg | None) -> _FakeWinreg | None:
+    """Put `registry` in place of winreg; None makes `import winreg` fail, as off Windows."""
+    monkeypatch.setitem(sys.modules, "winreg", registry)
+    return registry
+
+
+def test_windows_user_languages_reads_the_language_list_from_the_users_profile(monkeypatch):
+    registry = _use_winreg(monkeypatch, _FakeWinreg(value=["en-US", "ru", "hy"]))
+    assert i18n._windows_user_languages() == ["en-US", "ru", "hy"]
+    assert registry.opened == [(registry.HKEY_CURRENT_USER, USER_PROFILE_KEY, registry.KEY_READ)]  # read only
+    [(key, value_name)] = registry.queried
+    assert isinstance(key, _FakeRegistryKey)  # the key OpenKey gave
+    assert value_name == "Languages"
+    assert registry.closed == 1
+
+
+def test_windows_user_languages_without_the_key_is_empty(monkeypatch):
+    error = FileNotFoundError(2, "The system cannot find the file specified")
+    registry = _use_winreg(monkeypatch, _FakeWinreg(open_error=error))
+    assert i18n._windows_user_languages() == []
+    assert registry.queried == []
+
+
+def test_windows_user_languages_that_cannot_be_read_are_empty(monkeypatch):
+    registry = _use_winreg(monkeypatch, _FakeWinreg(query_error=OSError(5, "Access is denied")))
+    assert i18n._windows_user_languages() == []
+    assert registry.closed == 1  # the key is closed although the read failed
+
+
+@pytest.mark.parametrize(
+    ("value", "kind"),
+    [
+        ("hy-AM", _FakeWinreg.REG_SZ),  # one string, not a list
+        (["hy-AM"], _FakeWinreg.REG_SZ),  # a list, but the wrong kind of value
+        ("hy-AM", _FakeWinreg.REG_MULTI_SZ),  # the right kind, but not a list
+        (None, _FakeWinreg.REG_MULTI_SZ),
+    ],
+    ids=["reg-sz", "list-as-reg-sz", "multi-sz-not-a-list", "multi-sz-none"],
+)
+def test_windows_user_languages_of_another_kind_are_empty(monkeypatch, value, kind):
+    _use_winreg(monkeypatch, _FakeWinreg(value=value, kind=kind))
+    assert i18n._windows_user_languages() == []
+
+
+def test_windows_user_languages_drop_items_that_are_not_str(monkeypatch):
+    _use_winreg(monkeypatch, _FakeWinreg(value=["hy", None, 5, b"ru", ["ru"], "ru-RU"]))
+    assert i18n._windows_user_languages() == ["hy", "ru-RU"]
+
+
+def test_windows_user_languages_keep_only_the_first_32(monkeypatch):
+    _use_winreg(monkeypatch, _FakeWinreg(value=["en-US"] * 32 + ["hy-AM"]))
+    assert i18n._windows_user_languages() == ["en-US"] * 32  # the 33rd is never looked at
+
+
+def test_windows_user_languages_without_winreg_are_empty(monkeypatch):
+    _use_winreg(monkeypatch, None)  # `import winreg` raises ImportError, as off Windows
+    assert i18n._windows_user_languages() == []
+
+
+# The display language and the format, then the language list.
+
+
+def test_windows_locales_are_kernel32s_names_then_the_language_list(monkeypatch):
+    monkeypatch.setattr(i18n, "_windows_ui_and_format", lambda: ["en-US", "ru-RU"])
+    _set_language_list(monkeypatch, "ru", "hy")
+    assert i18n._windows_locales() == ["en-US", "ru-RU", "ru", "hy"]
+
+
+@pytest.mark.parametrize(
+    ("ui_and_format", "language_list", "expected"),
+    [
+        (["en-US", "en-US"], ["en-US", "ru", "hy"], "hy"),  # Armenian only in the list: still Armenian
+        (["en-US", "en-US"], ["ru-RU"], "en"),  # between ru and en, the display language still decides
+        (["ru-RU", "en-US"], ["en-US"], "ru"),
+        ([], ["ru-RU", "en-US"], "ru"),  # kernel32 gave nothing: the list's first usable name decides
+    ],
+)
+def test_windows_language_list_adds_armenian_but_does_not_override_the_display_language(
+    monkeypatch, ui_and_format, language_list, expected
+):
+    monkeypatch.setattr(i18n, "_windows_ui_and_format", lambda: ui_and_format)
+    _set_language_list(monkeypatch, *language_list)
+    assert i18n.system_language(platform="win32") == expected
+
+
+@pytest.mark.parametrize(
+    "registry",
+    [_FakeWinreg(open_error=FileNotFoundError(2, "not found")), _FakeWinreg(query_error=OSError(5, "denied")), None],
+    ids=["no-key", "unreadable", "no-winreg"],
+)
+def test_windows_registry_failure_keeps_kernel32s_names(monkeypatch, registry):
+    _use_winreg(monkeypatch, registry)
+    monkeypatch.setattr(i18n, "_windows_ui_and_format", lambda: ["ru-RU", "en-US"])
+    assert i18n._windows_locales() == ["ru-RU", "en-US"]
+    assert i18n.system_language(platform="win32") == "ru"
+
+
+@pytest.mark.parametrize("error", [OSError(126, "no kernel32"), AttributeError("GetUserDefaultUILanguage"), ImportError("ctypes")])
+def test_windows_kernel32_failure_keeps_the_language_list(monkeypatch, error):
+    def fail():
+        raise error
+
+    monkeypatch.setattr(i18n, "_windows_ui_and_format", fail)
+    _set_language_list(monkeypatch, "en-US", "ru", "hy")
+    assert i18n._windows_locales() == ["en-US", "ru", "hy"]
+    assert i18n.system_language(platform="win32") == "hy"
+
+
+def test_system_language_on_windows_reads_kernel32_and_the_registry(monkeypatch, locale_env):
+    # The whole chain, on any OS: English display language and format, Armenian only in the language list.
+    _load_kernel32(monkeypatch, _FakeKernel32(ui_name="en-US", region_name="en-US", ui_langid=LANGID_EN_US))
+    registry = _use_winreg(monkeypatch, _FakeWinreg(value=["en-US", "ru", "hy"]))
+    assert i18n.system_language(platform="win32") == "hy"
+    assert registry.closed == 1
+
+
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="reads this PC's real language settings")
+
+
+@windows_only
+def test_real_windows_locales_are_kernel32s_names_then_the_language_list():
+    # The shape only: which names come back depends on the machine.
+    ui_and_format = i18n._windows_ui_and_format()
+    language_list = i18n._windows_user_languages()
+    names = i18n._windows_locales()
+    assert type(names) is list
+    assert all(type(name) is str for name in names), names
+    assert len(ui_and_format) <= 2
+    assert len(names) <= 2 + 32
+    assert names[: len(ui_and_format)] == ui_and_format
+    assert names[len(ui_and_format) :] == language_list
+    for name in ui_and_format:
+        assert name, names
+        assert i18n.language_for_locale(name) in i18n.LANGUAGES, names  # a real locale name, not garbage
+
+
+@windows_only
+def test_real_windows_user_languages_are_a_list_of_names():
+    names = i18n._windows_user_languages()
+    assert type(names) is list
+    assert len(names) <= 32
+    for name in names:
+        assert type(name) is str, names
+        assert i18n.language_for_locale(name) in (*i18n.LANGUAGES, None), names
+
+
+def test_real_system_language_is_one_of_the_app_languages():
+    # Every OS: Windows asks kernel32 and the registry, elsewhere the locale variables are read. Which language
+    # comes back depends on the machine.
+    assert i18n.system_language() in i18n.LANGUAGES
+
+
+def _import_time_calls(node: ast.AST, name: str) -> list[int]:
+    """The lines where `name(...)` runs on import: anywhere but in the body of a function or a lambda."""
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda):
+        decorators = getattr(node, "decorator_list", [])
+        children = [*decorators, *node.args.defaults, *filter(None, node.args.kw_defaults)]  # these run on import
+    else:
+        children = list(ast.iter_child_nodes(node))
+    func = node.func if isinstance(node, ast.Call) else None
+    here = [node.lineno] if func is not None and getattr(func, "id", getattr(func, "attr", None)) == name else []
+    return here + [line for child in children for line in _import_time_calls(child, name)]
+
+
+def test_system_language_is_asked_only_when_the_app_starts():
+    # Asked on import, the language would depend on the machine the tests (or a library user) run on.
+    sample = "a = system_language()\ndef f(b=i18n.system_language()):\n    return system_language()\n"
+    assert _import_time_calls(ast.parse(sample), "system_language") == [1, 2]  # the scan works
+    trees = {_module_id(path): ast.parse(path.read_text(encoding="utf-8")) for path in _package_modules()}
+    found = {where: lines for where, tree in trees.items() if (lines := _import_time_calls(tree, "system_language"))}
+    assert found == {}
+    in_main = [node for node in ast.walk(trees["__init__.py"]) if getattr(node, "id", None) == "system_language"]
+    assert in_main  # main()'s call is in the scanned code
+
+
+def test_main_sets_the_computers_language_before_the_cli_runs(monkeypatch):
+    seen = []
+
+    def fake_cli():
+        seen.append(i18n.get_language())
+        return 0
+
+    monkeypatch.setattr(i18n, "system_language", lambda: "ru")
+    monkeypatch.setattr(wholagged, "run_cli", fake_cli)
+    monkeypatch.setattr(sys, "argv", ["wholagged", "--cli"])
+    assert i18n.get_language() == "hy"
+    assert wholagged.main() == 0
+    assert seen == ["ru"]
+
+
+def test_main_sets_the_computers_language_before_the_window_opens(monkeypatch):
+    # A stand-in for gui.py: importing the real one needs PySide6 and, on a Linux runner, Qt's system libraries.
+    seen = []
+    gui = ModuleType("wholagged.gui")
+    gui.run_gui = lambda: seen.append(i18n.get_language()) or 3
+    monkeypatch.setitem(sys.modules, "wholagged.gui", gui)
+    monkeypatch.setattr(i18n, "system_language", lambda: "en")
+    monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
+    monkeypatch.setattr(sys, "argv", ["wholagged"])
+    assert wholagged.main() == 3
+    assert seen == ["en"]
 
 
 # --- placeholders --------------------------------------------------------------------------------

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-__version__ = "0.3.19"
+__version__ = "0.4.0"
 APP_NAME = "wholagged"  # the product name shown in the window, the CLI and the report
 
 
@@ -34,6 +34,9 @@ def run_cli() -> int:
 
 
 def main() -> int:
+    from .i18n import set_language, system_language
+
+    set_language(system_language())  # once, before any text is shown
     if "--cli" in sys.argv[1:]:
         return run_cli()
     from .gui import run_gui
