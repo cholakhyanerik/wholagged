@@ -35,13 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-28 · Russian catalogue
-`feature` · `P1` · `S` · I18N · depends on: WL-21 … WL-26
-- [ ] every key translated by the `translator` subagent; informal `ты`, common gamer terms
-- [ ] counts (`{count}`, `{ok}/{total}`, `{sent}`) read right for any number: `t()` has no plurals, so a
-      label with a colon goes first (`Ответили: {ok} из {total}`); the count tests in test_i18n.py pass
-- [ ] `advice.nearest_region` names the relay check by its title, like hy and en (a test checks it)
-
 ### WL-50 · Find the default gateway (router) address
 `feature` · `P1` · `S` · NET · depends on: —
 Needed to separate Wi-Fi/router problems from provider problems.
@@ -77,13 +70,8 @@ approval, and SHA pinning is a convention, not enforced.
       published release's tag can't be moved (WL-15 audit)
 - [ ] settings listed in CLAUDE.md rule 9 and `.claude/rules/ci.md`
 
-### WL-29 · Test that the three catalogues are complete
-`test` · `P1` · `XS` · I18N · depends on: WL-28
-- [ ] `ru` joins `COMPLETE_TRANSLATIONS` in tests/test_i18n.py, so it has exactly hy's keys like `en`
-      (the counts, placeholder and empty-text checks already cover ru)
-
 ### WL-30 · Pick the language from the OS locale
-`feature` · `P1` · `XS` · I18N · depends on: WL-29
+`feature` · `P1` · `XS` · I18N · depends on: —
 - [ ] `hy*` → hy; `ru`, `be`, `kk`, `ky` → ru; anything else → en; unit tests
 
 ### WL-31 · `--lang hy|ru|en` command-line option

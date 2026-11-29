@@ -12,7 +12,7 @@ and English (`en`). Read `CLAUDE.md`, `.claude/rules/i18n.md` and `.claude/rules
 ## Sources of truth
 - App strings: the catalogues `src/wholagged/locales/hy.py` (source), `ru.py` and `en.py` (`MESSAGES`
   dicts, same keys and `{placeholders}` in all three). Every user-facing string of the app is in them;
-  `en.py` has every `hy` key (a test checks the key set), `ru.py` gets them in WL-28.
+  `ru.py` and `en.py` have exactly the `hy` keys (a test checks the key sets).
 - English is every language's fallback, so a new `hy` key needs its `en` text in the same change.
 - Counts: `t()` has no plural forms. In ru and en a count never stands right before the noun it counts
   (`{count} servers` is wrong for 1): put a label first (`servers: {count}`, `серверов: {count}`) or keep

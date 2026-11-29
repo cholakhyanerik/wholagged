@@ -284,8 +284,8 @@ def test_translations_keep_the_armenian_format_specs(lang):
             assert _fields(text) == _fields(source[key]), key
 
 
-# The translations that have every key so far. WL-28 fills ru.py; WL-29 adds "ru" here.
-COMPLETE_TRANSLATIONS = ["en"]
+# The translations that must have every key: all of them but the Armenian source, a new language too.
+COMPLETE_TRANSLATIONS = [lang for lang in i18n.LANGUAGES if lang != "hy"]
 
 
 @pytest.mark.parametrize("lang", COMPLETE_TRANSLATIONS)
@@ -1796,8 +1796,7 @@ def test_window_shows_the_same_armenian_words_as_before():
 @pytest.mark.parametrize("lang", i18n.LANGUAGES)
 def test_window_texts_carry_no_layout(lang):
     # A text that brought its own ▸ / ▾ / ✓ would show it twice, and a space or a line break would shift the label.
-    # ru may not have these keys yet (WL-28 translates them): then there is nothing to check there.
     texts = {key: text for key, text in _messages(lang).items() if _is_window_key(key)}
-    assert lang == "ru" or {*CHIP_KEYS, *STATUS_KEYS, "gui.details", "gui.copied"} <= texts.keys()  # the scan works
+    assert {*CHIP_KEYS, *STATUS_KEYS, "gui.details", "gui.copied"} <= texts.keys()  # the scan works
     assert [key for key, text in texts.items() if any(mark in text for mark in WINDOW_MARKS)] == []
     assert [key for key, text in texts.items() if text != text.strip() or len(text.splitlines()) != 1] == []

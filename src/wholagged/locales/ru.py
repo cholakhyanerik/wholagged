@@ -4,4 +4,234 @@ from __future__ import annotations
 
 MESSAGES: dict[str, str] = {
     "app.subtitle": "Проверяет соединение с Dota 2: проблема в твоём интернете, у провайдера или на серверах Valve?",
+    # The six checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs
+    # (the window adds "…" after the hint while the check runs).
+    "check.internet.title": "Подключение к интернету",
+    "check.internet.hint": "Подключается к серверам Cloudflare, Google и Quad9",
+    "check.dns.title": "DNS",
+    "check.dns.hint": "Определяет адреса Steam и Google",
+    "check.steam_api.title": "Steam Web API",
+    "check.steam_api.hint": "Получает у Valve список серверов входа",
+    "check.steam_cm.title": "Серверы входа Steam",
+    "check.steam_cm.hint": "Подключается к ближайшим CM-серверам Steam",
+    "check.dota_gc.title": "Dota 2 Game Coordinator",
+    "check.dota_gc.hint": "Запрашивает версию GC через Web API",
+    "check.relays.title": "Игровая сеть Valve",
+    "check.relays.hint": "Пинг, потери пакетов и джиттер до релей-серверов Valve",
+    # Results of the checks, without a final full stop. {ms} is already formatted ("42 ms", "<1 ms"); {error} is
+    # one of the error.* texts or the system's own words for the error. `t()` has no plural forms, so a count
+    # ({count}, {ok}, {total}, {sent}) never stands right before the noun it counts: a label goes first
+    # ("login servers: {count}"), or the fraction stands alone in brackets ("({ok}/{total})").
+    # In Russian a verb or a short adjective right before a count agrees with it too, so a count never stands
+    # right after a word either: the label ends with a colon ("Проверено релей-серверов: {count}").
+    "check.probe_failed": "{target} — ошибка ({error})",
+    "check.internet.fail": "Интернета нет: не удалось подключиться ни к одному внешнему серверу",
+    "check.internet.ok": "Интернет работает ({ok}/{total}, {ms})",
+    "check.dns.name_failed": "{name} — адрес не определён ({error})",
+    "check.dns.fail": "DNS не работает: ни один адрес не определён",
+    "check.dns.some_failed": "Некоторые адреса не определены: {names}",
+    "check.dns.ok": "Все адреса определены ({ms})",
+    "check.steam_api.server_error": "Steam ответил ошибкой ({error})",
+    "check.steam_api.cert_error": "Не удалось установить защищённое (HTTPS) соединение со Steam ({error})",
+    "check.steam_api.certificate": "Сертификат: {reason}",
+    "check.steam_api.unreachable": "Не удалось подключиться к Steam Web API ({error})",
+    "check.steam_api.empty": "Steam ответил, но список серверов входа пуст",
+    "check.steam_api.ok": "Steam Web API ответил ({ms}, серверов входа: {count})",
+    "check.steam_api.data_centers": "Ближайшие дата-центры: {dcs}",
+    # Steam login (CM) servers; the "web" texts are used when the CM list could not be fetched.
+    # check.steam_cm.partial: fewer than half of the servers answered.
+    "check.steam_cm.fallback": "Список серверов входа не получен, поэтому проверены веб-серверы Steam",
+    "check.steam_cm.fail": "Не удалось подключиться ни к одному серверу входа Steam",
+    "check.steam_cm.web_fail": "Не удалось подключиться ни к одному веб-серверу Steam",
+    "check.steam_cm.ok": "Серверы входа Steam доступны ({ok}/{total}, медиана {ms})",
+    "check.steam_cm.web_ok": "Веб-серверы Steam доступны ({ok}/{total}, медиана {ms})",
+    "check.steam_cm.partial": "Доступна только часть серверов ({ok}/{total})",
+    # Dota 2 Game Coordinator. {version} is Valve's version number.
+    "check.dota_gc.note": "Проверка косвенная, через Web API; чтобы знать наверняка, загляни на steamstat.us",
+    "check.dota_gc.down": "Dota GC не отвечает ({error})",
+    "check.dota_gc.unknown": "Не удалось проверить ({error})",
+    "check.dota_gc.bad_answer": "Ответ не такой, как ожидалось, поэтому оценить не получается",
+    "check.dota_gc.ok": "Dota GC отвечает ({ms})",
+    "check.dota_gc.ok_version": "Dota GC отвечает ({ms}, версия {version})",
+    # Valve's game network (relays). {pop} is a relay site's name from Valve ("Frankfurt"); {loss} is a
+    # percentage, keep its ":.0f" (no decimals); {avg} and {jitter} are formatted like {ms}, or "—".
+    # {sent} is the number of pings sent to one relay (10 by default).
+    "check.relays.list_failed": "Не удалось получить список релей-серверов ({error})",
+    "check.relays.empty": "Список релей-серверов пуст",
+    "check.relays.routing": "Релей-серверы Valve не отвечают на пинг, хотя остальной интернет отвечает",
+    "check.relays.checked": "Проверено релей-серверов: {count}",
+    "check.relays.icmp_blocked": (
+        "Похоже, в этой сети заблокирован ICMP-пинг, поэтому проверить релей-серверы не получится"
+    ),
+    "check.relays.responded": "Ответило релей-серверов: {ok}/{total}",
+    "check.relays.quality": "{pop}: пингов — {sent}, потери {loss:.0f}%, в среднем {avg}, джиттер {jitter}",
+    "check.relays.lossy": "Потери пакетов {loss:.0f}%: соединение нестабильно",
+    "check.relays.high_ping": "Высокий пинг: {ms} ({pop})",
+    "check.relays.jittery": "Пинг скачет (джиттер {ms})",
+    "check.relays.ok": "Лучший: {pop}, {ms}, потери {loss:.0f}%",
+    # The runner: a check after a failed internet check, and a check that crashed (a bug in the app).
+    "check.skipped_no_internet": "Пропущено, потому что нет интернета",
+    "check.internal_error": "Внутренняя ошибка проверки: {error}",
+    # The verdict (`verdict.decide()`): one headline and one explanation per rule. {loss} is a raw percentage,
+    # keep its ":.0f" (no decimals); {ms} and {jitter} are already formatted like "187 ms". Headlines have no
+    # final full stop; explanations are full sentences that end with one.
+    "verdict.no_internet.headline": "Проблема в твоём интернете",
+    "verdict.no_internet.explanation": (
+        "Твой компьютер не может подключиться ни к одному внешнему серверу, и дело не только в Valve."
+    ),
+    "verdict.dns.headline": "Проблема в DNS",
+    "verdict.dns.explanation": (
+        "Интернет работает, но адреса Steam не определяются, поэтому Dota не может найти серверы Valve."
+    ),
+    "verdict.cert.headline": "Проблема в проверке HTTPS-сертификатов",
+    "verdict.cert.explanation": (
+        "Интернет работает, но защищённое (HTTPS) соединение со Steam не устанавливается, "
+        "потому что проверка сертификата не проходит. Обычно это не проблема провайдера: "
+        "причина на твоём компьютере или на странице авторизации сети."
+    ),
+    "verdict.valve.headline": "Проблема, скорее всего, на стороне Valve",
+    "verdict.valve.explanation": (
+        "Твоё соединение доходит до серверов Valve, но Valve возвращает ошибку "
+        "или Dota GC не отвечает. С твоей стороны исправлять нечего."
+    ),
+    "verdict.unreachable.headline": "Серверы Valve для тебя недоступны",
+    "verdict.unreachable.explanation": (
+        "Интернет работает, но не удалось подключиться ни к одному серверу Steam. "
+        "Либо Steam полностью лежит, либо провайдер, VPN или файрвол блокирует путь к Valve."
+    ),
+    "verdict.partial.headline": "Часть серверов Valve для тебя закрыта",
+    "verdict.partial.explanation": (
+        "Одни серверы Steam отвечают, другие — нет. Обычно это проблема файрвола, VPN "
+        "или маршрутизации у провайдера."
+    ),
+    "verdict.routing.headline": "Маршрут к игровой сети Valve нарушен",
+    "verdict.routing.explanation": (
+        "Steam и интернет доступны, но релей-серверы Valve не отвечают на пинг. "
+        "Обычно это проблема маршрутизации у провайдера."
+    ),
+    "verdict.lossy.headline": "Соединение есть, но оно нестабильно (потери пакетов)",
+    "verdict.lossy.explanation": (
+        "По пути к релей-серверам Valve теряется около {loss:.0f}% пакетов. "
+        "Именно из-за этого бывают лаги, дисконнекты и потеря связи с GC."
+    ),
+    "verdict.high_ping.headline": "Соединение есть, но пинг высокий",
+    "verdict.high_ping.explanation": (
+        "Пинг до ближайшего релей-сервера Valve — {ms}. Играть можно, но лаг будет чувствоваться."
+    ),
+    "verdict.jittery.headline": "Соединение есть, но пинг скачет",
+    "verdict.jittery.explanation": (
+        "Джиттер — {jitter}: пинг постоянно скачет, и в игре это ощущается как рывки и откаты (rubber-banding)."
+    ),
+    "verdict.pc.headline": "Сеть в порядке, и Valve тоже отвечает",
+    "verdict.pc.explanation": (
+        "Интернет, DNS, Steam и игровая сеть Valve отвечают. "
+        "Если Dota всё ещё пишет «Searching for Game Coordinator», "
+        "проблема, скорее всего, на твоём компьютере или в клиенте Steam."
+    ),
+    # Advice: things the user can do now, without a final full stop. One key per piece of advice, shared by the
+    # verdicts that give it. Phrases used inside other advice: {steamstat}, {hotspot} and {report_to_isp} are the
+    # whole text of the advice of the same name (advice.steamstat, …). Those three start with a capital letter
+    # and read on their own too, so the advice around them puts them at its start (followed by ";"), or after an
+    # arrow, a full stop or a question. Not after a colon: in Russian a colon is not followed by a capital.
+    # advice.report_to_isp quotes gui.copy_report exactly; quoted names use «» throughout.
+    "advice.hotspot": (
+        "Тест через точку доступа: раздай мобильный интернет с телефона, подключи к нему компьютер и проверь снова. "
+        "Если так всё работает, проблема у домашнего провайдера"
+    ),
+    "advice.steamstat": "Открой steamstat.us и посмотри на строку Dota 2 Game Coordinator",
+    "advice.report_to_isp": (
+        "Нажми «Копировать отчёт» и отправь его в поддержку провайдера: это факты, а не жалоба"
+    ),
+    "advice.router_power_cycle": "Проверь роутер: выключи его на 30 секунд и включи снова",
+    "advice.wifi_try_cable": "Если ты на Wi-Fi, попробуй подключиться по кабелю или подойти ближе к роутеру",
+    "advice.call_isp": "Если и после перезагрузки роутера интернета нет, позвони провайдеру",
+    "advice.dns_change": "Смени DNS на 1.1.1.1 и 8.8.8.8 (Windows → Сетевой адаптер → IPv4 → DNS)",
+    "advice.dns_flush": "В cmd выполни: ipconfig /flushdns",
+    "advice.dns_vpn_adblock": (
+        "Отключи VPN или DNS с блокировкой рекламы (например, AdGuard, Pi-hole), если пользуешься ими"
+    ),
+    "advice.cert_clock": (
+        "Проверь время, дату и часовой пояс на компьютере: при неправильном времени сертификаты не принимаются"
+    ),
+    "advice.cert_antivirus": (
+        "Временно отключи в антивирусе сканирование HTTPS / SSL (веб-защиту) и проверь снова"
+    ),
+    "advice.cert_captive_portal": (
+        "Если ты на Wi-Fi в отеле или кафе, открой браузер и авторизуйся на странице сети"
+    ),
+    "advice.cert_macos_python": "Если твой Python скачан с python.org, запусти «Install Certificates.command»",
+    "advice.steamstat_wait": "{steamstat}; если и там горит красным, просто подожди",
+    "advice.valve_recovers": "Обычно Valve всё чинит за несколько минут, иногда — за час",
+    "advice.after_patch": "В первый час после патча такое бывает часто",
+    "advice.steamstat_all_red": "{steamstat}; если там всё красное, проблема у Valve",
+    "advice.if_green_hotspot": "Если там всё зелёное → {hotspot}",
+    "advice.vpn_firewall_off": "Отключи VPN и временно — файрвол антивируса",
+    "advice.firewall_allow": "Разреши steam.exe и dota2.exe в брандмауэре Windows",
+    "advice.vpn_proxy_off": "Отключи VPN / прокси",
+    "advice.gaming_vpn": "Игровой VPN (сервис для снижения пинга) иногда помогает обойти плохой маршрут",
+    "advice.use_cable": "Подключись по кабелю вместо Wi-Fi",
+    "advice.close_downloads_torrents": "Закрой загрузки, торренты и стримы",
+    "advice.close_downloads": "Закрой загрузки и стримы",
+    "advice.restart_router": "Перезагрузи роутер",
+    "advice.report_if_loss_on_cable": "Потери пакетов есть и по кабелю? {report_to_isp}",
+    "advice.nearest_region": (
+        "В поиске матча Dota выбери ближайший регион (список релей-серверов смотри в строке «Игровая сеть Valve»)"
+    ),
+    "advice.network_hog": "Проверь, не забивает ли кто-то ещё канал",
+    "advice.steam_restart": "Полностью закрой Steam (Steam → Выход) и запусти его снова",
+    "advice.verify_files": "Dota 2 → Свойства → Установленные файлы → Проверить целостность файлов игры",
+    "advice.clear_launch_options": "Dota 2 → Свойства → очисти «Параметры запуска»",
+    "advice.vpn_off": "Отключи VPN, если он включён",
+    "advice.gc_unchecked": "Напрямую проверить GC не удалось. {steamstat}",
+    "advice.relays_icmp_blocked": (
+        "Пинг до релей-серверов не проверен (ICMP заблокирован), потери пакетов неизвестны"
+    ),
+    "advice.relays_unchecked": "Пинг до релей-серверов не проверен, потери пакетов неизвестны",
+    # Whose side the problem is on (`models.Side`), shown after report.side.
+    "side.you": "Твой интернет / соединение",
+    "side.isp": "Маршрут провайдера, VPN или файрвол",
+    "side.valve": "Серверы Valve",
+    "side.pc": "Твой компьютер / клиент Steam",
+    "side.unclear": "Valve или провайдер (смотри советы)",
+    # The window's short chip above the verdict, written in capitals as a badge.
+    "side.you.chip": "НА ТВОЕЙ СТОРОНЕ",
+    "side.isp.chip": "ПРОВАЙДЕР / МАРШРУТ",
+    "side.valve.chip": "НА СТОРОНЕ VALVE",
+    "side.pc.chip": "СЕТЬ В ПОРЯДКЕ",
+    "side.unclear.chip": "VALVE ИЛИ ПРОВАЙДЕР",
+    # The window: a check row's state (`models.Status`, and status.running while the check runs).
+    "status.ok": "В порядке",
+    "status.warn": "Внимание",
+    "status.fail": "Не работает",
+    "status.skip": "Пропущено",
+    "status.running": "Проверка…",
+    # The window's buttons and the line next to the main button (gui.duration before a run, gui.ready after it).
+    # The code adds the ▸ / ▾ after gui.details and the ✓ after gui.copied; steamstat.us is a name and has no key.
+    # gui.outage_reports opens other players' outage reports for Dota 2 (isdown.app).
+    "gui.run": "Начать проверку",
+    "gui.run_again": "Проверить снова",
+    "gui.running": "Проверка…",
+    "gui.duration": "Около 10–20 секунд",
+    "gui.ready": "Готово",
+    "gui.details": "Подробнее",
+    "gui.copy_report": "Копировать отчёт",
+    "gui.copied": "Скопировано",
+    "gui.outage_reports": "Жалобы игроков",
+    # Labels of the copied report and the --cli output; the code adds ": " and the value after each.
+    # report.verdict is written in capitals, as a heading. report.advice is also the window's title above the advice.
+    "report.time": "Время",
+    "report.system": "Система",
+    "report.verdict": "ВЫВОД",
+    "report.side": "На чьей стороне",
+    "report.advice": "Что делать",
+    # --cli: shown after "wholagged <version> · Dota 2 — " while the checks run.
+    "cli.checking": "проверяю...",
+    # Short error words, lowercase, shown in brackets after what failed.
+    "error.timeout": "тайм-аут",
+    "error.refused": "соединение отклонено",
+    "error.reset": "соединение разорвано",
+    "error.dns": "DNS не нашёл адрес",
+    "error.ssl": "ошибка SSL",
+    "error.too_big": "слишком большой ответ",
+    "error.not_json": "ответ не в формате JSON",
 }

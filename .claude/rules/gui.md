@@ -42,3 +42,6 @@ paths:
 
 ## Headless smoke test
 `QT_QPA_PLATFORM=offscreen uv run python -c "from PySide6.QtWidgets import QApplication; from wholagged.gui import MainWindow; app = QApplication([]); w = MainWindow(); w.show(); app.processEvents(); print('gui ok')"`
+- To look at the window in another language, call `i18n.set_language()` before `MainWindow()` and save
+  `w.grab()` to a PNG in the scratchpad. The offscreen platform has no fonts of its own (every letter is a
+  box): on Windows set `QT_QPA_FONTDIR=C:/Windows/Fonts` too.

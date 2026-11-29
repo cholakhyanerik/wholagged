@@ -5,6 +5,19 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-11-29
 
+- **WL-29 is folded into WL-28 (0.3.17).** Its whole card was adding `ru` to `COMPLETE_TRANSLATIONS` and
+  dropping the `ru` escape in `test_window_texts_carry_no_layout`. That is the check that WL-28 is
+  complete, so it ships in the same commit. Like 0.3.15/0.3.16, 0.3.17 is a patch release, tagged but not
+  uploaded to PyPI: Russian can't be picked yet (WL-30–32).
+- **Russian wording choices (WL-28):** «» quotes around UI names (the copy button, the relay check's
+  title); "серверы входа" for Steam's login (CM) servers; "релей-серверы" for relays; "брандмауэр Windows"
+  in `advice.firewall_allow`, because that is what Russian Windows calls it, and "файрвол" everywhere
+  else; Steam menu paths as the Russian Steam client names them ("Свойства → Установленные файлы →
+  Проверить целостность файлов игры", «Параметры запуска», "Steam → Выход"); "Searching for Game
+  Coordinator" stays in English, as in hy and en; the hotspot test says "точка доступа". Buttons may be up
+  to ~1.45× the English length («Копировать отчёт»): the window's buttons size to their text, and a Russian
+  window render shows the footer has room.
+
 - **The Armenian `advice.nearest_region` fix is applied, as 0.3.16 (WL-27).** The owner allowed the
   `hy.py` edit that the permission system had blocked for the translator (entry below). It shipped as its
   own patch version, because 0.3.15 was already tagged. Like 0.3.15, it is tagged but not uploaded to

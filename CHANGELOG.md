@@ -4,6 +4,17 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.3.17] - 2026-11-29
+
+### Added
+- A full Russian translation of everything the app shows: the window, the checks, the verdicts, the advice,
+  the copied report and the `--cli` output. It talks to you informally («ты») and uses the words Russian-speaking
+  gamers use (пинг, потери пакетов, джиттер, роутер, провайдер). Counts read right for any number, and the
+  "pick the nearest region" advice names the check, «Игровая сеть Valve», like the other languages. The app still
+  starts in Armenian; picking the language comes with the next language tasks. (WL-28)
+- For contributors: the tests now require the Russian catalogue to have exactly the Armenian keys, like the
+  English one. (WL-29)
+
 ## [0.3.16] - 2026-11-29
 
 ### Fixed
@@ -317,6 +328,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.3.17]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.16...v0.3.17
 [0.3.16]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.15...v0.3.16
 [0.3.15]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.14...v0.3.15
 [0.3.14]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.13...v0.3.14
