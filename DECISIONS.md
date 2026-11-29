@@ -5,6 +5,12 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-11-30
 
+- **0.5.0 is tagged and pushed, but its PyPI release waits for the owner (WL-31).** This revisits the entry
+  below that says it is released. CI was green on Linux and Windows, but in auto mode the permission
+  classifier refused `gh release create v0.5.0 --verify-tag` as an outward-facing action. It wasn't worked
+  around. The owner publishes it with that command; `release.yml` then uploads wholagged and
+  dota-netcheck. Until then PyPI still serves 0.3.13.
+
 - **`--lang` is parsed by hand, not with argparse (WL-31).** `main()` only looked for `--cli` so far, and
   `run_gui()` passes `sys.argv` on to Qt, which reads options of its own (`-platform`, `-style`).
   `parse_known_args()` would leave those alone, but argparse writes its usage errors in English, outside
