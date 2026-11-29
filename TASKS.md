@@ -35,9 +35,26 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-80 · Choose the Windows freezer (PyInstaller, Nuitka or Briefcase)
-`chore` · `P1` · `XS` · STORE · depends on: —
-- [ ] decision with size, start-up time and antivirus false-positive risk logged in DECISIONS.md
+### WL-30 · Pick the language from the OS locale
+`feature` · `P1` · `XS` · I18N · depends on: —
+- [ ] `hy*` → hy; `ru`, `be`, `kk`, `ky` → ru; anything else → en; unit tests
+
+### WL-51 · New check "Home network": ping, loss and jitter to the router
+`feature` · `P1` · `S` · NET · depends on: WL-50
+- [ ] runs before the relay check; SKIP (not FAIL) when the router ignores ping; FakeNet knob
+- [ ] `default_gateway()` runs in the worker thread; a `data` flag says whether the next hop is private
+      (RFC 1918); a non-private gateway is never printed in the report or the CLI (WL-50 audit)
+- [ ] decide what a PC dialing PPPoE directly gets (an on-link default, so maybe an idle NIC's gateway),
+      and whether the interface type (`InterfaceLuid >> 48`) should skip VPN adapters (WL-50 review)
+
+### WL-81 · Local Windows build that starts without uv or Python
+`chore` · `P1` · `S` · STORE · depends on: WL-80
+- [ ] PyInstaller one-folder build (DECISIONS 2026-11-29), never onefile; GUI and `--cli` work on a clean
+      Windows user account
+- [ ] leaves out `opengl32sw.dll` (19.7 MB, software OpenGL the window doesn't need) and Qt's
+      `translations/` (6.7 MB): the folder shrinks from 104 MB to about 78 MB
+- [ ] PyInstaller sits in a `build` dependency group (`uv add --group build pyinstaller`): locked in
+      `uv.lock` and covered by `uv audit`, but not installed by a plain `uv sync`
 
 ---
 
@@ -63,10 +80,6 @@ approval, and SHA pinning is a convention, not enforced.
 - [ ] immutable releases on (`gh api -X PUT repos/cholakhyanerik/wholagged/immutable-releases`), so a
       published release's tag can't be moved (WL-15 audit)
 - [ ] settings listed in CLAUDE.md rule 9 and `.claude/rules/ci.md`
-
-### WL-30 · Pick the language from the OS locale
-`feature` · `P1` · `XS` · I18N · depends on: —
-- [ ] `hy*` → hy; `ru`, `be`, `kk`, `ky` → ru; anything else → en; unit tests
 
 ### WL-31 · `--lang hy|ru|en` command-line option
 `feature` · `P2` · `XS` · I18N · depends on: WL-30
@@ -113,14 +126,6 @@ No `ping` subprocess and no output parsing.
 
 ### WL-43 · Update the platform table and known issues after XPLAT
 `docs` · `P2` · `XS` · XPLAT · depends on: WL-40, WL-41, WL-3
-
-### WL-51 · New check "Home network": ping, loss and jitter to the router
-`feature` · `P1` · `S` · NET · depends on: WL-50
-- [ ] runs before the relay check; SKIP (not FAIL) when the router ignores ping; FakeNet knob
-- [ ] `default_gateway()` runs in the worker thread; a `data` flag says whether the next hop is private
-      (RFC 1918); a non-private gateway is never printed in the report or the CLI (WL-50 audit)
-- [ ] decide what a PC dialing PPPoE directly gets (an on-link default, so maybe an idle NIC's gateway),
-      and whether the interface type (`InterfaceLuid >> 48`) should skip VPN adapters (WL-50 review)
 
 ### WL-52 · Verdict rules for the home network
 `feature` · `P1` · `S` · NET · depends on: WL-51
@@ -200,10 +205,6 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
 ### WL-76 · App icon
 `ux` · `P1` · `S` · UX · depends on: WL-10
 - [ ] `.ico` and PNG sizes for the window, taskbar and Store; matches the accent colour `#c8402e`
-
-### WL-81 · Local Windows build that starts without uv or Python
-`chore` · `P1` · `S` · STORE · depends on: WL-80
-- [ ] one-folder build, GUI and `--cli` work on a clean Windows user account
 
 ### WL-82 · MSIX package
 `chore` · `P1` · `S` · STORE · depends on: WL-81, WL-76

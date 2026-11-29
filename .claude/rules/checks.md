@@ -85,8 +85,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   - `json.loads` raises `RecursionError` (not `ValueError`) for deep nesting: catch both.
 - Open hardening: no https → http redirects (WL-98), total deadlines (WL-99), public CM addresses (WL-100).
 - No `shell=True`; `subprocess` gets a fixed argv.
-- System DLLs load from System32 only: `ctypes.WinDLL("iphlpapi.dll", winmode=icmp.LOAD_LIBRARY_SEARCH_SYSTEM32)`
-  (`LOAD_LIBRARY_SEARCH_SYSTEM32`). The default search starts in the app's own folder, where a frozen exe
-  run from Downloads would pick up a planted DLL.
+- System DLLs load from System32 only: `ctypes.WinDLL("iphlpapi.dll", winmode=icmp.LOAD_LIBRARY_SEARCH_SYSTEM32)`.
+  The default search starts in the app's own folder, where a frozen exe run from Downloads would pick up a
+  planted DLL.
 - Ping accepts only a strict IPv4 address (`ipaddress`).
 - The User-Agent uses `APP_NAME`. The one literal app name is the fixed 32-byte ICMP payload in `icmp.py`.

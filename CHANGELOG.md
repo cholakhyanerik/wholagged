@@ -4,6 +4,14 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.3.19] - 2026-11-29
+
+### Changed
+- For contributors: the Microsoft Store version will be built with PyInstaller as one folder inside an MSIX
+  package, never as a single self-unpacking exe. On this app it starts as fast as Nuitka (about 0.25 s to
+  the window) and builds in half the time without a C compiler. Inside the Store package it is also the
+  form least likely to trip antivirus false alarms. The measurements are in DECISIONS.md. (WL-80)
+
 ## [0.3.18] - 2026-11-29
 
 ### Added
@@ -340,6 +348,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.3.19]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.18...v0.3.19
 [0.3.18]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.17...v0.3.18
 [0.3.17]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.16...v0.3.17
 [0.3.16]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.15...v0.3.16

@@ -5,6 +5,28 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-11-29
 
+- **The Windows build uses PyInstaller in one-folder mode, packed into an MSIX; never onefile (WL-80).**
+  Measured on this project on 2026-11-29: Python 3.15.2, PySide6 6.12, Windows 11 x64. The probe opens the
+  main window offscreen and quits; start-up is the median of six runs after the first.
+  - PyInstaller 6.22.3, onedir: builds on 3.15 in 50 s with no C compiler. The folder is 104 MB (41 MB
+    zipped), of which `opengl32sw.dll` is 19.7 MB and Qt's `translations/` 6.7 MB, both unneeded by a
+    widgets window, so about 78 MB after WL-81. Start-up is 0.26 s (1.1 s on the very first run, while
+    Defender scans the new files); `uv run` takes 0.41–0.46 s. Defender: no threats.
+  - Nuitka 4.4, standalone, MSVC 14.5: builds on 3.15 in 111 s and needs a C compiler on the runner
+    (Nuitka 4.2 still called 3.15 support experimental). 75 MB (29 MB zipped), start-up 0.25 s.
+    Defender: no threats.
+  - Briefcase: not built. Its Windows output is an MSI (WiX) or a ZIP, not an MSIX, so it would add a
+    second toolchain and its own project config for nothing the Store package needs.
+  - Why PyInstaller: start-up is the same, and the size gap mostly closes with the two leave-outs. Builds
+    take half the time with no compiler to set up, so the release workflow (WL-83) stays cheap (rule 11).
+  - Antivirus false positives come mostly from onefile builds, which unpack to `%TEMP%` on every start, and
+    from unsigned exes. One folder inside a Store MSIX avoids both: Microsoft signs the package after
+    certification, and its install folder can't be written by the user, which also closes the DLL-planting
+    gap from the WL-50 audit. Nuitka's better false-positive record matters less there. If a false positive
+    still shows up: rebuild PyInstaller's bootloader from source and report the file to Microsoft. Nuitka
+    stays the fallback.
+  - One folder also keeps Qt's DLLs as separate files the user can replace, which is what the LGPL asks of
+    PySide6/Qt.
 - **The router address lives in its own module, `gateway.py` (WL-50).** It reads the routing table and
   sends nothing, unlike `icmp.py`, and WL-51's check is its only user. A separate module keeps `icmp.py`
   about ping and lets the ctypes layouts be tested on their own.

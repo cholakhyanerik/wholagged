@@ -75,6 +75,13 @@ paths:
   wholagged` stops with "Executable already exists" (and the other way round). Uninstall the old tool first;
   its README says so. Never offer both tool installs side by side.
 
+## Windows build (Microsoft Store)
+- PyInstaller, one folder, packed into an MSIX (WL-80; measurements in DECISIONS 2026-11-29). Never
+  onefile: it unpacks to `%TEMP%` on every start, trips antivirus heuristics, and a loose exe can load a
+  planted DLL from its folder.
+- Leave out `opengl32sw.dll` and Qt's `translations/`; Qt's DLLs stay separate files (LGPL).
+- Build in the scratchpad (`--distpath` / `--workpath` / `--specpath` there), never inside the repo.
+
 ## Pitfalls
 - After renaming the distribution or a script, `uv run` (inexact sync) installs the new one next to the old
   one, and the next `uv sync` (exact) removes the old one with every script both list.
