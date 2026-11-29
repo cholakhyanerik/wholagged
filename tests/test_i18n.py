@@ -668,17 +668,131 @@ def test_main_sets_the_computers_language_before_the_cli_runs(monkeypatch):
     assert seen == ["ru"]
 
 
-def test_main_sets_the_computers_language_before_the_window_opens(monkeypatch):
-    # A stand-in for gui.py: importing the real one needs PySide6 and, on a Linux runner, Qt's system libraries.
-    seen = []
+def _stand_in_gui(monkeypatch, run_gui: Callable[[], int]) -> None:
+    """A stand-in for gui.py: importing the real one needs PySide6 and, on a Linux runner, Qt's system libraries."""
     gui = ModuleType("wholagged.gui")
-    gui.run_gui = lambda: seen.append(i18n.get_language()) or 3
+    gui.run_gui = run_gui
     monkeypatch.setitem(sys.modules, "wholagged.gui", gui)
+
+
+def test_main_sets_the_computers_language_before_the_window_opens(monkeypatch):
+    seen = []
+    _stand_in_gui(monkeypatch, lambda: seen.append(i18n.get_language()) or 3)
     monkeypatch.setattr(i18n, "system_language", lambda: "en")
     monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
     monkeypatch.setattr(sys, "argv", ["wholagged"])
     assert wholagged.main() == 3
     assert seen == ["en"]
+
+
+# --- --lang hy|ru|en: the player's choice wins over the computer's language ----------------------
+
+LANG_OPTION_CASES = {
+    "no-arguments": ([], None),
+    "cli-only": (["--cli"], None),
+    "separate-value": (["--lang", "ru"], "ru"),
+    "joined-value-as-typed": (["--lang=HY", "--cli"], "HY"),  # set_language() lowers it, lang_option() doesn't
+    "nothing-after-it": (["--lang"], ""),
+    "empty-joined-value": (["--lang="], ""),
+    "last-one-wins": (["--lang", "ru", "--lang=en"], "en"),
+    "last-one-wins-over-a-wrong-one": (["--lang", "xx", "--lang", "en"], "en"),
+    "a-wrong-last-one-wins-too": (["--lang=en", "--lang", "xx"], "xx"),
+    "next-option-taken-as-the-value": (["--lang", "--cli"], "--cli"),  # so main() reports it as invalid
+    "only-the-exact-option": (["--language", "ru"], None),
+    "no-lookalike-joined-option": (["--language=ru", "--langs=en", "--lang-ru"], None),
+    "qt-options-around-it": (["-platform", "offscreen", "--lang", "en", "-style", "fusion"], "en"),
+}
+
+
+@pytest.mark.parametrize(("args", "expected"), LANG_OPTION_CASES.values(), ids=LANG_OPTION_CASES.keys())
+def test_lang_option_reads_only_the_exact_option_and_leaves_the_arguments_alone(args, expected):
+    given = list(args)
+    assert wholagged.lang_option(given) == expected
+    assert given == args  # Qt reads the same sys.argv: its options (and --lang) stay where they are
+
+
+def _start(monkeypatch, system: str, *args: str) -> list[tuple[str, str]]:
+    """main()'s surroundings: the computer is set to `system`, and `args` follow the command name.
+
+    Returns where main() went and in which language, filled as it runs: ("cli", lang) or ("window", lang).
+    """
+    went = []
+    monkeypatch.setattr(i18n, "system_language", lambda: system)
+    monkeypatch.setattr(wholagged, "run_cli", lambda: went.append(("cli", i18n.get_language())) or 0)
+    _stand_in_gui(monkeypatch, lambda: went.append(("window", i18n.get_language())) or 3)
+    monkeypatch.setattr(sys, "argv", ["wholagged", *args])
+    return went
+
+
+def test_lang_option_sets_the_language_of_the_cli(monkeypatch, capsys):
+    went = _start(monkeypatch, "hy", "--cli", "--lang", "ru")
+    assert wholagged.main() == 0
+    assert went == [("cli", "ru")]
+    assert capsys.readouterr() == ("", "")  # main() itself prints nothing
+
+
+def test_lang_option_sets_the_language_of_the_window(monkeypatch, capsys):
+    went = _start(monkeypatch, "hy", "--lang=EN")
+    assert wholagged.main() == 3
+    assert went == [("window", "en")]
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize(
+    ("args", "path", "code"),
+    [(["--lang", "hy", "--cli"], "cli", 0), (["--lang", "hy"], "window", 3)],
+    ids=["cli", "window"],
+)
+def test_lang_option_wins_over_the_computers_language(monkeypatch, args, path, code):
+    went = _start(monkeypatch, "ru", *args)
+    assert wholagged.main() == code
+    assert went == [(path, "hy")]  # Armenian back on a Russian computer: what WL-31 is for
+
+
+def test_lang_option_leaves_qts_options_on_the_command_line(monkeypatch):
+    args = ["-platform", "offscreen", "--lang", "en", "-style", "fusion"]
+    monkeypatch.setattr(i18n, "system_language", lambda: "hy")
+    monkeypatch.setattr(sys, "argv", ["wholagged", *args])
+    seen = []
+    _stand_in_gui(monkeypatch, lambda: seen.append((i18n.get_language(), list(sys.argv))) or 3)
+    assert wholagged.main() == 3
+    assert seen == [("en", ["wholagged", *args])]  # QApplication(sys.argv) still gets -platform and -style
+
+
+INVALID_LANG_ARGS = {
+    "unknown-code": (["--lang", "xx"], "xx"),
+    "nothing-after-it": (["--lang"], ""),
+    "empty-joined-value": (["--lang="], ""),
+    "next-option-taken-as-the-value": (["--lang", "--cli"], "--cli"),
+}
+
+
+@pytest.mark.parametrize("system", ["hy", "ru", "en"])
+@pytest.mark.parametrize(("args", "value"), INVALID_LANG_ARGS.values(), ids=INVALID_LANG_ARGS.keys())
+def test_invalid_lang_is_reported_in_the_computers_language_and_nothing_runs(monkeypatch, capsys, system, args, value):
+    monkeypatch.setattr(i18n, "system_language", lambda: system)
+    monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
+    _stand_in_gui(monkeypatch, _must_not_be_called)
+    monkeypatch.setattr(sys, "argv", ["wholagged", *args])
+    assert wholagged.main() == 2  # a usage error
+    out, err = capsys.readouterr()
+    assert i18n.get_language() == system  # the wrong value changed nothing
+    assert out == ""
+    # The computer's language, not the module default: for ru and en the Armenian text would differ.
+    assert err == t("cli.lang_invalid", value=value, languages="hy, ru, en") + "\n"
+    # Both filled: a misspelt parameter would stay "{…}" in t()'s text as well as in main()'s.
+    assert _placeholders(_messages(system)["cli.lang_invalid"]) == {"value", "languages"}
+    assert "{" not in err and "hy, ru, en" in err
+
+
+def test_invalid_lang_message_is_read_from_the_catalogue(monkeypatch, capsys):
+    monkeypatch.setitem(i18n._catalogues, "en", RUN_EN)  # test English, defined with the run's texts below
+    monkeypatch.setattr(i18n, "system_language", lambda: "en")
+    monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
+    _stand_in_gui(monkeypatch, _must_not_be_called)
+    monkeypatch.setattr(sys, "argv", ["wholagged", "--cli", "--lang=de"])
+    assert wholagged.main() == 2
+    assert capsys.readouterr() == ("", 'No such language: "de". Pick one of hy, ru, en\n')
 
 
 # --- placeholders --------------------------------------------------------------------------------
@@ -1324,7 +1438,7 @@ RUN_EN = {
     "advice.relays_icmp_blocked": "Relay ping wasn't checked (ICMP is blocked): packet loss unknown",
     "advice.relays_unchecked": "Relay ping wasn't checked: packet loss unknown",
     # Whose side it is (`report.side_label()`), the labels of the report and the --cli output (the code adds ": "),
-    # and the end of the CLI banner.
+    # the end of the CLI banner, and main()'s error for a wrong --lang.
     "side.you": "Your internet / connection",
     "side.isp": "The provider's route, a VPN or a firewall",
     "side.valve": "Valve's servers",
@@ -1336,6 +1450,7 @@ RUN_EN = {
     "report.side": "Whose side",
     "report.advice": "What to do",
     "cli.checking": "checking...",
+    "cli.lang_invalid": 'No such language: "{value}". Pick one of {languages}',
 }
 
 # [title, summary, *details] of a check, as shown after the switch.

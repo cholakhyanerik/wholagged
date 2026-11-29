@@ -22,7 +22,7 @@ or lags: *is it your internet, your provider, or Valve's servers?*
 
 ```
 src/wholagged/
-  __init__.py  entry point: GUI by default, --cli for the terminal; __version__, APP_NAME
+  __init__.py  entry point: GUI by default, --cli for the terminal, --lang hy|ru|en; __version__, APP_NAME
   checks.py    the six checks (CHECKS) + run_checks(); standard library only
   icmp.py      ping: IcmpSendEcho via ctypes on Windows, the `ping` command elsewhere
   gateway.py   default_gateway(): the router's IPv4 address from the routing table; sends nothing

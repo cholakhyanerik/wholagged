@@ -3,6 +3,23 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-11-30
+
+- **`--lang` is parsed by hand, not with argparse (WL-31).** `main()` only looked for `--cli` so far, and
+  `run_gui()` passes `sys.argv` on to Qt, which reads options of its own (`-platform`, `-style`).
+  `parse_known_args()` would leave those alone, but argparse writes its usage errors in English, outside
+  the catalogues, and exits by itself. It also adds `-h`/`--help` and takes abbreviations (`--la ru`),
+  which we'd have to translate or rule out. A dozen lines keep every message translated. `--lang X` and
+  `--lang=X` are both accepted, and the last one wins, as with most command-line tools. A translated
+  `--help` is a card of its own (WL-108).
+- **A wrong `--lang` value stops with exit code 2 and the allowed values, in the OS language (WL-31).** 2 is
+  what argparse and most tools return for a usage error. The message is in the language the computer is
+  set to, which is still active: a player who mistyped the language may not read the one they asked for.
+  It goes to stderr in window mode too, since `--lang` is typed in a terminal anyway.
+- **0.5.0 is released to PyPI (WL-31).** WL-30 held 0.4.0 back until a player whose computer has no Armenian
+  setting could get Armenian back. `--lang hy` does that, so the translations, the automatic language
+  choice and `--lang` reach players together. A feature, so a minor bump, as the finish-task rule says.
+
 ## 2026-11-29
 
 - **Armenian wins if any Windows language setting names it (WL-30).** Three settings are read: the display

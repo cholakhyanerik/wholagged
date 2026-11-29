@@ -26,6 +26,7 @@ READMES = sorted(ROOT.glob("README*.md")) + sorted(ROOT.glob("alias/*/README*.md
 ALLOWED = frozenset({
     "uvx wholagged",
     "uvx wholagged --cli",
+    "uvx wholagged --lang hy",
     "uvx wholagged@latest",
     "uvx dota-netcheck",  # the old name: ours on PyPI, installs wholagged (alias/dota-netcheck)
     "uv tool install wholagged",

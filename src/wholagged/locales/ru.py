@@ -226,6 +226,9 @@ MESSAGES: dict[str, str] = {
     "report.advice": "Что делать",
     # --cli: shown after "wholagged <version> · Dota 2 — " while the checks run.
     "cli.checking": "проверяю...",
+    # --lang: shown on stderr, in the computer's language, when its value is missing or isn't a language code;
+    # the app then exits. {value} is what was typed (empty when missing), {languages} is "hy, ru, en".
+    "cli.lang_invalid": "--lang: неизвестный язык «{value}». Выбери один из вариантов: {languages}",
     # Short error words, lowercase, shown in brackets after what failed.
     "error.timeout": "тайм-аут",
     "error.refused": "соединение отклонено",

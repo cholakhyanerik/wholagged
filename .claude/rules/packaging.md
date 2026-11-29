@@ -81,6 +81,8 @@ paths:
   planted DLL from its folder.
 - Leave out `opengl32sw.dll` and Qt's `translations/`; Qt's DLLs stay separate files (LGPL).
 - Build in the scratchpad (`--distpath` / `--workpath` / `--specpath` there), never inside the repo.
+- A windowed exe has no console: `sys.stdout` and `sys.stderr` are None, and `print()` to them does
+  nothing. A usage error there (a wrong `--lang`) needs a message box, or the app just exits (WL-81).
 
 ## Pitfalls
 - After renaming the distribution or a script, `uv run` (inexact sync) installs the new one next to the old

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 APP_NAME = "wholagged"  # the product name shown in the window, the CLI and the report
 
 
@@ -33,10 +33,29 @@ def run_cli() -> int:
     return 0
 
 
-def main() -> int:
-    from .i18n import set_language, system_language
+def lang_option(args: list[str]) -> str | None:
+    """The value of `--lang X` or `--lang=X` (the last one wins); "" when it has none; None without it."""
+    value = None
+    rest = iter(args)
+    for arg in rest:
+        if arg == "--lang":
+            value = next(rest, "")
+        elif arg.startswith("--lang="):
+            value = arg.removeprefix("--lang=")
+    return value
 
-    set_language(system_language())  # once, before any text is shown
+
+def main() -> int:
+    from .i18n import LANGUAGES, set_language, system_language, t
+
+    set_language(system_language())  # once, before any text is shown; --lang below wins over it
+    if (lang := lang_option(sys.argv[1:])) is not None:
+        try:
+            set_language(lang)
+        except ValueError:
+            # In the computer's language, which is still set: the player may not read the one they mistyped.
+            print(t("cli.lang_invalid", value=lang, languages=", ".join(LANGUAGES)), file=sys.stderr)
+            return 2  # a usage error, as argparse reports one
     if "--cli" in sys.argv[1:]:
         return run_cli()
     from .gui import run_gui

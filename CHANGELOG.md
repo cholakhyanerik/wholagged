@@ -4,6 +4,16 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.5.0] - 2026-11-30
+
+The first release on PyPI since 0.3.13, so it also brings everything listed under 0.3.14 to 0.4.0: most of
+all, the English and Russian translations, and the language picked from your computer's settings.
+
+### Added
+- `--lang hy`, `--lang ru` or `--lang en` picks the language by hand, for the window and for `--cli`
+  (`uvx wholagged --lang hy`). It wins over your computer's settings. A wrong or missing value names the
+  allowed ones and stops, in your computer's language. (WL-31)
+
 ## [0.4.0] - 2026-11-29
 
 ### Added
@@ -359,6 +369,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.5.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.19...v0.4.0
 [0.3.19]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.18...v0.3.19
 [0.3.18]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.17...v0.3.18

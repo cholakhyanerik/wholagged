@@ -201,6 +201,9 @@ MESSAGES: dict[str, str] = {
     "report.advice": "Ինչ անել",
     # --cli: shown after "wholagged <version> · Dota 2 — " while the checks run.
     "cli.checking": "ստուգում եմ...",
+    # --lang: shown on stderr, in the computer's language, when its value is missing or isn't a language code;
+    # the app then exits. {value} is what was typed (empty when missing), {languages} is "hy, ru, en".
+    "cli.lang_invalid": "--lang: անհայտ լեզու՝ «{value}»։ Ընտրիր սրանցից մեկը՝ {languages}",
     # Short error words, shown in brackets after what failed.
     "error.timeout": "timeout",
     "error.refused": "կապը մերժվեց",

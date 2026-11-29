@@ -214,6 +214,9 @@ MESSAGES: dict[str, str] = {
     "report.advice": "What to do",
     # --cli: shown after "wholagged <version> · Dota 2 — " while the checks run.
     "cli.checking": "checking...",
+    # --lang: shown on stderr, in the computer's language, when its value is missing or isn't a language code;
+    # the app then exits. {value} is what was typed (empty when missing), {languages} is "hy, ru, en".
+    "cli.lang_invalid": '--lang: unknown language "{value}". Use one of: {languages}',
     # Short error words, lowercase, shown in brackets after what failed.
     "error.timeout": "timed out",
     "error.refused": "connection refused",

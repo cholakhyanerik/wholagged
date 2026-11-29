@@ -35,12 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-31 · `--lang hy|ru|en` command-line option
-`feature` · `P1` · `XS` · I18N · depends on: WL-30
-Until it lands, a player whose computer isn't set to Armenian can't get Armenian back, so 0.4.0
-(WL-30) is not uploaded to PyPI before it.
-- [ ] works for `--cli` and for the window; invalid value prints the allowed ones
-
 ### WL-51 · New check "Home network": ping, loss and jitter to the router
 `feature` · `P1` · `S` · NET · depends on: WL-50
 - [ ] runs before the relay check; SKIP (not FAIL) when the router ignores ping; FakeNet knob
@@ -57,6 +51,8 @@ Until it lands, a player whose computer isn't set to Armenian can't get Armenian
       `translations/` (6.7 MB): the folder shrinks from 104 MB to about 78 MB
 - [ ] PyInstaller sits in a `build` dependency group (`uv add --group build pyinstaller`): locked in
       `uv.lock` and covered by `uv audit`, but not installed by a plain `uv sync`
+- [ ] the windowed exe has no console (`sys.stderr` is None): a wrong `--lang` must still tell the user,
+      e.g. in a message box, instead of exiting with code 2 silently (WL-31 tests)
 
 ---
 
@@ -97,6 +93,12 @@ approval, and SHA pinning is a convention, not enforced.
 ### WL-33 · Remember the chosen language
 `ux` · `P2` · `XS` · I18N · depends on: WL-32
 - [ ] stored with `QSettings`; an explicit `--lang` wins over the stored value
+
+### WL-108 · Translated `--help`
+`ux` · `P3` · `XS` · I18N · depends on: WL-31
+Now that there is a real option, `wholagged --help` should list `--cli` and `--lang` instead of opening the
+window (WL-31 review).
+- [ ] `--help` / `-h` prints the options in the current language (`cli.help`) and exits 0; tests
 
 ### WL-34 · Report in the UI language, with app version and language in the header
 `feature` · `P2` · `XS` · I18N · depends on: WL-25

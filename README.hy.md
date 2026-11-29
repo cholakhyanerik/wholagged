@@ -36,7 +36,8 @@ Tool-ն աշխատում է Windows-ում, իսկ macOS-ի և Linux-ի աջակ
     Settings → Language-ում նշված լեզուներից մեկն է (օրինակ՝ քանի որ գրում ես հայերեն ստեղնաշարով).
   - հակառակ դեպքում որոշում է քո համակարգի ինտերֆեյսի լեզուն. ռուսերեն՝ ռուսերենի, բելառուսերենի, ղազախերենի և ղրղզերենի դեպքում,
     անգլերեն՝ մնացած բոլոր դեպքերում։
-  - Նախատեսված է լեզուն ձեռքով ընտրելու հնարավորություն։
+  - `--lang hy`, `--lang ru` կամ `--lang en`-ով լեզուն ընտրում ես ձեռքով՝ և՛ պատուհանի, և՛ `--cli`-ի համար,
+    իսկ պատուհանում լեզուն փոխելու հնարավորությունը նախատեսված է։
 - **Արագ հղումներ** դեպի [steamstat.us](https://steamstat.us/) և [isdown.app](https://isdown.app/status/dota-2), որ համեմատես, թե ինչ են տեսնում մյուս խաղացողները։
 
 ## Պահանջներ
@@ -59,6 +60,7 @@ wholagged-ը հասանելի է [PyPI](https://pypi.org/project/wholagged/)-ո�
 ```powershell
 uvx wholagged                 # բացում է պատուհանը
 uvx wholagged --cli           # terminal-ում, առանց պատուհանի
+uvx wholagged --lang hy       # հայերենով՝ անկախ համակարգչի կարգավորումներից (hy, ru կամ en)
 ```
 
 Կամ տեղադրիր այն որպես հրաման.
@@ -103,6 +105,8 @@ uv sync
 ### Խնդիրների լուծում
 
 - Եթե `uv tool install`-ից հետո `wholagged` հրամանը չի գտնվում, մեկ անգամ գործարկիր `uv tool update-shell`, հետո բաց արա նոր terminal։
+- Եթե `--lang`-ը ոչինչ չի փոխում, կամ app-ը քո համակարգչի լեզվով չէ, ուրեմն uvx-ը դեռ գործարկում է ավելի վաղ ներբեռնած
+  տարբերակը։ Մեկ անգամ գործարկիր `uvx wholagged@latest` (կամ `uv tool upgrade wholagged`, եթե այն տեղադրել ես)։
 - Եթե clone-ն արել ես v0.2.2-ից առաջ, երբ նախագիծը դեռ wholagged չէր կոչվում, և թարմացնելուց հետո հին `dota-netcheck` հրամանը
   գրում է «Failed to spawn», մեկ անգամ գործարկիր `uv sync --reinstall-package wholagged`։ `wholagged` հրամանն աշխատում է ամեն դեպքում։
 
@@ -187,7 +191,7 @@ uv sync
 
 ```text
 src/wholagged/
-  __init__.py   մուտքի կետը (լռելյայն՝ պատուհան, --cli՝ terminal)
+  __init__.py   մուտքի կետը (լռելյայն՝ պատուհան, --cli՝ terminal, --lang՝ լեզվի ընտրություն)
   checks.py     վեց ստուգումները (միայն standard library)
   icmp.py       ping-ը Windows-ում IcmpSendEcho-ով (ctypes)
   gateway.py    routing table-ում գտնում է քո router-ի հասցեն

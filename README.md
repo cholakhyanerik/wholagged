@@ -37,7 +37,8 @@ It runs on Windows; macOS and Linux support is in progress.
     in Settings → Language (for example, because you type with the Armenian keyboard);
   - otherwise your system's display language decides: Russian for Russian, Belarusian, Kazakh and Kyrgyz,
     English for everything else.
-  - Picking the language by hand is planned.
+  - `--lang hy`, `--lang ru` or `--lang en` picks it by hand, for the window and for `--cli`; a switch in
+    the window is planned.
 - **Quick links** to [steamstat.us](https://steamstat.us/) and [isdown.app](https://isdown.app/status/dota-2),
   to compare with what other players are seeing.
 
@@ -61,6 +62,7 @@ Run it once, without installing:
 ```powershell
 uvx wholagged                 # opens the window
 uvx wholagged --cli           # runs in the terminal, no window
+uvx wholagged --lang hy       # in Armenian, whatever the computer is set to (hy, ru or en)
 ```
 
 Or install it as a command:
@@ -105,6 +107,8 @@ uv sync
 ### Troubleshooting
 
 - `wholagged` isn't found after `uv tool install`: run `uv tool update-shell` once, then open a new terminal.
+- `--lang` changes nothing, or the app isn't in your computer's language: uvx is still running a version it
+  downloaded earlier. Run `uvx wholagged@latest` once (or `uv tool upgrade wholagged` if you installed it).
 - The old `dota-netcheck` command says "Failed to spawn" after you update a clone older than v0.2.2
   (the rename to wholagged): run `uv sync --reinstall-package wholagged` once. The `wholagged` command works either way.
 
@@ -189,7 +193,7 @@ These come from the PySide6 wheels in `uv.lock`; the PyPI package stays on the s
 
 ```text
 src/wholagged/
-  __init__.py   entry point (GUI by default, --cli for the terminal)
+  __init__.py   entry point (GUI by default, --cli for the terminal, --lang to pick the language)
   checks.py     the six network checks (standard library only)
   icmp.py       ping on Windows via IcmpSendEcho (ctypes)
   gateway.py    finds your router's address in the routing table
