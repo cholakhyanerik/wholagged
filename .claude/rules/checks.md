@@ -2,6 +2,7 @@
 paths:
   - "src/wholagged/checks.py"
   - "src/wholagged/icmp.py"
+  - "src/wholagged/gateway.py"
   - "src/wholagged/verdict.py"
   - "src/wholagged/models.py"
   - "src/wholagged/report.py"
@@ -22,6 +23,29 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - `run_checks()` skips everything after a failed internet check and turns a crashing check into `SKIP`.
   Still handle expected failures inside the check.
 - The whole run stays within about 10–20 s.
+
+## The router address (`gateway.py`)
+- `default_gateway()` returns the default route's next hop as a strict IPv4 string, or None. It only reads
+  the routing table: no packets, nothing shown or sent. It never raises (OS, ctypes and parse errors → None).
+- Windows: `GetBestRoute2` toward `1.1.1.1` (no packet), so the interface metrics decide as for real
+  traffic. If that route isn't `0.0.0.0/0` with a next hop (a VPN's `0/1` + `128/1`, a tunnel's on-link
+  default), the default routes with a next hop from `GetIpForwardTable2`, ranked like Windows does.
+- `MIB_IPFORWARD_ROW2.Metric` is only the route's own part (0 for every DHCP default route). Windows adds the
+  interface's metric (`GetIpInterfaceEntry`, `MIB_IPINTERFACE_ROW.Metric`); `route print` shows the sum.
+  Ranking by the route's part alone ties Ethernet and Wi-Fi.
+- Linux: `/proc/net/route`, the up default route with `RTF_GATEWAY` and the lowest metric. Its addresses are
+  network-order bytes printed as a native integer: decode with `sys.byteorder`.
+- macOS / FreeBSD: `/sbin/route -n get default` by absolute path (fixed argv, `LC_ALL=C`, 2 s timeout).
+- `gateway_ip()` refuses what can't be a next hop: `0.0.0.0/8`, loopback, link-local, multicast,
+  `240/4` and broadcast. Private and CGNAT (`100.64/10`) addresses are fine: they are what a router has.
+- A full-tunnel VPN that replaces the default route with its own next hop is returned as the gateway.
+- The ctypes structs use fixed-size types (`c_uint32`, not `c_ulong`, which is 64-bit on Linux), so their
+  64-bit Windows layout is tested on every OS: `MIB_IPFORWARD_ROW2` is 104 bytes (the table's rows start
+  at 8), `MIB_IPINTERFACE_ROW` 168. Check a new struct against the live API once (scratchpad script).
+- For WL-51/52: blame "your home network" only for a private (RFC 1918) next hop. A public or CGNAT one is
+  the provider's equipment (a PC plugged straight into the provider, or a full-tunnel VPN). Never print a
+  non-private gateway in the report or the CLI: it narrows down the user's public IP. Call
+  `default_gateway()` in the worker thread (`route` on macOS can take up to 2 s).
 
 ## Blame carefully
 - Only evidence that points one way may decide the side.
@@ -61,5 +85,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   - `json.loads` raises `RecursionError` (not `ValueError`) for deep nesting: catch both.
 - Open hardening: no https → http redirects (WL-98), total deadlines (WL-99), public CM addresses (WL-100).
 - No `shell=True`; `subprocess` gets a fixed argv.
+- System DLLs load from System32 only: `ctypes.WinDLL("iphlpapi.dll", winmode=icmp.LOAD_LIBRARY_SEARCH_SYSTEM32)`
+  (`LOAD_LIBRARY_SEARCH_SYSTEM32`). The default search starts in the app's own folder, where a frozen exe
+  run from Downloads would pick up a planted DLL.
 - Ping accepts only a strict IPv4 address (`ipaddress`).
 - The User-Agent uses `APP_NAME`. The one literal app name is the fixed 32-byte ICMP payload in `icmp.py`.

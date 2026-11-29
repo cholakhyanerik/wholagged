@@ -35,12 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-50 · Find the default gateway (router) address
-`feature` · `P1` · `S` · NET · depends on: —
-Needed to separate Wi-Fi/router problems from provider problems.
-- [ ] Windows: `GetBestRoute2` / `GetIpForwardTable2` via ctypes; Linux: `/proc/net/route`;
-      macOS: `route -n get default` (fixed argv); `None` when unknown; unit tests with sample data
-
 ### WL-80 · Choose the Windows freezer (PyInstaller, Nuitka or Briefcase)
 `chore` · `P1` · `XS` · STORE · depends on: —
 - [ ] decision with size, start-up time and antivirus false-positive risk logged in DECISIONS.md
@@ -123,11 +117,16 @@ No `ping` subprocess and no output parsing.
 ### WL-51 · New check "Home network": ping, loss and jitter to the router
 `feature` · `P1` · `S` · NET · depends on: WL-50
 - [ ] runs before the relay check; SKIP (not FAIL) when the router ignores ping; FakeNet knob
+- [ ] `default_gateway()` runs in the worker thread; a `data` flag says whether the next hop is private
+      (RFC 1918); a non-private gateway is never printed in the report or the CLI (WL-50 audit)
+- [ ] decide what a PC dialing PPPoE directly gets (an on-link default, so maybe an idle NIC's gateway),
+      and whether the interface type (`InterfaceLuid >> 48`) should skip VPN adapters (WL-50 review)
 
 ### WL-52 · Verdict rules for the home network
 `feature` · `P1` · `S` · NET · depends on: WL-51
 - [ ] loss/jitter already at the router → **your Wi-Fi / home network**; clean router but lossy relays →
       **provider**; scenario tests for both; README verdict list updated
+- [ ] "home network" is blamed only when the next hop is private; a public or CGNAT one is the provider's
 
 ### WL-53 · Time the Steam CM connection without the DNS lookup
 `chore` · `P3` · `XS` · NET · depends on: —

@@ -19,7 +19,11 @@ paths:
   addresses, so a `10.x` relay would be dropped as unusable.
 - FakeNet's error words come from `checks.short_error()`, so they are `i18n.Msg` like the real ones.
 - Each verdict branch has a scenario in `test_scenarios.py`.
-- Helpers are tested in `test_parsing.py` and `test_net_helpers.py`.
+- Helpers are tested in `test_parsing.py` and `test_net_helpers.py`; the router address in `test_gateway.py`
+  (sample routing tables, the ctypes struct layouts, and a fake `iphlpapi` whose
+  `InitializeIpInterfaceEntry` sets the real defaults; four Windows-only tests read the real tables). The
+  fake DLL reads `byref(x)._obj`, a private ctypes attribute: if a Python upgrade breaks it, fix the fake,
+  not `gateway.py`. The DLL-load tests replace `ctypes.WinDLL` (`raising=False`: Linux has none).
 - `test_i18n.py` covers `t()` and `Msg` (lookup, fallbacks, placeholders, rendering a finished run and
   its verdict again) and checks that every catalogue uses the same placeholders as `hy`, that every
   translation has exactly `hy`'s keys, and that ru/en never put a count right before a word

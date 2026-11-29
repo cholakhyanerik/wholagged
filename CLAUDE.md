@@ -25,6 +25,7 @@ src/wholagged/
   __init__.py  entry point: GUI by default, --cli for the terminal; __version__, APP_NAME
   checks.py    the six checks (CHECKS) + run_checks(); standard library only
   icmp.py      ping: IcmpSendEcho via ctypes on Windows, the `ping` command elsewhere
+  gateway.py   default_gateway(): the router's IPv4 address from the routing table; sends nothing
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)
   report.py    plain-text report
   models.py    CheckResult, Verdict, Status, Side
@@ -143,7 +144,7 @@ uv run --no-project python .claude/skills/cleanup/cleanup.py   # remove junk
 
 | Rules file (`.claude/rules/`) | Loads with | What is in it |
 |---|---|---|
-| `checks.md` | `checks.py`, `icmp.py`, `verdict.py`, `models.py`, `report.py` | check contract, blame rules, stable ids, network security |
+| `checks.md` | `checks.py`, `icmp.py`, `gateway.py`, `verdict.py`, `models.py`, `report.py` | check contract, blame rules, stable ids, network security |
 | `gui.md` | `gui.py` | threads, design tokens, UX principles, smoke test |
 | `i18n.md` | `src/wholagged/**/*.py`, `test_i18n.py` | `t()`, adding keys, tone and terms |
 | `python.md` | `**/*.py`, `pyproject.toml` | Python 3.15 style, ruff |

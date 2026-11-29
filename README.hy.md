@@ -184,6 +184,7 @@ src/wholagged/
   __init__.py   մուտքի կետը (լռելյայն՝ պատուհան, --cli՝ terminal)
   checks.py     վեց ստուգումները (միայն standard library)
   icmp.py       ping-ը Windows-ում IcmpSendEcho-ով (ctypes)
+  gateway.py    routing table-ում գտնում է քո router-ի հասցեն
   verdict.py    ստուգումների արդյունքից հանում է եզրակացությունը
   report.py     text report
   models.py     data class-ներ՝ CheckResult, Verdict, Status, Side
@@ -195,6 +196,7 @@ tests/
   test_scenarios.py   end-to-end սցենարներ. կոտրիր մի բան, սպասիր մեկ եզրակացություն
   test_parsing.py     Valve-ի API պատասխանների parsing
   test_net_helpers.py HTTP սխալների մշակում, ping հրամանը, version-ի համաժամեցում
+  test_gateway.py     router-ի հասցեի որոնում Windows-ում, Linux-ում և macOS-ում
   test_docs.py        ստուգում է, որ README-ների տեղադրման հրամանները հաստատված ցուցակում են
   test_alias.py       ստուգում է, որ dota-netcheck package-ը մնում է դատարկ alias
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ

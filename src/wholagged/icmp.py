@@ -17,6 +17,8 @@ import sys
 import time
 
 DEFAULT_TIMEOUT_MS = 1000
+# Load iphlpapi.dll from System32 only, never from the app's folder (gateway.py uses it too).
+LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800
 _PAYLOAD = b"wholagged-ping-0123456789abcdefg"  # 32 bytes, like Windows ping
 
 
@@ -57,7 +59,7 @@ def _load_iphlpapi():
     import ctypes
     from ctypes import wintypes
 
-    lib = ctypes.WinDLL("iphlpapi.dll", use_last_error=True)
+    lib = ctypes.WinDLL("iphlpapi.dll", use_last_error=True, winmode=LOAD_LIBRARY_SEARCH_SYSTEM32)
     lib.IcmpCreateFile.argtypes = []
     lib.IcmpCreateFile.restype = wintypes.HANDLE
     lib.IcmpSendEcho.argtypes = [

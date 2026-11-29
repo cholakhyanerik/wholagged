@@ -188,6 +188,7 @@ src/wholagged/
   __init__.py   entry point (GUI by default, --cli for the terminal)
   checks.py     the six network checks (standard library only)
   icmp.py       ping on Windows via IcmpSendEcho (ctypes)
+  gateway.py    finds your router's address in the routing table
   verdict.py    turns the check results into a verdict
   report.py     plain-text report
   models.py     data classes: CheckResult, Verdict, Status, Side
@@ -199,6 +200,7 @@ tests/
   test_scenarios.py   end-to-end scenarios: break one thing, expect one verdict
   test_parsing.py     parsing of Valve's API responses
   test_net_helpers.py HTTP error handling, the ping command, version sync
+  test_gateway.py     finding the router address on Windows, Linux and macOS
   test_docs.py        README install commands are on a reviewed list
   test_alias.py       the dota-netcheck package stays an empty alias
   test_i18n.py        translation lookup, placeholders and fallbacks

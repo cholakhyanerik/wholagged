@@ -4,6 +4,18 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.3.18] - 2026-11-29
+
+### Added
+- Groundwork for telling a Wi-Fi or router problem apart from a provider problem: wholagged can now find
+  your router's address (the default gateway) on Windows, Linux and macOS. It only reads your computer's
+  routing table and sends nothing. Behind a VPN, or with both a cable and Wi-Fi connected, it picks the
+  connection Windows really uses. The "home network" check that uses it comes next. (WL-50)
+
+### Security
+- On Windows, the system network library (`iphlpapi.dll`) is now loaded only from the Windows system
+  folder, never from the app's own folder, where a planted copy could stand in for it. (WL-50)
+
 ## [0.3.17] - 2026-11-29
 
 ### Added
@@ -328,6 +340,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.3.18]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.17...v0.3.18
 [0.3.17]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.16...v0.3.17
 [0.3.16]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.15...v0.3.16
 [0.3.15]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.14...v0.3.15

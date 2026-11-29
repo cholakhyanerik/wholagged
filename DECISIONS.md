@@ -5,6 +5,29 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-11-29
 
+- **The router address lives in its own module, `gateway.py` (WL-50).** It reads the routing table and
+  sends nothing, unlike `icmp.py`, and WL-51's check is its only user. A separate module keeps `icmp.py`
+  about ping and lets the ctypes layouts be tested on their own.
+- **Windows asks `GetBestRoute2` first and reads `GetIpForwardTable2` only as a fallback (WL-50).** The best
+  route to a public address (`1.1.1.1`; a table lookup, no packet) applies Windows' interface metrics, so
+  with both Ethernet and Wi-Fi up it picks the one traffic really uses, in one call. The table is still
+  needed behind a VPN: its split routes (`0/1` + `128/1`) or an on-link tunnel default win the lookup but
+  have no router behind them. There, each default route's metric is its own part plus its interface's
+  (`GetIpInterfaceEntry`), as Windows ranks them; both reviews of WL-50 found that the route's part alone
+  is 0 for every DHCP route, so Ethernet and Wi-Fi tied. A route on a disconnected interface is skipped.
+- **A full-tunnel VPN's own next hop counts as the gateway (WL-50).** The interface type in
+  `InterfaceLuid >> 48` would catch WireGuard (53) and built-in VPNs (23), but PPPoE is 23 too and TAP
+  adapters are Ethernet (6), so it is only a partial filter. WL-51 decides, together with blaming the home
+  network only for a private next hop.
+- **`iphlpapi.dll` loads from System32 only, in `icmp.py` too (WL-50 audit).** ctypes' default search
+  starts in the application's folder. Today that is the Python install, but a frozen exe (WL-80/81) run
+  from Downloads would load a planted `IPHLPAPI.DLL` from there. This is hardening, not the whole fix:
+  Python's `_socket` imports the DLL statically, before any ctypes call. The fix is WL-80's: ship as an
+  MSIX, whose folder the user can't write to, never as a loose exe.
+- **macOS and FreeBSD run `/sbin/route` by its absolute path (WL-50),** so a `route` earlier on `PATH`
+  can't stand in for it. The `ping` command is still looked up on `PATH`; WL-41 replaces it.
+- **WL-50 is a patch release (0.3.18).** Nothing calls `default_gateway()` yet, so nothing a player sees
+  changes; WL-51 adds the check that uses it.
 - **WL-29 is folded into WL-28 (0.3.17).** Its whole card was adding `ru` to `COMPLETE_TRANSLATIONS` and
   dropping the `ru` escape in `test_window_texts_carry_no_layout`. That is the check that WL-28 is
   complete, so it ships in the same commit. Like 0.3.15/0.3.16, 0.3.17 is a patch release, tagged but not
