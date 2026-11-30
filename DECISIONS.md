@@ -5,6 +5,10 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-11-30
 
+- **0.6.0 is on PyPI (the owner released it the same day), before WL-52.** This revisits the entry below:
+  until WL-52 ships, a yellow router row can sit under "the network is fine", so WL-52 is the next task
+  and its release follows right after it.
+
 - **0.5.0 is on PyPI after all.** This revisits the entry below that says it waits for the owner: its GitHub
   release was published on 2026-11-29 and `release.yml` uploaded it (PyPI's latest is 0.5.0). 0.6.0 (WL-51)
   is tagged but not released, and should go out together with WL-52: until then a yellow router row can

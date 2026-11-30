@@ -45,8 +45,8 @@ _Nothing in progress._
       relays prove the rest of the route clean (WL-51)
 - [ ] no internet: `no_gateway` → not connected (cable / Wi-Fi); the router answers → the provider;
       `no_reply` → can't tell
-- [ ] until this ships, a yellow router row can sit under "the network is fine" (`verdict.pc`): ship WL-51
-      and WL-52 to PyPI together (WL-51 review)
+- [ ] 0.6.0 (WL-51) is already on PyPI: until this ships, a yellow router row can sit under "the network is
+      fine" (`verdict.pc`). Give the owner the release command right after the tag (WL-51 review)
 
 ### WL-81 · Local Windows build that starts without uv or Python
 `chore` · `P1` · `S` · STORE · depends on: WL-80
