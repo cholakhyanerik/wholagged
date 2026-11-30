@@ -35,13 +35,18 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-51 · New check "Home network": ping, loss and jitter to the router
-`feature` · `P1` · `S` · NET · depends on: WL-50
-- [ ] runs before the relay check; SKIP (not FAIL) when the router ignores ping; FakeNet knob
-- [ ] `default_gateway()` runs in the worker thread; a `data` flag says whether the next hop is private
-      (RFC 1918); a non-private gateway is never printed in the report or the CLI (WL-50 audit)
-- [ ] decide what a PC dialing PPPoE directly gets (an on-link default, so maybe an idle NIC's gateway),
-      and whether the interface type (`InterfaceLuid >> 48`) should skip VPN adapters (WL-50 review)
+### WL-52 · Verdict rules for the home network
+`feature` · `P1` · `S` · NET · depends on: WL-51
+- [ ] loss/jitter already at the router → **your Wi-Fi / home network**; clean router but lossy relays →
+      **provider**; scenario tests for both; README verdict list updated
+- [ ] "home network" is blamed only when the next hop is private (`data["private"]`); a public or CGNAT one
+      is the provider's. Even a private one can be the provider's (a cable straight from the provider with
+      `10.x` addresses): word the verdict as "your home network or the provider's first hop" unless the
+      relays prove the rest of the route clean (WL-51)
+- [ ] no internet: `no_gateway` → not connected (cable / Wi-Fi); the router answers → the provider;
+      `no_reply` → can't tell
+- [ ] until this ships, a yellow router row can sit under "the network is fine" (`verdict.pc`): ship WL-51
+      and WL-52 to PyPI together (WL-51 review)
 
 ### WL-81 · Local Windows build that starts without uv or Python
 `chore` · `P1` · `S` · STORE · depends on: WL-80
@@ -134,11 +139,12 @@ No `ping` subprocess and no output parsing.
 ### WL-43 · Update the platform table and known issues after XPLAT
 `docs` · `P2` · `XS` · XPLAT · depends on: WL-40, WL-41, WL-3
 
-### WL-52 · Verdict rules for the home network
-`feature` · `P1` · `S` · NET · depends on: WL-51
-- [ ] loss/jitter already at the router → **your Wi-Fi / home network**; clean router but lossy relays →
-      **provider**; scenario tests for both; README verdict list updated
-- [ ] "home network" is blamed only when the next hop is private; a public or CGNAT one is the provider's
+### WL-109 · Skip TAP VPN adapters when finding the router on Windows
+`feature` · `P3` · `XS` · NET · depends on: —
+A full-tunnel VPN on a TAP adapter (interface type 6, like Ethernet) that replaces the default route with
+its own next hop is still taken for the router (WL-51 decision), so its tunnel is measured as "home network".
+- [ ] `GetIfEntry2` (`MIB_IF_ROW2`, checked against the live API once) for the best route's interface;
+      `HardwareInterface` false and not Hyper-V's vEthernet → fall back to the table like a WireGuard adapter
 
 ### WL-53 · Time the Steam CM connection without the DNS lookup
 `chore` · `P3` · `XS` · NET · depends on: —

@@ -8,7 +8,7 @@ so it holds only the owner's rules, the architecture and pointers (rule 17). The
 
 **wholagged** answers one question for a gamer whose Dota 2 is stuck on "Searching for Game Coordinator"
 or lags: *is it your internet, your provider, or Valve's servers?*
-- Six network checks in 10–20 s → whose side the problem is on → practical advice → a plain-text report
+- Seven network checks in 10–20 s → whose side the problem is on → practical advice → a plain-text report
   for the provider.
 - **Stack:** Python 3.15 · PySide6 (`pyside6-essentials`) for the window · standard library for all
   networking · uv · pytest · ruff.
@@ -23,7 +23,7 @@ or lags: *is it your internet, your provider, or Valve's servers?*
 ```
 src/wholagged/
   __init__.py  entry point: GUI by default, --cli for the terminal, --lang hy|ru|en; __version__, APP_NAME
-  checks.py    the six checks (CHECKS) + run_checks(); standard library only
+  checks.py    the seven checks (CHECKS, the router first) + run_checks(); standard library only
   icmp.py      ping: IcmpSendEcho via ctypes on Windows, the `ping` command elsewhere
   gateway.py   default_gateway(): the router's IPv4 address from the routing table; sends nothing
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import http.client
+import ipaddress
+import itertools
 import json
 import shutil
 import socket
@@ -190,7 +192,16 @@ def test_plain_network_error_is_not_tls(monkeypatch):
 
 
 def test_ping_command_uses_milliseconds_on_macos():
-    assert icmp.ping_command("1.1.1.1", 1000, platform="darwin") == ["ping", "-c", "1", "-W", "1000", "1.1.1.1"]
+    assert icmp.ping_command("1.1.1.1", 1000, platform="darwin") == [
+        "ping", "-n", "-c", "1", "-W", "1000", "1.1.1.1"  # -n: no name lookup of a router's ICMP error
+    ]
+
+
+def test_ping_command_on_freebsd_is_bsd_ping_without_name_lookups():
+    assert icmp.ping_command("1.1.1.1", 1000, platform="freebsd14") == [
+        "ping", "-n", "-c", "1", "-W", "1000", "1.1.1.1"
+    ]
+    assert icmp.ping_command("1.1.1.1", 0, platform="freebsd14")[5] == "1"  # never 0
 
 
 def test_ping_command_uses_seconds_on_linux():
@@ -213,6 +224,185 @@ def test_ping_subprocess_runs_in_a_neutral_locale(monkeypatch):
 @pytest.mark.parametrize("bad", ["1", "127.1", "1.2.3.4 -c 9", "", None, 5, "::1"])
 def test_ping_rejects_anything_but_a_plain_ipv4(bad):
     assert icmp.ping(bad) is None
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(3232235777, id="int"),  # 192.168.1.1 to IPv4Address
+        pytest.param(5, id="small-int"),  # 0.0.0.5
+        pytest.param(bytes((192, 168, 1, 1)), id="bytes"),
+        pytest.param(ipaddress.IPv4Address("192.168.1.1"), id="ipv4address"),
+        pytest.param(None, id="none"),
+        pytest.param("1.2.3.4 -c 9", id="argument-in-text"),
+        pytest.param("127.1", id="short-form"),
+    ],
+)
+def test_ping_sends_nothing_for_anything_but_a_strict_ipv4_text(monkeypatch, bad):
+    monkeypatch.setattr(icmp, "_ping_windows", _must_not_ping)
+    monkeypatch.setattr(icmp, "_ping_subprocess", _must_not_ping)
+    assert icmp.ping(bad) is None
+
+
+def _must_not_ping(*args, **kwargs):
+    raise AssertionError("no ping may be sent")
+
+
+def test_ping_sends_a_strict_ipv4_text_to_the_platforms_backend(monkeypatch):
+    sent = []
+    monkeypatch.setattr(icmp, "_ping_windows", lambda ip, timeout_ms: sent.append((ip, timeout_ms)) or 1.0)
+    monkeypatch.setattr(icmp, "_ping_subprocess", lambda ip, timeout_ms: sent.append((ip, timeout_ms)) or 1.0)
+    assert icmp.ping("192.168.1.1", 500) == 1.0
+    assert sent == [("192.168.1.1", 500)]
+
+
+# --- ping_series(): one ping after another, and giving up on a host that ignores ping ------------------
+
+SILENT = None
+ANSWER = 2.0
+
+
+def _series(monkeypatch, answers: list[float | None], count: int, **kwargs) -> tuple[list[float | None], list]:
+    """ping_series() against scripted answers; returns its result and every ping and sleep, in order."""
+    events: list[tuple] = []
+    script = iter(answers)
+
+    def fake_ping(ip, timeout_ms):
+        events.append(("ping", ip, timeout_ms))
+        return next(script)
+
+    monkeypatch.setattr(icmp, "ping", fake_ping)
+    monkeypatch.setattr(icmp.time, "sleep", lambda s: events.append(("sleep", s)))
+    return icmp.ping_series("192.168.1.1", count, 500, gap_s=0.25, **kwargs), events
+
+
+def _pings(events: list) -> list:
+    return [event for event in events if event[0] == "ping"]
+
+
+def _expected_events(pings: int) -> list[tuple]:
+    """`pings` pings with a sleep between each two, none after the last."""
+    events: list[tuple] = []
+    for n in range(pings):
+        if n:
+            events.append(("sleep", 0.25))
+        events.append(("ping", "192.168.1.1", 500))
+    return events
+
+
+def test_ping_series_gives_up_after_n_unanswered_first_pings(monkeypatch):
+    got, events = _series(monkeypatch, [SILENT] * 10, 10, give_up_after=3)
+    assert got == [SILENT] * 3  # shorter than count
+    assert events == _expected_events(3)  # the timeout passed on, and no sleep after giving up
+
+
+@pytest.mark.parametrize("answered", [0, 1, 2], ids=["first", "second", "third"])
+def test_ping_series_keeps_going_when_one_of_the_first_n_answers(monkeypatch, answered):
+    answers = [SILENT] * 10
+    answers[answered] = ANSWER
+    got, events = _series(monkeypatch, answers, 10, give_up_after=3)
+    assert got == answers
+    assert events == _expected_events(10)
+
+
+def test_ping_series_gives_up_only_at_the_start(monkeypatch):
+    answers = [ANSWER] + [SILENT] * 9  # a router that stops answering after the first ping: all 10 count as lost
+    got, events = _series(monkeypatch, answers, 10, give_up_after=3)
+    assert got == answers
+    assert len(_pings(events)) == 10
+
+
+@pytest.mark.parametrize("kwargs", [{"give_up_after": 0}, {}], ids=["zero", "default"])
+def test_ping_series_without_give_up_sends_every_ping(monkeypatch, kwargs):
+    got, events = _series(monkeypatch, [SILENT] * 10, 10, **kwargs)
+    assert got == [SILENT] * 10
+    assert events == _expected_events(10)
+
+
+def test_ping_series_give_up_larger_than_count_sends_every_ping(monkeypatch):
+    got, events = _series(monkeypatch, [SILENT] * 2, 2, give_up_after=3)
+    assert got == [SILENT] * 2
+    assert events == _expected_events(2)
+
+
+@pytest.mark.parametrize("count", [1, 2, 10])
+def test_ping_series_sleeps_between_pings_but_not_after_the_last(monkeypatch, count):
+    got, events = _series(monkeypatch, [ANSWER] * count, count, give_up_after=3)
+    assert got == [ANSWER] * count
+    assert events == _expected_events(count)
+    assert events[-1][0] == "ping"
+
+
+# --- ping_series(deadline_s=…): no ping starts once the time is up -------------------------------------
+
+
+def _timed_series(monkeypatch, answers, count, clock, **kwargs) -> tuple[list[float | None], list]:
+    """ping_series() whose clock (`icmp._monotonic`) gives the `clock` readings in turn: the first is the start."""
+    readings = iter(clock)
+    monkeypatch.setattr(icmp, "_monotonic", lambda: next(readings))
+    return _series(monkeypatch, answers, count, **kwargs)
+
+
+def _every(step: float):
+    return itertools.count(0.0, step)  # 0, step, 2 x step, ... : the start, then one reading per check
+
+
+# Each reading after the start is taken before the gap (0.25 s) to the next ping: a ping goes out only if
+# it would start before the deadline, reading + gap < deadline_s.
+
+
+def test_ping_series_starts_no_ping_once_the_deadline_has_passed(monkeypatch):
+    # Readings before the gap to the 2nd, 3rd, ... ping: 0.5 … 2.0 (+ 0.25 < 2.5) go on; 2.5 + 0.25 stops.
+    got, events = _timed_series(monkeypatch, [ANSWER] * 10, 10, _every(0.5), deadline_s=2.5)
+    assert got == [ANSWER] * 5
+    assert events == _expected_events(5)  # and no gap is waited for the ping that isn't sent
+
+
+@pytest.mark.parametrize(
+    ("before_3rd_gap", "pings"),
+    [(1.75, 2), (1.749, 3)],
+    ids=["gap-ends-at-the-deadline-stops", "gap-ends-just-before-goes-on"],
+)
+def test_ping_series_deadline_is_reached_at_exactly_deadline_s(monkeypatch, before_3rd_gap, pings):
+    clock = [0.0, 1.0, before_3rd_gap, 9.0]  # the start, then before the gap to the 2nd, 3rd and 4th ping
+    got, events = _timed_series(monkeypatch, [ANSWER] * 10, 10, clock, deadline_s=2.0)
+    assert got == [ANSWER] * pings
+    assert events == _expected_events(pings)
+
+
+def test_ping_series_deadline_0_means_no_deadline(monkeypatch):
+    clock = itertools.chain([0.0], itertools.repeat(1e9))  # every check would be far past any deadline
+    got, events = _timed_series(monkeypatch, [SILENT] * 10, 10, clock, deadline_s=0)
+    assert got == [SILENT] * 10
+    assert events == _expected_events(10)
+
+
+@pytest.mark.parametrize("count", [1, 10])
+def test_ping_series_always_sends_the_first_ping(monkeypatch, count):
+    clock = itertools.chain([0.0], itertools.repeat(1e9))
+    got, events = _timed_series(monkeypatch, [ANSWER] * count, count, clock, deadline_s=1e-9)
+    assert got == [ANSWER]
+    assert _pings(events) == [("ping", "192.168.1.1", 500)]
+
+
+def test_ping_series_gives_up_before_a_far_deadline(monkeypatch):
+    got, events = _timed_series(monkeypatch, [SILENT] * 10, 10, _every(0.1), give_up_after=3, deadline_s=10.0)
+    assert got == [SILENT] * 3
+    assert events == _expected_events(3)
+
+
+def test_ping_series_deadline_comes_before_the_give_up(monkeypatch):
+    # Two silent pings, then the time is up before the third: stopped by the deadline, not by giving up.
+    got, events = _timed_series(monkeypatch, [SILENT] * 10, 10, [0.0, 0.6, 3.0], give_up_after=3, deadline_s=2.5)
+    assert got == [SILENT] * 2
+    assert len(_pings(events)) == 2
+
+
+def test_ping_series_deadline_stops_a_lossy_series_that_never_gives_up(monkeypatch):
+    answers = [ANSWER, SILENT] * 5  # one answer of the first three: no giving up
+    got, events = _timed_series(monkeypatch, answers, 10, _every(0.6), give_up_after=3, deadline_s=2.5)
+    assert got == answers[:4]  # readings 0.6, 1.2, 1.8 (+ the 0.25 gap) go on; 2.4 + 0.25 stops
+    assert events == _expected_events(4)
 
 
 def test_version_is_the_same_everywhere():

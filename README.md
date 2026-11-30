@@ -14,7 +14,7 @@
 
 wholagged is a small desktop tool that answers that one question in about 10–20 seconds:
 
-- it runs six network checks, from basic connectivity to ping and packet loss on Valve's game relays;
+- it runs seven network checks, from your router to ping and packet loss on Valve's game relays;
 - it tells you whose side the problem is on;
 - it lists steps to fix it.
 
@@ -22,7 +22,7 @@ It runs on Windows; macOS and Linux support is in progress.
 
 ## Features
 
-- **One-click diagnosis.** Six checks run one after another; the window updates as each one finishes.
+- **One-click diagnosis.** Seven checks run one after another; the window updates as each one finishes.
 - **A clear verdict:** whose side the problem is on (yours, your provider's, Valve's, or your PC / Steam
   client) and what to do next.
 - **A report you can copy.** *Copy report* puts all results on the clipboard as plain text, headed by the
@@ -116,15 +116,20 @@ uv sync
 
 | # | Check | How | What it tells you |
 |---|---|---|---|
-| 1 | Internet connection | TCP connection to port 443 on 1.1.1.1, 8.8.8.8 and 9.9.9.9 (plain IPs, no DNS) | Are you online at all? |
-| 2 | DNS | Resolves `api.steampowered.com`, `steamcommunity.com` and `google.com` | Can your DNS find Steam? |
-| 3 | Steam Web API | `ISteamDirectory/GetCMListForConnect` | Can you reach Valve, and does Valve answer normally? |
-| 4 | Steam login servers | TCP connection to the 6 nearest connection manager (CM) servers | Can the Steam client log in? |
-| 5 | Dota 2 Game Coordinator | `IGCVersion_570/GetServerVersion` | Is the GC answering? (indirect check) |
-| 6 | Valve's game network | ICMP ping to Valve's SDR relays (from `GetSDRConfig`), then 10 pings to each of the 3 fastest | Ping, packet loss, jitter and routing problems |
+| 1 | Home network | Finds your router in the routing table, then 10 pings to it | Ping, packet loss and jitter on your own Wi-Fi or cable |
+| 2 | Internet connection | TCP connection to port 443 on 1.1.1.1, 8.8.8.8 and 9.9.9.9 (plain IPs, no DNS) | Are you online at all? |
+| 3 | DNS | Resolves `api.steampowered.com`, `steamcommunity.com` and `google.com` | Can your DNS find Steam? |
+| 4 | Steam Web API | `ISteamDirectory/GetCMListForConnect` | Can you reach Valve, and does Valve answer normally? |
+| 5 | Steam login servers | TCP connection to the 6 nearest connection manager (CM) servers | Can the Steam client log in? |
+| 6 | Dota 2 Game Coordinator | `IGCVersion_570/GetServerVersion` | Is the GC answering? (indirect check) |
+| 7 | Valve's game network | ICMP ping to Valve's SDR relays (from `GetSDRConfig`), then 10 pings to each of the 3 fastest | Ping, packet loss, jitter and routing problems |
 
-- No internet: the remaining checks are skipped.
-- The CM server list can't be fetched or has no usable server: check 4 tests Steam's web servers instead.
+- No internet: the checks after it are skipped. The router check runs first, so it still shows whether your
+  router answers.
+- Your router's address is shown only when it is a private one (like `192.168.1.1`). A public address
+  would point to you, so it is never shown or put in the report.
+- The router ignores ping, or no router is found: the home network check is skipped, and nobody is blamed.
+- The CM server list can't be fetched or has no usable server: check 5 tests Steam's web servers instead.
 - Valve's data that doesn't look right (a malformed address, an odd name, a huge list) is skipped, and
   never blamed on you or your provider.
 - A check crashes: it is marked as skipped, and the remaining checks still run.
@@ -158,6 +163,8 @@ Each verdict comes with practical advice, for example:
 - **The tool only opens steamstat.us in your browser** and never reads its data: that endpoint is not a
   public API, and its owners ask people not to use it.
 - **ICMP blocked on your network:** relay ping can't be measured, and that check is skipped.
+- **No router to measure:** a PC that dials the internet itself (PPPoE, L2TP, a mobile broadband modem) or
+  uses Windows' built-in VPN has no router the app can name, so the home network check is skipped.
 
 ## Platform support
 
@@ -175,6 +182,8 @@ The goal is for the tool to run on Windows, macOS and Linux. For now, only Windo
   - It passes the timeout in the right unit (milliseconds on macOS, seconds on Linux).
   - It runs in a neutral locale, so the output doesn't depend on the system language.
   - A native implementation without the `ping` command, like the one on Windows, is planned.
+- **A VPN on a TAP adapter** (OpenVPN's classic driver) that sends all traffic through itself: the home
+  network check measures the VPN's tunnel instead of your router. WireGuard-type VPNs are handled.
 - **Advice is Windows-specific.** Tips about Windows Firewall, `ipconfig /flushdns`, network adapter settings
   and `steam.exe` / `dota2.exe` don't apply on macOS or Linux.
 - **No CI on macOS yet.** Code changes are tested on Windows and Linux; a macOS run is planned. The tests
@@ -194,7 +203,7 @@ These come from the PySide6 wheels in `uv.lock`; the PyPI package stays on the s
 ```text
 src/wholagged/
   __init__.py   entry point (GUI by default, --cli for the terminal, --lang to pick the language)
-  checks.py     the six network checks (standard library only)
+  checks.py     the seven network checks (standard library only)
   icmp.py       ping on Windows via IcmpSendEcho (ctypes)
   gateway.py    finds your router's address in the routing table
   verdict.py    turns the check results into a verdict
@@ -231,8 +240,8 @@ Planned:
 
 - **Cross-platform:** fix the [known issues](#known-issues-fixes-planned) and run the tests on macOS in CI too
   (Windows and Linux already run).
-- **Your network vs your provider:** also ping your own router, so the tool can tell a bad Wi-Fi connection apart
-  from a problem on your provider's side.
+- **Your network vs your provider:** use the router check in the verdict, so the tool can tell a bad Wi-Fi
+  connection apart from a problem on your provider's side.
 - **More Valve games:** CS2 and Deadlock use the same Valve relay network, so the same checks can cover them.
   The name wholagged isn't tied to any game, so it stays the same.
 - **Background monitoring (paid Pro version):** record ping and packet loss for the whole day, show graphs,

@@ -26,7 +26,7 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 
 ## The router address (`gateway.py`)
 - `default_gateway()` returns the default route's next hop as a strict IPv4 string, or None. It only reads
-  the routing table: no packets, nothing shown or sent. It never raises (OS, ctypes and parse errors → None).
+  the routing table: no packets, nothing shown or sent. It never raises (`except Exception` → None).
 - Windows: `GetBestRoute2` toward `1.1.1.1` (no packet), so the interface metrics decide as for real
   traffic. If that route isn't `0.0.0.0/0` with a next hop (a VPN's `0/1` + `128/1`, a tunnel's on-link
   default), the default routes with a next hop from `GetIpForwardTable2`, ranked like Windows does.
@@ -38,14 +38,43 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - macOS / FreeBSD: `/sbin/route -n get default` by absolute path (fixed argv, `LC_ALL=C`, 2 s timeout).
 - `gateway_ip()` refuses what can't be a next hop: `0.0.0.0/8`, loopback, link-local, multicast,
   `240/4` and broadcast. Private and CGNAT (`100.64/10`) addresses are fine: they are what a router has.
-- A full-tunnel VPN that replaces the default route with its own next hop is returned as the gateway.
+- A dial-up link means no router: PPP (type 23: PPPoE / L2TP / a modem dialled by the PC, and Windows'
+  built-in VPNs, which share it) and mobile broadband (243 / 244), `_DIAL_UP_TYPES`, with
+  `interface_type(luid)` = `InterfaceLuid >> 48`. Another adapter's gateway is then often the provider's
+  LAN, off the path, and the peer (`10.64.64.64`) is the provider's or the operator's.
+  - Windows: a best route on one gives None. In the table fallback a dial-up default is ranked like the
+    others and gives None when it wins (PPPoE under a WireGuard tunnel).
+  - Linux: a winning `ppp*` / `ww*` default (`_DIAL_UP_NAMES`), on-link or via its peer, gives None.
+    macOS/FreeBSD: the `interface:` line.
+  - A phone shared over Wi-Fi or USB tethering is a router (Wi-Fi / Ethernet type) and stays one.
+- WireGuard / Wintun (53) and tunnel (131) adapters are skipped: the router on a real adapter is found
+  instead, as for split routes.
+- A full-tunnel VPN on a TAP adapter (type 6, like Ethernet) that replaces the default route with its own
+  next hop is still returned as the gateway.
 - The ctypes structs use fixed-size types (`c_uint32`, not `c_ulong`, which is 64-bit on Linux), so their
   64-bit Windows layout is tested on every OS: `MIB_IPFORWARD_ROW2` is 104 bytes (the table's rows start
   at 8), `MIB_IPINTERFACE_ROW` 168. Check a new struct against the live API once (scratchpad script).
-- For WL-51/52: blame "your home network" only for a private (RFC 1918) next hop. A public or CGNAT one is
-  the provider's equipment (a PC plugged straight into the provider, or a full-tunnel VPN). Never print a
-  non-private gateway in the report or the CLI: it narrows down the user's public IP. Call
-  `default_gateway()` in the worker thread (`route` on macOS can take up to 2 s).
+
+## Home network check (`check_gateway`, key `gateway`)
+- First in `CHECKS` (nearest hop first), so it runs even when the internet check fails.
+- Calls `default_gateway()` itself, so it runs in the worker thread (`route` on macOS can take up to 2 s).
+- 10 pings (`GATEWAY_PINGS`) with a 500 ms timeout. `ping_series()` stops after 3 silent first pings
+  (`give_up_after`) and starts none after 2.5 s (`deadline_s`): a lossy link waits out a timeout per lost
+  reply. About 1 s on a normal router; on Windows 1.7 s on a silent one and 3 s at most (Linux rounds the
+  timeout up to 1 s, so up to about 5 s there until WL-41).
+- Its own `try` around the pings: through `run_checks()` a crash would show `str(exc)`, which can carry the
+  hidden address (`subprocess.TimeoutExpired` holds the argv). It shows only the exception's type.
+- No gateway → SKIP `no_gateway`; no answer → SKIP `no_reply`. Neither blames anyone.
+- `data`: `private` (RFC 1918, `gateway.is_rfc1918()`), `loss`, `avg_ms`, `median_ms`, `jitter`, and one of
+  `lossy` (≥ `GATEWAY_MIN_LOST` lost replies and > `LOSS_WARN_PCT`: one of 10 is already 10 %),
+  `high_ping` (median > `GATEWAY_HIGH_PING_MS`, 50 ms: one late reply is jitter, not a slow router),
+  `jittery` (> `JITTER_WARN_MS`).
+- Only a private address is ever shown (`check.gateway.address`). A public or CGNAT one is the provider's
+  or a VPN's and narrows down the user's public IP: `check.gateway.address_hidden`, never the address.
+- The summaries say "the router" only for a private address; otherwise the `check.gateway.first_hop_*`
+  keys. Both keys are written out in the code, so the catalogue scan in `test_i18n.py` sees them.
+- WL-52 (verdict): blame "your home network" only for a private next hop. Even a private one can be the
+  provider's (a cable straight from the provider with `10.x` addresses), so word it carefully.
 
 ## Blame carefully
 - Only evidence that points one way may decide the side.
@@ -53,7 +82,7 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   any TLS error: a handshake cut off by a middlebox can be the provider.
 
 ## Stable identifiers (rule 4)
-- Check keys (`internet`, `dns`, `steam_api`, `steam_cm`, `dota_gc`, `relays`) and `data` flags are an API
+- Check keys (`gateway`, `internet`, `dns`, `steam_api`, `steam_cm`, `dota_gc`, `relays`) and `data` flags are an API
   for the verdict, the tests and users' reports. Never rename them.
 - Keep the report layout (`report.py`): people send it to their provider. Its labels come from
   `report.*` keys; the marks, colons, indents, numbering and the product line stay in code.
@@ -88,5 +117,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - System DLLs load from System32 only: `ctypes.WinDLL("iphlpapi.dll", winmode=icmp.LOAD_LIBRARY_SEARCH_SYSTEM32)`.
   The default search starts in the app's own folder, where a frozen exe run from Downloads would pick up a
   planted DLL.
-- Ping accepts only a strict IPv4 address (`ipaddress`).
+- Ping accepts only a strict IPv4 address `str` (`ipaddress`). BSD ping gets `-n`: without it, an ICMP
+  error from a router makes it look up the router's name, sending the address to the DNS server.
+- OS output is parsed line by line with `[ \t]*`, never `\s*` with `MULTILINE` (it runs on into the next
+  line and backtracks over blank lines), and only its first 4 KB (`_ROUTE_MAX_CHARS`).
 - The User-Agent uses `APP_NAME`. The one literal app name is the fixed 32-byte ICMP payload in `icmp.py`.

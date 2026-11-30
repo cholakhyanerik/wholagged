@@ -4,7 +4,9 @@ from __future__ import annotations
 
 MESSAGES: dict[str, str] = {
     "app.subtitle": "Ստուգում է Dota 2-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից",
-    # The six checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs.
+    # The seven checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs.
+    "check.gateway.title": "Տնային ցանց (router)",
+    "check.gateway.hint": "Ping, packet loss և jitter մինչև քո router-ը",
     "check.internet.title": "Internet կապ",
     "check.internet.hint": "Միանում է Cloudflare, Google, Quad9 սերվերներին",
     "check.dns.title": "DNS",
@@ -20,6 +22,31 @@ MESSAGES: dict[str, str] = {
     # Results of the checks. {ms} is already formatted ("42 ms", "<1 ms"); {error} is one of the error.* texts
     # or the system's own words for the error.
     "check.probe_failed": "{target} — չհաջողվեց ({error})",
+    # Home network: the router (the default gateway). {ip} is only ever a private address like 192.168.1.1;
+    # a public one is never shown (address_hidden). {loss} is a percentage, keep its ":.0f"; {ms}, {avg} and
+    # {jitter} are formatted like "2 ms", or "—".
+    "check.gateway.not_found": "Router-ի հասցեն չգտնվեց",
+    "check.gateway.not_found_why": (
+        "Համակարգիչը router-ով default route չունի. կամ ցանցին միացված չէ, "
+        "կամ internet-ին միանում է ինքը (PPPoE, mobile internet-ի modem) կամ VPN-ով"
+    ),
+    "check.gateway.address": "Router՝ {ip}",
+    "check.gateway.address_hidden": (
+        "Առաջին hop-ը տան router չէ. համակարգիչը միացած է անմիջապես provider-ին կամ VPN-ով (հասցեն չենք ցույց տալիս)"
+    ),
+    "check.gateway.no_reply": "Router-ը ping-ին չի պատասխանում. տնային ցանցը չենք կարող չափել",
+    "check.gateway.quality": "{sent} ping, կորուստ {loss:.0f}%, միջինը {avg}, jitter {jitter}",
+    "check.gateway.lossy": "Packet loss արդեն մինչև router-ը՝ {loss:.0f}%",
+    "check.gateway.high_ping": "Router-ը դանդաղ է պատասխանում՝ սովորաբար {ms}",
+    "check.gateway.jittery": "Ping-ը մինչև router-ը տատանվում է (jitter {jitter})",
+    "check.gateway.ok": "Router-ը պատասխանում է՝ {ms}, կորուստ {loss:.0f}%, jitter {jitter}",
+    # The same results when the first hop is not a home router (a public or CGNAT address: the provider's or
+    # a VPN's equipment). The detail line address_hidden says so.
+    "check.gateway.first_hop_no_reply": "Առաջին hop-ը ping-ին չի պատասխանում. այն չենք կարող չափել",
+    "check.gateway.first_hop_lossy": "Packet loss արդեն մինչև առաջին hop-ը՝ {loss:.0f}%",
+    "check.gateway.first_hop_high_ping": "Առաջին hop-ը դանդաղ է պատասխանում՝ սովորաբար {ms}",
+    "check.gateway.first_hop_jittery": "Ping-ը մինչև առաջին hop-ը տատանվում է (jitter {jitter})",
+    "check.gateway.first_hop_ok": "Առաջին hop-ը պատասխանում է՝ {ms}, կորուստ {loss:.0f}%, jitter {jitter}",
     "check.internet.fail": "Internet չկա. ոչ մի արտաքին սերվերի չհաջողվեց միանալ",
     "check.internet.ok": "Internet-ն աշխատում է ({ok}/{total}, {ms})",
     "check.dns.name_failed": "{name} — չլուծվեց ({error})",

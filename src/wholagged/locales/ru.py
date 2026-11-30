@@ -4,8 +4,10 @@ from __future__ import annotations
 
 MESSAGES: dict[str, str] = {
     "app.subtitle": "Проверяет соединение с Dota 2: проблема в твоём интернете, у провайдера или на серверах Valve?",
-    # The six checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs
+    # The seven checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs
     # (the window adds "…" after the hint while the check runs).
+    "check.gateway.title": "Домашняя сеть (роутер)",
+    "check.gateway.hint": "Пинг, потери пакетов и джиттер до твоего роутера",
     "check.internet.title": "Подключение к интернету",
     "check.internet.hint": "Подключается к серверам Cloudflare, Google и Quad9",
     "check.dns.title": "DNS",
@@ -25,6 +27,32 @@ MESSAGES: dict[str, str] = {
     # In Russian a verb or a short adjective right before a count agrees with it too, so a count never stands
     # right after a word either: the label ends with a colon ("Проверено релей-серверов: {count}").
     "check.probe_failed": "{target} — ошибка ({error})",
+    # Home network: the router (the default gateway). {ip} is only ever a private address like 192.168.1.1;
+    # a public one is never shown (address_hidden). {loss} is a percentage, keep its ":.0f"; {ms}, {avg} and
+    # {jitter} are formatted like "2 ms", or "—". {sent} is the number of pings sent to the router (10 by default).
+    "check.gateway.not_found": "Не удалось найти адрес роутера",
+    "check.gateway.not_found_why": (
+        "У твоего компьютера нет маршрута по умолчанию через роутер: либо он не подключён к сети, "
+        "либо подключается к интернету сам (PPPoE, мобильный модем) или через VPN"
+    ),
+    "check.gateway.address": "Роутер: {ip}",
+    "check.gateway.address_hidden": (
+        "Первый узел на пути в интернет — не домашний роутер (его адрес не показываем): "
+        "твой компьютер подключён к провайдеру напрямую или через VPN"
+    ),
+    "check.gateway.no_reply": "Роутер не отвечает на пинг, поэтому измерить домашнюю сеть не получится",
+    "check.gateway.quality": "Отправлено пингов: {sent}, потери {loss:.0f}%, в среднем {avg}, джиттер {jitter}",
+    "check.gateway.lossy": "Потери пакетов уже на пути к роутеру: {loss:.0f}%",
+    "check.gateway.high_ping": "Роутер отвечает медленно: обычно {ms}",
+    "check.gateway.jittery": "Пинг до роутера скачет (джиттер {jitter})",
+    "check.gateway.ok": "Роутер отвечает: {ms}, потери {loss:.0f}%, джиттер {jitter}",
+    # The same results when the first hop is not a home router (a public or CGNAT address: the provider's or
+    # a VPN's equipment). The detail line address_hidden says so.
+    "check.gateway.first_hop_no_reply": "Первый узел не отвечает на пинг, поэтому измерить его не получится",
+    "check.gateway.first_hop_lossy": "Потери пакетов уже на пути к первому узлу: {loss:.0f}%",
+    "check.gateway.first_hop_high_ping": "Первый узел отвечает медленно: обычно {ms}",
+    "check.gateway.first_hop_jittery": "Пинг до первого узла скачет (джиттер {jitter})",
+    "check.gateway.first_hop_ok": "Первый узел отвечает: {ms}, потери {loss:.0f}%, джиттер {jitter}",
     "check.internet.fail": "Интернета нет: не удалось подключиться ни к одному внешнему серверу",
     "check.internet.ok": "Интернет работает ({ok}/{total}, {ms})",
     "check.dns.name_failed": "{name} — адрес не определён ({error})",

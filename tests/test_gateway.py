@@ -1,24 +1,33 @@
-"""The default gateway: the address filter, /proc/net/route, `route -n get`, the Windows route structs."""
+"""The default gateway: the address filters, /proc/net/route, `route -n get`, the Windows route structs and types."""
 
 from __future__ import annotations
 
 import ctypes
 import functools
 import ipaddress
+import re
 import subprocess
 import sys
 import types
+from collections.abc import Callable
 
 import pytest
 
 from wholagged import gateway, icmp
 from wholagged.gateway import (
     AF_INET,
+    IF_TYPE_PPP,
+    IF_TYPE_PROP_VIRTUAL,
+    IF_TYPE_TUNNEL,
+    IF_TYPE_WWANPP,
+    IF_TYPE_WWANPP2,
     MIB_IPFORWARD_ROW2,
     MIB_IPFORWARD_TABLE2,
     MIB_IPINTERFACE_ROW,
     NO_ERROR,
     gateway_ip,
+    interface_type,
+    is_rfc1918,
     parse_proc_net_route,
     parse_route_get,
     pick_gateway,
@@ -102,6 +111,95 @@ def test_gateway_ip_refuses_the_this_network_block(raw):
 
 
 # --------------------------------------------------------------------------- #
+# is_rfc1918(): only a private LAN address is ever shown
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "ip",
+    [
+        "10.0.0.0",
+        "10.0.0.1",
+        "10.255.255.255",
+        "172.16.0.0",
+        "172.16.0.1",
+        "172.31.255.254",
+        "172.31.255.255",
+        "192.168.0.0",
+        "192.168.1.1",
+        "192.168.255.255",
+    ],
+)
+def test_is_rfc1918_takes_the_three_private_ranges_edge_to_edge(ip):
+    assert is_rfc1918(ip) is True
+
+
+@pytest.mark.parametrize(
+    "ip",
+    [
+        pytest.param("9.255.255.255", id="just-below-10/8"),
+        pytest.param("11.0.0.0", id="just-above-10/8"),
+        pytest.param("172.15.255.255", id="just-below-172.16/12"),
+        pytest.param("172.32.0.0", id="just-above-172.16/12"),
+        pytest.param("172.32.0.1", id="172.32-host"),
+        pytest.param("192.167.255.255", id="just-below-192.168/16"),
+        pytest.param("192.169.0.0", id="just-above-192.168/16"),
+        pytest.param("100.64.0.1", id="cgnat-first"),
+        pytest.param("100.127.255.254", id="cgnat-last"),
+        pytest.param("8.8.8.8", id="public"),
+        pytest.param("203.0.113.7", id="documentation"),
+        pytest.param("127.0.0.1", id="loopback"),
+        pytest.param("169.254.1.1", id="link-local"),
+        pytest.param("0.0.0.0", id="unspecified"),  # noqa: S104 - a sample address, nothing binds to it
+        pytest.param("255.255.255.255", id="broadcast"),
+    ],
+)
+def test_is_rfc1918_refuses_shared_public_and_special_addresses(ip):
+    assert is_rfc1918(ip) is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("192.168.1", id="three-octets"),
+        pytest.param("192.168.1.1.1", id="five-octets"),
+        pytest.param("192.168.1.256", id="octet-too-big"),
+        pytest.param("192.168.01.1", id="leading-zero"),
+        pytest.param(" 192.168.1.1", id="leading-space"),
+        pytest.param("192.168.1.1\n", id="trailing-newline"),
+        pytest.param("192.168.1.1/24", id="with-prefix"),
+        pytest.param("10.0.0.0/8", id="network"),
+        pytest.param("3232235777", id="one-number"),
+        pytest.param("１９２.１６８.１.１", id="fullwidth-digits"),
+        pytest.param("::ffff:192.168.1.1", id="ipv4-mapped-ipv6"),
+        pytest.param("fd00::1", id="ipv6-private"),
+        pytest.param("router.local", id="name"),
+        pytest.param("link#5", id="link-name"),
+    ],
+)
+def test_is_rfc1918_garbage_text_is_not_private(text):
+    assert is_rfc1918(text) is False
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(3232235777, id="int"),  # 192.168.1.1 to IPv4Address
+        pytest.param(167772161, id="int-10"),  # 10.0.0.1
+        pytest.param(bytes((192, 168, 1, 1)), id="bytes"),
+        pytest.param(bytearray((10, 0, 0, 1)), id="bytearray"),
+        pytest.param(ipaddress.IPv4Address("192.168.1.1"), id="ipv4address"),
+        pytest.param(None, id="none"),
+        pytest.param(["192.168.1.1"], id="list"),
+    ],
+)
+def test_is_rfc1918_takes_only_text(value):
+    # IPv4Address() would read an int or 4 bytes as a private address: only a dotted str counts.
+    assert is_rfc1918(value) is False
+
+
+# --------------------------------------------------------------------------- #
 # /proc/net/route
 # --------------------------------------------------------------------------- #
 PROC_HEADER = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT"
@@ -171,9 +269,87 @@ def test_proc_route_only_openvpn_def1_halves_have_no_default():
     assert parse_proc_net_route(_proc_table(*OPENVPN_DEF1), byteorder="little") is None
 
 
-def test_proc_route_on_link_default_with_a_lower_metric_is_skipped():
-    ppp0 = "ppp0 00000000 00000000 0001 0 0 0 00000000 0 0 0"
-    assert parse_proc_net_route(_proc_table(ppp0, ETH0_DEFAULT), byteorder="little") == "192.168.1.1"
+PPP0_ON_LINK = "ppp0 00000000 00000000 0001 0 0 0 00000000 0 0 0"  # PPPoE dialled by the PC, metric 0
+PPP0_ON_LINK_METRIC_200 = "ppp0 00000000 00000000 0001 0 0 200 00000000 0 0 0"
+PPP0_ON_LINK_METRIC_100 = "ppp0 00000000 00000000 0001 0 0 100 00000000 0 0 0"  # ties ETH0_DEFAULT
+# NetworkManager / pppd (a USB modem, PPPoE): "default via 10.64.64.64 dev ppp0", the peer's address, RTF_GATEWAY.
+PPP0_VIA_PEER = "ppp0 00000000 4040400A 0003 0 0 0 00000000 0 0 0"
+PPP0_VIA_PEER_METRIC_200 = "ppp0 00000000 4040400A 0003 0 0 200 00000000 0 0 0"
+PPP0_DOWN = "ppp0 00000000 4040400A 0002 0 0 0 00000000 0 0 0"  # RTF_GATEWAY without RTF_UP
+TUN0_ON_LINK = "tun0 00000000 00000000 0001 0 0 0 00000000 0 0 0"  # a VPN's on-link default, metric 0
+# Dial-up interfaces: pppd's ppp0, and mobile broadband (ModemManager's wwan0, systemd's predictable wwp0s20u4i6).
+DIAL_UP_IFACES = pytest.mark.parametrize("iface", ["ppp0", "wwan0", "wwp0s20u4i6"])
+
+
+def _on(iface: str, row: str) -> str:
+    """A PPP0_* row on another interface."""
+    return row.replace("ppp0", iface, 1)
+
+
+@DIAL_UP_IFACES
+@pytest.mark.parametrize("first", [True, False], ids=["dial-up-first", "dial-up-last"])
+def test_proc_route_winning_on_link_dial_up_default_gives_none(iface, first):
+    # WL-51: the PC dials the provider itself, so eth0's gateway (often the provider's LAN) is not on the path.
+    rows = (_on(iface, PPP0_ON_LINK), ETH0_DEFAULT) if first else (ETH0_DEFAULT, _on(iface, PPP0_ON_LINK))
+    assert parse_proc_net_route(_proc_table(*rows), byteorder="little") is None
+
+
+@DIAL_UP_IFACES
+@pytest.mark.parametrize("first", [True, False], ids=["dial-up-first", "dial-up-last"])
+def test_proc_route_winning_dial_up_default_via_its_peer_gives_none(iface, first):
+    # The peer (10.64.64.64, a private address) is the provider's or the operator's end, not a home router.
+    rows = (_on(iface, PPP0_VIA_PEER), ETH0_DEFAULT) if first else (ETH0_DEFAULT, _on(iface, PPP0_VIA_PEER))
+    assert parse_proc_net_route(_proc_table(*rows), byteorder="little") is None
+
+
+def test_proc_route_winning_ppp_default_via_its_peer_gives_none():
+    ppp0_via_peer = "ppp0 00000000 4040400A 0003 0 0 0 00000000 0 0 0"  # default via 10.64.64.64 dev ppp0
+    assert parse_proc_net_route(_proc_table(ppp0_via_peer, ETH0_DEFAULT), byteorder="little") is None
+
+
+@DIAL_UP_IFACES
+@pytest.mark.parametrize("row", [PPP0_ON_LINK, PPP0_VIA_PEER], ids=["on-link", "via-peer"])
+def test_proc_route_dial_up_default_alone_gives_none(iface, row):
+    assert parse_proc_net_route(_proc_table(_on(iface, row)), byteorder="little") is None
+
+
+@DIAL_UP_IFACES
+@pytest.mark.parametrize(
+    ("first", "expected"), [(True, None), (False, "192.168.1.1")], ids=["dial-up-first", "eth0-first"]
+)
+def test_proc_route_dial_up_metric_tie_keeps_the_first_row(iface, first, expected):
+    link = _on(iface, PPP0_ON_LINK_METRIC_100)
+    rows = (link, ETH0_DEFAULT) if first else (ETH0_DEFAULT, link)
+    assert parse_proc_net_route(_proc_table(*rows), byteorder="little") == expected
+
+
+@DIAL_UP_IFACES
+@pytest.mark.parametrize("first", [True, False], ids=["dial-up-first", "dial-up-last"])
+def test_proc_route_dial_up_default_that_is_down_is_skipped(iface, first):
+    rows = (_on(iface, PPP0_DOWN), ETH0_DEFAULT) if first else (ETH0_DEFAULT, _on(iface, PPP0_DOWN))
+    assert parse_proc_net_route(_proc_table(*rows), byteorder="little") == "192.168.1.1"
+
+
+@pytest.mark.parametrize("iface", ["vppp0", "vwwan0", "eth0", "tunww0"])
+def test_proc_route_interface_with_a_dial_up_prefix_only_further_in_its_name_keeps_its_gateway(iface):
+    row = f"{iface} 00000000 0100000A 0003 0 0 0 00000000 0 0 0"  # via 10.0.0.1, metric 0: beats eth0's 100
+    assert parse_proc_net_route(_proc_table(row, ETH0_DEFAULT), byteorder="little") == "10.0.0.1"
+
+
+@pytest.mark.parametrize(
+    "rows", [(TUN0_ON_LINK, ETH0_DEFAULT), (ETH0_DEFAULT, TUN0_ON_LINK)], ids=["tun-first", "tun-last"]
+)
+def test_proc_route_tunnel_on_link_default_with_a_lower_metric_is_skipped(rows):
+    # The VPN's tunnel runs over the router: it is still found.
+    assert parse_proc_net_route(_proc_table(*rows), byteorder="little") == "192.168.1.1"
+
+
+@DIAL_UP_IFACES
+@pytest.mark.parametrize("row", [PPP0_ON_LINK_METRIC_200, PPP0_VIA_PEER_METRIC_200], ids=["on-link", "via-peer"])
+@pytest.mark.parametrize("first", [True, False], ids=["dial-up-first", "dial-up-last"])
+def test_proc_route_dial_up_default_with_a_higher_metric_loses_to_eth0s_router(iface, row, first):
+    rows = (_on(iface, row), ETH0_DEFAULT) if first else (ETH0_DEFAULT, _on(iface, row))
+    assert parse_proc_net_route(_proc_table(*rows), byteorder="little") == "192.168.1.1"
 
 
 @pytest.mark.parametrize(
@@ -210,6 +386,9 @@ def test_proc_route_without_a_usable_default_gives_none(row):
         pytest.param("eth0 00000000 0100000A 0003 0 0 abc 00000000 0 0 0", id="metric-not-digits"),
         pytest.param("eth0 00000000 0100000A 0003 0 0 ² 00000000 0 0 0", id="metric-superscript-two"),
         pytest.param("eth0 00000000 0100000A 0003 0 0 ０ 00000000 0 0 0", id="metric-fullwidth-zero"),
+        pytest.param(f"eth0 00000000 0100000A 0003 0 0 {'0' * 11} 00000000 0 0 0", id="metric-11-digits"),
+        # int() refuses more than 4300 digits (ValueError): it used to lose the whole table, eth0's router too.
+        pytest.param(f"eth0 00000000 0100000A 0003 0 0 {'0' * 5000} 00000000 0 0 0", id="metric-5000-digits"),
         pytest.param("eth0 00000000 0100000A 0003 0 0 0", id="short-row"),
         pytest.param("eth0", id="iface-only"),
         pytest.param("", id="blank-line"),
@@ -219,6 +398,30 @@ def test_proc_route_skips_a_malformed_row(row):
     # Each row has metric 0 and a gateway other than eth0's: if it were taken, it would beat eth0's metric 100.
     assert parse_proc_net_route(_proc_table(row), byteorder="little") is None
     assert parse_proc_net_route(_proc_table(row, ETH0_DEFAULT), byteorder="little") == "192.168.1.1"
+    assert parse_proc_net_route(_proc_table(ETH0_DEFAULT, row), byteorder="little") == "192.168.1.1"
+
+
+@pytest.mark.parametrize(
+    ("metric", "expected"),
+    [
+        pytest.param("0" * 10, "10.0.0.1", id="10-digit-zero"),  # 0: beats eth0's 100
+        pytest.param("4294967295", "192.168.1.1", id="u32-max"),  # read, and loses to eth0's 100
+        pytest.param("99", "10.0.0.1", id="two-digits"),
+    ],
+)
+def test_proc_route_reads_a_metric_of_up_to_10_digits(metric, expected):
+    row = f"wlan0 00000000 0100000A 0003 0 0 {metric} 00000000 0 0 0"
+    assert parse_proc_net_route(_proc_table(row), byteorder="little") == "10.0.0.1"  # taken when alone
+    assert parse_proc_net_route(_proc_table(row, ETH0_DEFAULT), byteorder="little") == expected
+
+
+def test_linux_route_file_with_a_5000_digit_metric_still_finds_the_router(monkeypatch, tmp_path):
+    route = tmp_path / "route"
+    eth0 = f"eth0 00000000 {_proc_hex('192.168.1.1', sys.byteorder)} 0003 0 0 100 00000000 0 0 0"
+    huge = f"wlan0 00000000 {_proc_hex('10.0.0.1', sys.byteorder)} 0003 0 0 {'0' * 5000} 00000000 0 0 0"
+    route.write_bytes(_proc_table(huge, eth0).encode("ascii"))
+    monkeypatch.setattr(gateway, "PROC_NET_ROUTE", str(route))
+    assert gateway.default_gateway(platform="linux") == "192.168.1.1"
 
 
 @pytest.mark.parametrize(
@@ -269,6 +472,53 @@ def test_route_get_reads_the_freebsd_gateway():
     assert parse_route_get(FREEBSD_ROUTE_GET) == "10.0.2.2"
 
 
+# PPPoE (or a built-in L2TP VPN) dialled by the Mac: the default route leaves through ppp0 via the peer.
+MACOS_PPP_ROUTE_GET = MACOS_ROUTE_GET.replace("gateway: 192.168.1.1", "gateway: 10.64.64.64").replace(
+    "interface: en0", "interface: ppp0"
+)
+FREEBSD_PPP_ROUTE_GET = FREEBSD_ROUTE_GET.replace("interface: em0", "interface: ppp0")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        MACOS_PPP_ROUTE_GET,
+        FREEBSD_PPP_ROUTE_GET,
+        MACOS_ROUTE_GET.replace("en0", "ppp1"),
+        MACOS_PPP_ROUTE_GET.replace("ppp0", "wwan0"),
+        FREEBSD_PPP_ROUTE_GET.replace("ppp0", "wwan0"),
+    ],
+    ids=["macos", "freebsd", "macos-ppp1", "macos-wwan0", "freebsd-wwan0"],
+)
+def test_route_get_through_a_dial_up_interface_gives_none_despite_an_ipv4_gateway(text):
+    assert parse_route_get(text) is None
+    # The same output on an Ethernet interface reads its gateway: only the interface hides it.
+    dial_up = re.search(r"interface: (\S+)", text).group(1)
+    assert parse_route_get(text.replace(f"interface: {dial_up}", "interface: en0")) is not None
+
+
+@pytest.mark.parametrize(
+    ("interface", "expected"),
+    [
+        pytest.param("en0", "192.168.1.1", id="en0"),
+        pytest.param("en7", "192.168.1.1", id="usb-ethernet"),
+        pytest.param("bridge100", "192.168.1.1", id="bridge"),
+        pytest.param("vppp0", "192.168.1.1", id="ppp-further-in-the-name"),
+        pytest.param("vwwan0", "192.168.1.1", id="ww-further-in-the-name"),
+        pytest.param("ppp0", None, id="ppp0"),
+        pytest.param("wwan0", None, id="wwan0"),
+        pytest.param("wwp0s20u4i6", None, id="wwp-predictable-name"),
+    ],
+)
+def test_route_get_only_an_interface_named_like_a_dial_up_link_hides_the_gateway(interface, expected):
+    assert parse_route_get(MACOS_ROUTE_GET.replace("interface: en0", f"interface: {interface}")) == expected
+
+
+def test_route_get_ppp_elsewhere_in_the_output_does_not_hide_the_gateway():
+    text = MACOS_ROUTE_GET.replace("   route to: default", "   route to: ppp0.example")
+    assert parse_route_get(text) == "192.168.1.1"
+
+
 @pytest.mark.parametrize(
     "line",
     ["    gateway: link#5\n", "    gateway: fe80::1%en0\n", "    gateway: utun3\n", "    gateway: 127.0.0.1\n"],
@@ -290,6 +540,37 @@ def test_route_get_without_a_gateway_line_gives_none():
 )
 def test_route_get_without_output_gives_none(text):
     assert parse_route_get(text) is None
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        pytest.param("    gateway:\n10.0.0.1\n", id="address-on-the-next-line"),
+        pytest.param("    gateway:\n\n10.0.0.1\n", id="address-after-a-blank-line"),
+        pytest.param("    gateway: \n  10.0.0.1\n", id="address-indented-on-the-next-line"),
+    ],
+)
+def test_route_get_reads_a_gateway_only_from_its_own_line(lines):
+    assert parse_route_get(MACOS_ROUTE_GET.replace("    gateway: 192.168.1.1\n", lines)) is None
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        pytest.param("  interface:\n ppp0\n", id="name-on-the-next-line"),
+        pytest.param("  interface:\n\nwwan0\n", id="name-after-a-blank-line"),
+    ],
+)
+def test_route_get_reads_an_interface_only_from_its_own_line(lines):
+    assert parse_route_get(MACOS_ROUTE_GET.replace("  interface: en0\n", lines)) == "192.168.1.1"
+
+
+def test_route_get_takes_tabs_around_the_gateway():
+    assert parse_route_get(MACOS_ROUTE_GET.replace("    gateway: 192.168.1.1", "\tgateway:\t192.168.1.1\t")) == (
+        "192.168.1.1"
+    )
+    tabbed_ppp = MACOS_ROUTE_GET.replace("  interface: en0", "\tinterface:\tppp0\t")
+    assert parse_route_get(tabbed_ppp) is None
 
 
 def _fake_route(monkeypatch, result: str | BaseException = MACOS_ROUTE_GET, returncode: int = 0) -> list:
@@ -337,6 +618,25 @@ def test_bsd_failed_route_command_gives_none(monkeypatch, platform):
 def test_bsd_route_command_that_cannot_run_gives_none(monkeypatch, platform, error):
     _fake_route(monkeypatch, error)
     assert gateway.default_gateway(platform=platform) is None
+
+
+GATEWAY_LINE = "    gateway: 192.168.1.1\n"
+
+
+@BSD_PLATFORMS
+@pytest.mark.parametrize(
+    ("padding", "expected"),
+    [
+        pytest.param(gateway._ROUTE_MAX_CHARS - len(GATEWAY_LINE) - 1, "192.168.1.1", id="line-ends-at-4096"),
+        pytest.param(gateway._ROUTE_MAX_CHARS, None, id="line-starts-after-4096"),
+    ],
+)
+def test_bsd_reads_only_the_first_4096_characters_of_the_route_output(monkeypatch, platform, padding, expected):
+    assert gateway._ROUTE_MAX_CHARS == 4096
+    output = "x" * padding + "\n" + GATEWAY_LINE
+    assert parse_route_get(output) == "192.168.1.1"  # read whole, the line would be found
+    _fake_route(monkeypatch, output)
+    assert gateway.default_gateway(platform=platform) == expected
 
 
 # --------------------------------------------------------------------------- #
@@ -404,8 +704,22 @@ def test_unknown_platform_gives_none_and_reads_nothing(monkeypatch, platform):
         AttributeError("function 'GetBestRoute2' not found"),
         ValueError("bad table"),
         UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
+        ctypes.ArgumentError("argument 4: wrong type"),
+        RuntimeError("unexpected"),
+        TypeError("bad argument type"),
+        OverflowError("int too big to convert"),
     ],
-    ids=["os-error", "permission", "missing-export", "value-error", "undecodable-output"],
+    ids=[
+        "os-error",
+        "permission",
+        "missing-export",
+        "value-error",
+        "undecodable-output",
+        "ctypes-argument-error",
+        "runtime-error",
+        "type-error",
+        "overflow-error",
+    ],
 )
 def test_default_gateway_failing_backend_gives_none(monkeypatch, platform, backend, error):
     def failing():
@@ -484,10 +798,48 @@ ETHERNET = _luid(6, 1)  # IF_TYPE_ETHERNET_CSMACD
 ETHERNET_2 = _luid(6, 2)  # a second wired adapter (a USB dongle, a dock)
 WIFI = _luid(71, 1)  # IF_TYPE_IEEE80211
 VPN_TUNNEL = _luid(53, 1)  # IF_TYPE_PROP_VIRTUAL: a WireGuard / Wintun / OpenVPN adapter
+IP_TUNNEL = _luid(131, 1)  # IF_TYPE_TUNNEL: an encapsulation tunnel (Teredo, 6to4, IP-HTTPS)
+PPP = _luid(23, 1)  # IF_TYPE_PPP: PPPoE dialled by the PC, or a built-in VPN (SSTP, IKEv2, L2TP)
+WWAN = _luid(243, 1)  # IF_TYPE_WWANPP: a mobile broadband modem (GSM / LTE)
+WWAN2 = _luid(244, 1)  # IF_TYPE_WWANPP2: a mobile broadband modem (CDMA)
 LOOPBACK = _luid(24, 1)  # IF_TYPE_SOFTWARE_LOOPBACK
 # Interface metrics as Windows gives them (by link speed for Ethernet and Wi-Fi; a VPN client sets its own
 # low one so its tunnel wins). The route's own Metric of a DHCP default route is 0: these decide.
-INTERFACE_METRICS = {ETHERNET: 25, ETHERNET_2: 25, WIFI: 55, VPN_TUNNEL: 5, LOOPBACK: 75}
+INTERFACE_METRICS = {
+    ETHERNET: 25, ETHERNET_2: 25, WIFI: 55, VPN_TUNNEL: 5, IP_TUNNEL: 5, PPP: 1, WWAN: 1, WWAN2: 1, LOOPBACK: 75
+}
+TUNNEL_ADAPTERS = pytest.mark.parametrize("luid", [VPN_TUNNEL, IP_TUNNEL], ids=["prop-virtual", "tunnel"])
+# Dial-up links: no router of the user's behind them (PPPoE / a built-in VPN, and mobile broadband modems).
+DIAL_UP_ADAPTERS = pytest.mark.parametrize("dial_up", [PPP, WWAN, WWAN2], ids=["ppp", "wwanpp", "wwanpp2"])
+
+
+def test_interface_types_are_the_ipifcons_h_values():
+    assert (IF_TYPE_PPP, IF_TYPE_PROP_VIRTUAL, IF_TYPE_TUNNEL) == (23, 53, 131)
+    assert (IF_TYPE_WWANPP, IF_TYPE_WWANPP2) == (243, 244)
+    assert gateway._DIAL_UP_TYPES == {IF_TYPE_PPP, IF_TYPE_WWANPP, IF_TYPE_WWANPP2}
+    assert gateway._TUNNEL_TYPES == {IF_TYPE_PROP_VIRTUAL, IF_TYPE_TUNNEL}
+
+
+@pytest.mark.parametrize(
+    ("luid", "expected"),
+    [
+        pytest.param(ETHERNET, 6, id="ethernet"),
+        pytest.param(WIFI, 71, id="wifi"),
+        pytest.param(PPP, IF_TYPE_PPP, id="ppp"),
+        pytest.param(WWAN, IF_TYPE_WWANPP, id="wwanpp"),
+        pytest.param(WWAN2, IF_TYPE_WWANPP2, id="wwanpp2"),
+        pytest.param(VPN_TUNNEL, IF_TYPE_PROP_VIRTUAL, id="prop-virtual"),
+        pytest.param(IP_TUNNEL, IF_TYPE_TUNNEL, id="tunnel"),
+        pytest.param(_luid(23, 0xFFFFFF), IF_TYPE_PPP, id="largest-index"),  # the index never leaks into the type
+        pytest.param(_luid(6, 1) | 0xFFFFFF, 6, id="reserved-bits-set"),  # the low 24 bits are reserved
+        pytest.param(_luid(0xFFFF, 0xFFFFFF) | 0xFFFFFF, 0xFFFF, id="all-ones"),
+        pytest.param(0, 0, id="zero"),
+    ],
+)
+def test_interface_type_is_the_top_16_bits_of_the_luid(luid, expected):
+    assert interface_type(luid) == expected
+
+
 CONNECTED = {luid: (metric, True) for luid, metric in INTERFACE_METRICS.items()}  # for _FakeIphlpapi
 ROUTER = (192, 168, 1, 1)  # the Ethernet side's router
 OTHER_ROUTER = (10, 0, 0, 1)  # another network's router (Wi-Fi, the second adapter)
@@ -609,6 +961,134 @@ def test_pick_gateway_skips_a_wireguard_on_link_default_on_a_low_metric_tunnel()
     assert pick_gateway(rows, INTERFACE_METRICS.get) == "192.168.1.1"
 
 
+def _recording(metrics: dict[int, int | None]) -> tuple[list[int], Callable[[int], int | None]]:
+    """An `interface_metric` that answers from `metrics` and records every LUID it is asked about."""
+    asked: list[int] = []
+
+    def metric(luid: int) -> int | None:
+        asked.append(luid)
+        return metrics.get(luid)
+
+    return asked, metric
+
+
+@TUNNEL_ADAPTERS
+@pytest.mark.parametrize("first", [True, False], ids=["listed-first", "listed-last"])
+def test_pick_gateway_skips_a_default_with_a_next_hop_on_a_virtual_or_tunnel_adapter(luid, first):
+    # Route metric 0 + an interface metric of 5 would beat Ethernet's 0 + 25: the adapter's type decides.
+    other = _row((10, 8, 0, 1), luid=luid)
+    rows = [other, ETHERNET_DEFAULT] if first else [ETHERNET_DEFAULT, other]
+    asked = []
+
+    def metric(row_luid):
+        asked.append(row_luid)
+        return INTERFACE_METRICS.get(row_luid)
+
+    assert pick_gateway(rows, metric) == "192.168.1.1"
+    assert asked == [ETHERNET]  # skipped before its interface is looked up
+
+
+@TUNNEL_ADAPTERS
+def test_pick_gateway_with_only_virtual_or_tunnel_defaults_gives_none(luid):
+    assert pick_gateway([_row((10, 8, 0, 1), luid=luid, metric=0)], INTERFACE_METRICS.get) is None
+
+
+# A dial-up default: PPPoE dialled by the PC (or a built-in VPN), or a mobile broadband modem. It is ranked like any
+# default, and when it wins there is no router: the traffic leaves through the dial-up link, and Ethernet's gateway
+# is not on the path.
+DIAL_UP_DEFAULTS = pytest.mark.parametrize(
+    "next_hop",
+    [(10, 20, 30, 1), (203, 0, 113, 1), ON_LINK],
+    ids=["private-next-hop", "public-next-hop", "on-link"],
+)
+
+
+@DIAL_UP_ADAPTERS
+@DIAL_UP_DEFAULTS
+@pytest.mark.parametrize("first", [True, False], ids=["listed-first", "listed-last"])
+def test_pick_gateway_lower_metric_dial_up_default_wins_and_gives_none(dial_up, next_hop, first):
+    link = _row(next_hop, luid=dial_up)  # 0 + 1 beats Ethernet's 0 + 25
+    rows = [link, ETHERNET_DEFAULT] if first else [ETHERNET_DEFAULT, link]
+    asked, metric = _recording(INTERFACE_METRICS)
+    assert pick_gateway(rows, metric) is None
+    assert asked == ([dial_up, ETHERNET] if first else [ETHERNET, dial_up])  # the dial-up interface IS looked up
+
+
+@DIAL_UP_ADAPTERS
+@DIAL_UP_DEFAULTS
+@pytest.mark.parametrize("first", [True, False], ids=["listed-first", "listed-last"])
+def test_pick_gateway_higher_metric_dial_up_default_loses_to_the_ethernet_router(dial_up, next_hop, first):
+    link = _row(next_hop, luid=dial_up, metric=50)  # 50 + 1 loses to Ethernet's 0 + 25
+    rows = [link, ETHERNET_DEFAULT] if first else [ETHERNET_DEFAULT, link]
+    asked, metric = _recording(INTERFACE_METRICS)
+    assert pick_gateway(rows, metric) == "192.168.1.1"
+    assert sorted(asked) == sorted([dial_up, ETHERNET])
+
+
+@DIAL_UP_ADAPTERS
+@pytest.mark.parametrize("disconnected", [True, False], ids=["disconnected", "unknown-interface"])
+@DIAL_UP_DEFAULTS
+def test_pick_gateway_dial_up_default_on_an_interface_without_a_metric_is_skipped(dial_up, disconnected, next_hop):
+    # Listed first with route metric 0: taken as metric 0 (or as a tie), it would win and give None.
+    luid = dial_up if disconnected else _luid(interface_type(dial_up), 9)
+    metrics = {**INTERFACE_METRICS, dial_up: None} if disconnected else INTERFACE_METRICS
+    rows = [_row(next_hop, luid=luid), ETHERNET_DEFAULT]
+    assert pick_gateway(rows, metrics.get) == "192.168.1.1"
+
+
+@DIAL_UP_ADAPTERS
+@pytest.mark.parametrize(
+    ("first", "expected"), [(True, None), (False, "192.168.1.1")], ids=["dial-up-first", "ethernet-first"]
+)
+def test_pick_gateway_dial_up_tie_keeps_the_first_row(dial_up, first, expected):
+    link = _row(ON_LINK, luid=dial_up, metric=24)  # 24 + 1 = Ethernet's 0 + 25
+    rows = [link, ETHERNET_DEFAULT] if first else [ETHERNET_DEFAULT, link]
+    assert pick_gateway(rows, INTERFACE_METRICS.get) == expected
+
+
+NOT_DEFAULT_ROUTES = {
+    "vpn-half": {"next_hop": (10, 20, 30, 1), "prefix_length": 1},
+    "on-link-half": {"next_hop": ON_LINK, "prefix_length": 1},
+    "host-route": {"next_hop": (10, 20, 30, 1), "prefix_length": 32},
+    "loopback-route": {"next_hop": (10, 20, 30, 1), "loopback": True},
+    "ipv6-family": {"next_hop": (10, 20, 30, 1), "family": AF_INET6},
+}
+
+
+@DIAL_UP_ADAPTERS
+@pytest.mark.parametrize("route", NOT_DEFAULT_ROUTES.values(), ids=NOT_DEFAULT_ROUTES.keys())
+def test_pick_gateway_skips_a_dial_up_route_that_is_not_the_default(dial_up, route):
+    # A built-in VPN's split routes don't carry the internet's traffic: the router stays on the path.
+    link = _row(route["next_hop"], luid=dial_up, **{k: v for k, v in route.items() if k != "next_hop"})
+    asked, metric = _recording(INTERFACE_METRICS)
+    assert pick_gateway([link, ETHERNET_DEFAULT], metric) == "192.168.1.1"
+    assert asked == [ETHERNET]  # skipped before its interface is looked up
+
+
+@DIAL_UP_ADAPTERS
+@DIAL_UP_DEFAULTS
+def test_pick_gateway_with_only_a_dial_up_default_gives_none(dial_up, next_hop):
+    asked, metric = _recording(INTERFACE_METRICS)
+    assert pick_gateway([_row(next_hop, luid=dial_up)], metric) is None
+    assert asked == [dial_up]
+
+
+@pytest.mark.parametrize(
+    ("row", "expected"),
+    [
+        pytest.param(_row(), True, id="default-with-next-hop"),
+        pytest.param(_row(ON_LINK), True, id="on-link-default"),
+        pytest.param(_row(ON_LINK, luid=PPP), True, id="ppp-on-link-default"),
+        pytest.param(_row(prefix_length=1), False, id="vpn-half"),
+        pytest.param(_row(prefix_length=32), False, id="host-route"),
+        pytest.param(_row(loopback=True), False, id="loopback-route"),
+        pytest.param(_row(family=AF_INET6), False, id="ipv6-family"),
+    ],
+)
+def test_is_default_route_is_any_ipv4_0_0_0_0_slash_0_that_is_not_loopback(row, expected):
+    assert gateway._is_default_route(row) is expected
+
+
 def test_pick_gateway_skips_openvpn_halves_and_local_routes():
     rows = [
         _row((127, 0, 0, 1), luid=LOOPBACK, prefix_length=8, metric=256, loopback=True),  # 127.0.0.0/8
@@ -709,6 +1189,43 @@ def test_windows_table_with_every_interface_down_gives_none(monkeypatch):
     lib.interfaces = {WIFI: (55, False), ETHERNET: (25, False)}
     assert gateway._gateway_windows() is None
     assert calls == ["best", "table"]
+
+
+BEST_DIAL_UP_ROUTES = {
+    "next-hop": {"next_hop": (10, 20, 30, 1)},
+    "public-next-hop": {"next_hop": (203, 0, 113, 1)},
+    "on-link": {"next_hop": ON_LINK},
+    "vpn-half": {"next_hop": (10, 20, 30, 1), "prefix_length": 1},
+}
+
+
+@DIAL_UP_ADAPTERS
+@pytest.mark.parametrize("route", BEST_DIAL_UP_ROUTES.values(), ids=BEST_DIAL_UP_ROUTES.keys())
+def test_windows_best_route_on_a_dial_up_link_gives_none_without_reading_the_table(monkeypatch, dial_up, route):
+    # PPPoE dialled by the PC (or a built-in VPN, the same type) or a mobile broadband modem: Ethernet's gateway is
+    # often the provider's LAN, and the peer is the provider's or the operator's.
+    best = _row(route["next_hop"], luid=dial_up, prefix_length=route.get("prefix_length", 0))
+    calls, lib = _fake_windows(monkeypatch, best=best, table=None)  # reading the table would fail the test
+    assert gateway.default_gateway(platform="win32") is None
+    assert calls == ["best"]
+    assert lib.interface_calls == []
+
+
+@pytest.mark.parametrize("luid", [VPN_TUNNEL, IP_TUNNEL], ids=["prop-virtual", "tunnel"])
+def test_windows_best_route_with_a_next_hop_on_a_virtual_or_tunnel_adapter_falls_back_to_the_table(monkeypatch, luid):
+    # WireGuard's own default via its peer: the router the tunnel runs over is in the table, on Ethernet.
+    tunnel_default = _row((10, 8, 0, 1), luid=luid)
+    calls, lib = _fake_windows(monkeypatch, best=tunnel_default, table=[tunnel_default, ETHERNET_DEFAULT])
+    assert gateway._gateway_windows() == "192.168.1.1"
+    assert calls == ["best", "table"]
+    assert [call[2:] for call in lib.interface_calls if call[0] == "get"] == [(AF_INET, ETHERNET)]
+
+
+def test_windows_best_route_on_wifi_is_taken_without_the_table(monkeypatch):
+    calls, lib = _fake_windows(monkeypatch, best=WIFI_DEFAULT, table=None)
+    assert gateway._gateway_windows() == "10.0.0.1"
+    assert calls == ["best"]
+    assert lib.interface_calls == []
 
 
 class _FakeIphlpapi:
@@ -869,6 +1386,47 @@ def test_windows_fallback_through_the_dll_ranks_by_interface_metric(monkeypatch)
     assert lib.families == [AF_INET]
     assert lib.freed == [ctypes.addressof(lib.buffer)]
     assert [call[2:] for call in lib.interface_calls if call[0] == "get"] == [(AF_INET, WIFI), (AF_INET, ETHERNET)]
+
+
+PROVIDER_LAN = (10, 77, 0, 1)  # the gateway of the Ethernet adapter the PPPoE link runs over: the provider's LAN
+
+
+@pytest.mark.parametrize(
+    "wireguard",
+    [
+        pytest.param(_row((10, 8, 0, 1), luid=VPN_TUNNEL), id="tunnel-next-hop"),
+        pytest.param(_row(ON_LINK, luid=VPN_TUNNEL), id="tunnel-on-link"),
+        pytest.param(_row((10, 8, 0, 1), luid=VPN_TUNNEL, prefix_length=1), id="tunnel-half"),
+    ],
+)
+@DIAL_UP_ADAPTERS
+def test_windows_wireguard_over_a_dial_up_link_gives_none(monkeypatch, wireguard, dial_up):
+    # GetBestRoute2 picks the WireGuard tunnel, so the table is read: the PPPoE (or modem) default wins there
+    # (0 + 1 against Ethernet's 0 + 25), and Ethernet's gateway, the provider's LAN, is not on the path.
+    table = [
+        wireguard,
+        _row(ON_LINK, luid=dial_up),
+        _row(PROVIDER_LAN, luid=ETHERNET),
+    ]
+    lib = _FakeIphlpapi(table, interfaces=CONNECTED)
+    lib.best = wireguard
+    monkeypatch.setattr(gateway, "_netio", lambda: lib)
+    assert gateway._gateway_windows() is None
+    assert lib.probes == [(AF_INET, bytes((1, 1, 1, 1)))]
+    assert lib.families == [AF_INET]  # the table was read
+    assert lib.freed == [ctypes.addressof(lib.buffer)]
+    looked_up = [call[2:] for call in lib.interface_calls if call[0] == "get"]
+    assert looked_up == [(AF_INET, dial_up), (AF_INET, ETHERNET)]
+
+
+@DIAL_UP_ADAPTERS
+def test_windows_wireguard_over_ethernet_with_a_disconnected_dial_up_link_finds_the_router(monkeypatch, dial_up):
+    # The same PC with its PPPoE connection (or modem) down: the table's Ethernet router is the way out again.
+    table = [_row((10, 8, 0, 1), luid=VPN_TUNNEL), _row(ON_LINK, luid=dial_up), ETHERNET_DEFAULT]
+    lib = _FakeIphlpapi(table, interfaces={**CONNECTED, dial_up: (1, False)})
+    lib.best = table[0]
+    monkeypatch.setattr(gateway, "_netio", lambda: lib)
+    assert gateway._gateway_windows() == "192.168.1.1"
 
 
 # --------------------------------------------------------------------------- #

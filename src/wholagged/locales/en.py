@@ -4,8 +4,10 @@ from __future__ import annotations
 
 MESSAGES: dict[str, str] = {
     "app.subtitle": "Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?",
-    # The six checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs
+    # The seven checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs
     # (the window adds "…" after the hint while the check runs).
+    "check.gateway.title": "Home network (router)",
+    "check.gateway.hint": "Ping, packet loss and jitter to your router",
     "check.internet.title": "Internet connection",
     "check.internet.hint": "Connects to the Cloudflare, Google and Quad9 servers",
     "check.dns.title": "DNS",
@@ -23,6 +25,32 @@ MESSAGES: dict[str, str] = {
     # ({count}, {ok}, {total}, {sent}) never stands right before the noun it counts: a label goes first
     # ("login servers: {count}"), or the fraction stands alone in brackets ("({ok}/{total})").
     "check.probe_failed": "{target} — failed ({error})",
+    # Home network: the router (the default gateway). {ip} is only ever a private address like 192.168.1.1;
+    # a public one is never shown (address_hidden). {loss} is a percentage, keep its ":.0f"; {ms}, {avg} and
+    # {jitter} are formatted like "2 ms", or "—". {sent} is the number of pings sent to the router (10 by default).
+    "check.gateway.not_found": "Couldn't find your router's address",
+    "check.gateway.not_found_why": (
+        "Your computer has no default route through a router: it isn't connected to a network, "
+        "or it connects to the internet itself (PPPoE, a mobile modem) or through a VPN"
+    ),
+    "check.gateway.address": "Router: {ip}",
+    "check.gateway.address_hidden": (
+        "The first hop isn't a home router (its address isn't shown): "
+        "your computer is connected straight to the provider or through a VPN"
+    ),
+    "check.gateway.no_reply": "The router doesn't answer ping, so we can't measure your home network",
+    "check.gateway.quality": "Pings sent: {sent}, loss {loss:.0f}%, average {avg}, jitter {jitter}",
+    "check.gateway.lossy": "Packet loss already on the way to the router: {loss:.0f}%",
+    "check.gateway.high_ping": "The router answers slowly: usually {ms}",
+    "check.gateway.jittery": "The ping to the router jumps around (jitter {jitter})",
+    "check.gateway.ok": "The router answers: {ms}, loss {loss:.0f}%, jitter {jitter}",
+    # The same results when the first hop is not a home router (a public or CGNAT address: the provider's or
+    # a VPN's equipment). The detail line address_hidden says so.
+    "check.gateway.first_hop_no_reply": "The first hop doesn't answer ping, so we can't measure it",
+    "check.gateway.first_hop_lossy": "Packet loss already on the way to the first hop: {loss:.0f}%",
+    "check.gateway.first_hop_high_ping": "The first hop answers slowly: usually {ms}",
+    "check.gateway.first_hop_jittery": "The ping to the first hop jumps around (jitter {jitter})",
+    "check.gateway.first_hop_ok": "The first hop answers: {ms}, loss {loss:.0f}%, jitter {jitter}",
     "check.internet.fail": "No internet: couldn't connect to any outside server",
     "check.internet.ok": "The internet works ({ok}/{total}, {ms})",
     "check.dns.name_failed": "{name} — didn't resolve ({error})",

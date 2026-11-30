@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import subprocess
+
 import pytest
 
 import wholagged
-from wholagged import checks
+from wholagged import checks, gateway, icmp
 from wholagged.checks import run_checks
 from wholagged.i18n import Msg
 from wholagged.models import Side, Status
 from wholagged.report import build_report
 from wholagged.verdict import decide
 
-from fakes import CM_LIST, SDR, FakeNet
+from fakes import CM_LIST, ROUTER, ROUTER_MS, SDR, FakeNet
 
 
 @pytest.fixture
@@ -431,6 +433,7 @@ def _sdr_with(count: int) -> dict[str, object]:
 
 
 def test_too_many_relay_sites_are_not_pinged(net):
+    net.gateway = None  # no router to ping: the home network check (WL-51) would ping it before the relays
     net.http[checks.SDR_CONFIG_URL] = _sdr_with(checks.MAX_POPS + 1)
     assert len(checks.parse_sdr_pops(net.http[checks.SDR_CONFIG_URL])) == checks.MAX_POPS + 1  # all valid
     results, verdict = run(net)
@@ -602,11 +605,389 @@ def test_a_crashing_check_does_not_kill_the_run(net, monkeypatch):
     def boom(ctx):
         raise RuntimeError("bug")
 
-    patched = list(checks.CHECKS)
-    spec = patched[4]
-    patched[4] = checks.CheckSpec(spec.key, spec.title_key, spec.hint_key, boom)
+    patched = [
+        checks.CheckSpec(spec.key, spec.title_key, spec.hint_key, boom) if spec.key == "dota_gc" else spec
+        for spec in checks.CHECKS
+    ]
+    assert [spec.func for spec in patched].count(boom) == 1
     monkeypatch.setattr(checks, "CHECKS", patched)
     results = run_checks()
     assert results["dota_gc"].status == Status.SKIP
     assert results["dota_gc"].title.key == "check.dota_gc.title"  # the spec passes keys, not rendered titles
     assert results["relays"].status == Status.OK
+
+
+# --- 0. Home network: the router, pinged before anything else (WL-51) ------------------------------------
+
+
+def _without_router(results):
+    return {key: res for key, res in results.items() if key != "gateway"}
+
+
+def test_router_is_checked_first_and_pinged_before_anything_else(net):
+    results, _ = run(net)
+    assert checks.CHECKS[0].key == "gateway"
+    assert list(results) == [spec.key for spec in checks.CHECKS]
+    assert net.pinged[: checks.GATEWAY_PINGS] == [ROUTER] * checks.GATEWAY_PINGS
+    assert net.pinged.count(ROUTER) == checks.GATEWAY_PINGS
+
+
+def test_router_that_answers_is_ok(net):
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.status == Status.OK
+    assert router.summary.key == "check.gateway.ok"
+    assert router.summary.params == {"ms": "2 ms", "loss": 0.0, "jitter": "<1 ms"}
+    assert router.data == {"private": True, "loss": 0.0, "avg_ms": ROUTER_MS, "median_ms": ROUTER_MS, "jitter": 0.0}
+    assert router.latency_ms == ROUTER_MS
+    assert [d.key for d in router.details] == ["check.gateway.address", "check.gateway.quality"]
+    assert router.details[0].params == {"ip": ROUTER}
+    assert ROUTER in router.details[0]
+    assert router.details[1].params == {"sent": checks.GATEWAY_PINGS, "loss": 0.0, "avg": "2 ms", "jitter": "<1 ms"}
+    assert verdict.side == Side.PC
+
+
+def test_router_that_ignores_ping_is_skipped_after_a_few_pings_and_blames_nobody(net):
+    net.router_ok = False
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.status == Status.SKIP
+    assert router.summary.key == "check.gateway.no_reply"
+    assert router.data == {"private": True, "no_reply": True}
+    assert [d.key for d in router.details] == ["check.gateway.address"]
+    assert router.details[0].params == {"ip": ROUTER}
+    assert net.pinged.count(ROUTER) == checks.GATEWAY_GIVE_UP  # not all 10: they would only time out
+    assert {r.status for k, r in results.items() if k != "gateway"} == {Status.OK}
+    assert verdict.side == Side.PC
+    assert verdict == decide(_without_router(results))  # the same verdict as without the row
+
+
+def test_no_default_gateway_is_skipped_and_nothing_is_pinged_for_it(net):
+    net.gateway = None  # not connected, or the PC dials the provider itself (PPPoE)
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.status == Status.SKIP
+    assert router.summary.key == "check.gateway.not_found"
+    assert [d.key for d in router.details] == ["check.gateway.not_found_why"]
+    assert router.data == {"no_gateway": True}
+    assert ROUTER not in net.pinged
+    assert [ip for ip in net.pinged if gateway.is_rfc1918(ip)] == []
+    assert verdict.side == Side.PC
+    assert verdict == decide(_without_router(results))
+
+
+def test_lossy_router_warns(net):
+    net.router_loss_every = 4  # the 4th and the 8th of 10 pings: 20%
+    results, _ = run(net)
+    router = results["gateway"]
+    assert router.status == Status.WARN
+    assert router.summary.key == "check.gateway.lossy"
+    assert router.summary.params == {"loss": 20.0}
+    assert router.data == {
+        "private": True, "loss": 20.0, "avg_ms": ROUTER_MS, "median_ms": ROUTER_MS, "jitter": 0.0, "lossy": True
+    }
+    assert router.details[1].params == {"sent": checks.GATEWAY_PINGS, "loss": 20.0, "avg": "2 ms", "jitter": "<1 ms"}
+    assert net.pinged.count(ROUTER) == checks.GATEWAY_PINGS  # a lost ping later on doesn't stop the series
+
+
+@pytest.mark.parametrize(
+    ("extra", "high"),
+    [(checks.GATEWAY_HIGH_PING_MS - ROUTER_MS, False), (checks.GATEWAY_HIGH_PING_MS - ROUTER_MS + 1, True)],
+    ids=["at-the-limit", "just-over"],
+)
+def test_router_high_ping_warns_only_above_the_limit(net, extra, high):
+    net.router_extra_ms = extra
+    results, _ = run(net)
+    router = results["gateway"]
+    assert router.data["avg_ms"] == router.data["median_ms"] == ROUTER_MS + extra
+    assert router.data["loss"] == 0.0
+    assert router.data.get("high_ping", False) is high
+    assert router.status == (Status.WARN if high else Status.OK)
+    if high:
+        assert router.summary.key == "check.gateway.high_ping"
+        assert router.summary.params == {"ms": checks.fmt_ms(ROUTER_MS + extra)}
+    else:
+        assert router.summary.key == "check.gateway.ok"
+
+
+@pytest.mark.parametrize(
+    ("jitter", "jittery"),
+    [(checks.JITTER_WARN_MS, False), (checks.JITTER_WARN_MS + 1, True)],
+    ids=["at-the-limit", "just-over"],
+)
+def test_router_jitter_warns_only_above_the_limit(net, jitter, jittery):
+    net.router_jitter_ms = jitter  # 2, 33, 2, 33 ... ms: no loss, and the average stays below the high-ping limit
+    results, _ = run(net)
+    router = results["gateway"]
+    assert router.data["jitter"] == jitter
+    assert router.data["loss"] == 0.0
+    assert router.data["avg_ms"] == ROUTER_MS + jitter / 2 <= checks.GATEWAY_HIGH_PING_MS
+    assert "lossy" not in router.data and "high_ping" not in router.data
+    assert router.data.get("jittery", False) is jittery
+    assert router.status == (Status.WARN if jittery else Status.OK)
+    if jittery:
+        assert router.summary.key == "check.gateway.jittery"
+        assert router.summary.params == {"jitter": checks.fmt_ms(jitter)}
+    else:
+        assert router.summary.key == "check.gateway.ok"
+
+
+@pytest.mark.parametrize(
+    ("knobs", "flag"),
+    [
+        ({"router_loss_every": 4, "router_extra_ms": 60.0, "router_jitter_ms": 40.0}, "lossy"),
+        ({"router_extra_ms": 60.0, "router_jitter_ms": 40.0}, "high_ping"),
+    ],
+    ids=["loss-before-ping-and-jitter", "ping-before-jitter"],
+)
+def test_router_names_only_its_first_problem(net, knobs, flag):
+    for name, value in knobs.items():
+        setattr(net, name, value)
+    results, _ = run(net)
+    router = results["gateway"]
+    assert router.status == Status.WARN
+    assert router.summary.key == f"check.gateway.{flag}"
+    assert [name for name in ("lossy", "high_ping", "jittery") if name in router.data] == [flag]
+
+
+ROUTER_WARNINGS = {
+    "lossy": {"router_loss_every": 4},
+    "high_ping": {"router_extra_ms": 60.0},
+    "jittery": {"router_jitter_ms": 40.0},
+}
+
+
+@pytest.mark.parametrize(("flag", "knobs"), ROUTER_WARNINGS.items(), ids=ROUTER_WARNINGS.keys())
+def test_router_warning_alone_still_points_to_the_pc(net, flag, knobs):
+    # WL-51 adds no verdict rule: blaming the home network is WL-52.
+    for name, value in knobs.items():
+        setattr(net, name, value)
+    results, verdict = run(net)
+    assert results["gateway"].status == Status.WARN
+    assert results["gateway"].data[flag] is True
+    assert {r.status for k, r in results.items() if k != "gateway"} == {Status.OK}
+    assert verdict.side == Side.PC
+    assert verdict == decide(_without_router(results))
+
+
+def test_router_is_measured_even_without_internet(net):
+    net.internet = False  # the provider's side is down; the router still answers
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.summary.key == "check.gateway.ok"  # not "skipped: no internet": it runs before that check
+    assert router.status == Status.OK
+    assert router.data == {"private": True, "loss": 0.0, "avg_ms": ROUTER_MS, "median_ms": ROUTER_MS, "jitter": 0.0}
+    assert net.pinged.count(ROUTER) == checks.GATEWAY_PINGS
+    assert results["internet"].status == Status.FAIL
+    assert all(results[k].status == Status.SKIP for k in ("dns", "steam_api", "steam_cm", "dota_gc", "relays"))
+    assert verdict.side == Side.YOU
+
+
+@pytest.mark.parametrize("ip", ["100.64.0.1", "100.127.255.254", "203.0.113.7"], ids=["cgnat", "cgnat-last", "public"])
+@pytest.mark.parametrize("router_ok", [True, False], ids=["answers", "silent"])
+def test_non_private_gateway_is_measured_but_its_address_is_never_shown(net, capsys, ip, router_ok):
+    # The provider's equipment or a VPN's: its address narrows down the user's public IP.
+    net.gateway = ip
+    net.router_ok = router_ok
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.data["private"] is False
+    assert router.status == (Status.OK if router_ok else Status.SKIP)
+    assert router.summary.key == ("check.gateway.first_hop_ok" if router_ok else "check.gateway.first_hop_no_reply")
+    assert router.details[0].key == "check.gateway.address_hidden"
+    texts = [router.summary, *router.details]
+    assert [text for text in texts if ip in text] == []
+    assert [text for text in texts if isinstance(text, Msg) and ip in repr(text.params)] == []  # nor kept to re-render
+    assert ip not in repr(router)
+    assert ip not in build_report(results, verdict)
+    assert wholagged.run_cli() == 0
+    assert ip not in capsys.readouterr().out
+    assert ip in net.pinged  # it is still measured
+
+
+@pytest.mark.parametrize(
+    ("ip", "shown"),
+    [("172.16.0.1", True), ("172.31.255.254", True), ("172.32.0.1", False), ("10.0.0.1", True)],
+)
+def test_only_a_private_rfc1918_gateway_is_shown(net, capsys, ip, shown):
+    net.gateway = ip
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.status == Status.OK
+    assert router.data["private"] is shown
+    assert router.summary.key == ("check.gateway.ok" if shown else "check.gateway.first_hop_ok")
+    assert router.details[0].key == ("check.gateway.address" if shown else "check.gateway.address_hidden")
+    assert (ip in router.details[0]) is shown
+    assert (ip in build_report(results, verdict)) is shown
+    assert wholagged.run_cli() == 0
+    assert (ip in capsys.readouterr().out) is shown
+
+
+ROUTER_OUTCOMES = {
+    "ok": {},
+    "no_reply": {"router_ok": False},
+    "lossy": {"router_loss_every": 4},
+    "high_ping": {"router_extra_ms": 60.0},
+    "jittery": {"router_jitter_ms": 40.0},
+}
+
+
+@pytest.mark.parametrize(("outcome", "knobs"), ROUTER_OUTCOMES.items(), ids=ROUTER_OUTCOMES.keys())
+@pytest.mark.parametrize(
+    ("ip", "private"),
+    [(ROUTER, True), ("100.64.0.1", False), ("203.0.113.7", False)],
+    ids=["private", "cgnat", "public"],
+)
+def test_summary_says_router_only_for_a_private_first_hop(net, outcome, knobs, ip, private):
+    net.gateway = ip
+    for name, value in knobs.items():
+        setattr(net, name, value)
+    results, _ = run(net)
+    router = results["gateway"]
+    assert router.data["private"] is private
+    assert router.summary.key == (f"check.gateway.{outcome}" if private else f"check.gateway.first_hop_{outcome}")
+    if outcome != "ok":
+        assert router.data[outcome] is True  # the same flag whoever's the first hop is
+
+
+def test_router_is_pinged_with_its_short_timeout_and_everything_else_with_the_default(net):
+    run(net)
+    router = [timeout for ip, timeout in net.ping_timeouts if ip == ROUTER]
+    assert router == [checks.GATEWAY_TIMEOUT_MS] * checks.GATEWAY_PINGS
+    assert checks.GATEWAY_TIMEOUT_MS == 500
+    others = {ip: timeout for ip, timeout in net.ping_timeouts if ip != ROUTER}
+    assert set(checks.CONTROL_PING_IPS) <= others.keys()  # the control pings and the relays
+    assert "155.133.226.2" in others
+    assert set(others.values()) == {icmp.DEFAULT_TIMEOUT_MS}
+
+
+@pytest.mark.parametrize(
+    ("rtts", "lost", "lossy"),
+    [
+        pytest.param([*[ROUTER_MS] * 9, None], 1, False, id="one-lost-at-the-end"),
+        pytest.param([None, *[ROUTER_MS] * 9], 1, False, id="one-lost-first"),
+        pytest.param([*[ROUTER_MS] * 4, None, *[ROUTER_MS] * 4, None], 2, True, id="two-lost"),
+    ],
+)
+def test_router_needs_two_lost_replies_to_be_lossy(net, rtts, lost, lossy):
+    # One of 10 is already 10 % (> LOSS_WARN_PCT): a single Wi-Fi hiccup isn't packet loss yet.
+    assert checks.GATEWAY_MIN_LOST == 2
+    assert (lost >= checks.GATEWAY_MIN_LOST) is lossy
+    net.router_rtts = rtts
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert net.pinged.count(ROUTER) == checks.GATEWAY_PINGS
+    assert router.data["loss"] == 10.0 * lost > checks.LOSS_WARN_PCT
+    assert router.data.get("lossy", False) is lossy
+    if lossy:
+        assert router.status == Status.WARN
+        assert router.summary.key == "check.gateway.lossy"
+        assert router.summary.params == {"loss": 20.0}
+    else:
+        assert router.status == Status.OK
+        assert router.summary.key == "check.gateway.ok"
+        assert router.summary.params == {"ms": "2 ms", "loss": 10.0, "jitter": "<1 ms"}  # the loss is still shown
+    assert verdict.side == Side.PC
+
+
+def test_one_late_reply_is_jitter_not_a_slow_router(net):
+    net.router_rtts = [*[ROUTER_MS] * 4, 490.0, *[ROUTER_MS] * 5]
+    results, _ = run(net)
+    router = results["gateway"]
+    assert router.data["avg_ms"] == 50.8 > checks.GATEWAY_HIGH_PING_MS  # the average alone would say "slow"
+    assert router.data["median_ms"] == ROUTER_MS
+    assert "high_ping" not in router.data and "lossy" not in router.data
+    assert router.data["jittery"] is True
+    assert router.data["jitter"] == 108.4  # (488 + 488) / 9
+    assert router.status == Status.WARN
+    assert router.summary.key == "check.gateway.jittery"
+    assert router.summary.params == {"jitter": "108 ms"}
+
+
+def test_slow_router_summary_shows_the_median_not_the_average(net):
+    net.router_rtts = [*[60.0] * 9, 300.0]  # average 84 ms, median 60 ms
+    results, _ = run(net)
+    router = results["gateway"]
+    assert (router.data["avg_ms"], router.data["median_ms"]) == (84.0, 60.0)
+    assert router.data["high_ping"] is True
+    assert router.summary.key == "check.gateway.high_ping"
+    assert router.summary.params == {"ms": "60 ms"}
+
+
+def test_router_with_a_single_reply_has_no_jitter_to_show(net):
+    net.router_rtts = [ROUTER_MS]  # then silence: the deadline stops the series after 5 pings (4 timeouts)
+    results, _ = run(net)
+    router = results["gateway"]
+    assert net.pinged.count(ROUTER) == 5
+    assert router.status == Status.WARN
+    assert router.summary.key == "check.gateway.lossy"
+    assert router.summary.params == {"loss": 80.0}
+    assert router.details[1].params == {"sent": 5, "loss": 80.0, "avg": "2 ms", "jitter": "—"}
+    assert router.data == {
+        "private": True, "loss": 80.0, "avg_ms": ROUTER_MS, "median_ms": ROUTER_MS, "jitter": 0.0, "lossy": True
+    }
+
+
+def test_lossy_router_stops_at_the_deadline(net):
+    # Every 2nd reply lost: each waits out the 500 ms timeout, so the 9th ping would start at about 2.8 s.
+    net.router_loss_every = 2
+    results, _ = run(net)
+    router = results["gateway"]
+    assert net.pinged.count(ROUTER) == 8 < checks.GATEWAY_PINGS
+    assert router.details[1].params == {"sent": 8, "loss": 50.0, "avg": "2 ms", "jitter": "<1 ms"}
+    assert router.data["lossy"] is True
+
+
+@pytest.mark.parametrize(
+    ("first_two_ms", "sent"),
+    [(225.0, 6), (275.0, 5)],
+    ids=["6th-ping-due-at-2.45-s-is-sent", "6th-ping-due-at-2.55-s-is-not"],
+)
+def test_router_deadline_is_gateway_deadline_s(net, first_two_ms, sent):
+    # Two slow replies, then silence (500 ms each). The 6th ping is due at 2 x reply + 2.0 s of gaps and timeouts.
+    assert checks.GATEWAY_DEADLINE_S == 2.5
+    net.router_rtts = [first_two_ms, first_two_ms]
+    results, _ = run(net)
+    assert net.pinged.count(ROUTER) == sent
+    assert results["gateway"].details[1].params["sent"] == sent
+
+
+ROUTER_CRASHES = {
+    "timeout-expired": lambda ip: subprocess.TimeoutExpired(["ping", "-n", "-c", "1", "-W", "500", ip], 3),
+    "os-error": lambda ip: OSError(113, f"No route to host: {ip}"),
+    "runtime-error": lambda ip: RuntimeError(f"ping {ip} failed"),
+}
+
+
+@pytest.mark.parametrize("make_error", ROUTER_CRASHES.values(), ids=ROUTER_CRASHES.keys())
+@pytest.mark.parametrize("ip", ["100.64.0.1", "203.0.113.7"], ids=["cgnat", "public"])
+def test_crash_while_pinging_a_hidden_first_hop_never_shows_its_address(net, capsys, make_error, ip):
+    # Through run_checks() the error would read str(exc): TimeoutExpired holds the ping's argv, address and all.
+    error = make_error(ip)
+    assert ip in str(error)
+    net.gateway, net.router_error = ip, error
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.status == Status.SKIP
+    assert router.summary.key == "check.internal_error"
+    assert router.summary.params == {"error": type(error).__name__}
+    assert [d.key for d in router.details] == ["check.gateway.address_hidden"]
+    assert router.data == {"private": False}
+    assert ip not in router.summary
+    assert [d for d in router.details if ip in d] == []
+    assert ip not in repr(router)
+    assert ip not in build_report(results, verdict)
+    assert {r.status for k, r in results.items() if k != "gateway"} == {Status.OK}  # the run goes on
+    assert verdict.side == Side.PC
+    assert wholagged.run_cli() == 0
+    assert ip not in capsys.readouterr().out
+
+
+def test_crash_while_pinging_the_router_names_only_the_error_type(net):
+    net.router_error = subprocess.TimeoutExpired(["ping", "-c", "1", ROUTER], 3)
+    results, _ = run(net)
+    router = results["gateway"]
+    assert router.status == Status.SKIP
+    assert router.summary.params == {"error": "TimeoutExpired"}
+    assert [d.key for d in router.details] == ["check.gateway.address"]  # a private address is shown as usual
+    assert router.data == {"private": True}

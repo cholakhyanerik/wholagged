@@ -4,6 +4,26 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.6.0] - 2026-11-30
+
+### Added
+- A new first check, **Home network (router)**: 10 pings to your router, with packet loss, average ping and
+  jitter. It shows whether the trouble already starts on your own Wi-Fi or cable, before the provider.
+  - It runs first, so it still answers "is my router there?" when the internet is down.
+  - A router that ignores ping, or no router found, only skips the check: nobody is blamed.
+  - One lost reply out of 10 is not counted as packet loss yet; it takes two.
+  - When the first hop isn't a home router (a public address: the provider's or a VPN's), the row says
+    "the first hop" instead of "the router".
+  - Your router's address is shown only when it is a private one (like `192.168.1.1`). A public address
+    would point to you, so it never appears in the window, the report or the terminal.
+  - It doesn't change the verdict yet; the rules that use it come next. (WL-51)
+
+### Changed
+- Finding the router: a PC that dials the internet itself (PPPoE, L2TP, a mobile broadband modem) or uses
+  Windows' built-in VPN now has no router. It used to get another adapter's gateway or the provider's peer, which
+  is often the provider's network. WireGuard-type VPN adapters are skipped, so the router under the VPN is
+  found. (WL-51)
+
 ## [0.5.0] - 2026-11-30
 
 The first release on PyPI since 0.3.13, so it also brings everything listed under 0.3.14 to 0.4.0: most of
@@ -369,6 +389,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.6.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.19...v0.4.0
 [0.3.19]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.18...v0.3.19

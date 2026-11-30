@@ -6,7 +6,7 @@ import socket
 import ssl
 from urllib.parse import urlsplit
 
-from wholagged import checks, icmp
+from wholagged import checks, gateway, icmp
 
 CM_LIST = {
     "response": {
@@ -40,6 +40,8 @@ RELAY_MS = {
     "155.133.226.5": 160.0,
 }
 CONTROL = {"1.1.1.1": 9.0, "8.8.8.8": 11.0}
+ROUTER = "192.168.1.1"  # the default gateway: a home router's private address
+ROUTER_MS = 2.0
 LOOPBACK_MS = 0.1
 
 
@@ -86,14 +88,34 @@ class FakeNet:
         # shared counter would hand out the dropped or slow pings in whatever order the threads ran.
         self._pings: dict[str, int] = {}
         self.pinged: list[str] = []  # every ping, control ones too, for "no ping was sent" asserts
+        # The router (the default gateway). It answers whatever the internet does: `internet = False` is the
+        # provider's side. None: no default route with a router (not connected, PPPoE dialled by the PC).
+        self.gateway: str | None = ROUTER
+        self.router_ok = True  # False: the router ignores ping (or the Wi-Fi is gone)
+        self.router_loss_every: int | None = None  # drop every Nth ping to the router
+        self.router_extra_ms = 0.0
+        self.router_jitter_ms = 0.0  # every 2nd ping to the router is this much slower
+        # The router's replies in order (None: lost), in place of the knobs above; a ping past the end is lost.
+        self.router_rtts: list[float | None] | None = None
+        self.router_error: BaseException | None = None  # raised by a ping to the router (a crash in the ping code)
+        self.ping_timeouts: list[tuple[str, int]] = []  # (ip, timeout_ms) of every ping
+        # A simulated clock for `icmp._monotonic` (ping_series' deadline), in seconds. A ping to the router takes
+        # its reply time, or its timeout when unanswered; every sleep adds its seconds. Other pings take no time:
+        # they run in parallel threads after the router, and no deadline reads the clock for them.
+        self.clock = 0.0
 
     def install(self, monkeypatch) -> FakeNet:
         monkeypatch.setattr(checks, "tcp_probe", self.tcp_probe)
         monkeypatch.setattr(checks, "_resolve", self.resolve)
         monkeypatch.setattr(checks, "http_get_json", self.http_get_json)
         monkeypatch.setattr(icmp, "ping", self.ping)
-        monkeypatch.setattr(icmp.time, "sleep", lambda s: None)
+        monkeypatch.setattr(gateway, "default_gateway", lambda platform=None: self.gateway)
+        monkeypatch.setattr(icmp.time, "sleep", self._sleep)
+        monkeypatch.setattr(icmp, "_monotonic", lambda: self.clock)
         return self
+
+    def _sleep(self, seconds):
+        self.clock += seconds
 
     def tcp_probe(self, host, port, timeout=0):
         if not self.internet:
@@ -128,10 +150,15 @@ class FakeNet:
             raise checks.HttpFailure(f"HTTP {value}", status=value)
         return value, 120.0
 
-    def ping(self, ip, timeout_ms=1000):
+    def ping(self, ip, timeout_ms=icmp.DEFAULT_TIMEOUT_MS):
         self.pinged.append(ip)  # list.append is atomic: safe from the ping threads
+        self.ping_timeouts.append((ip, timeout_ms))
         if ip.startswith("127."):
             return LOOPBACK_MS  # the PC itself answers, whatever the network does
+        if ip == self.gateway:
+            rtt = self._router_ping(ip)
+            self.clock += (timeout_ms if rtt is None else rtt) / 1000  # a lost reply waits out the timeout
+            return rtt
         if not self.internet:
             return None
         if ip in CONTROL:
@@ -145,3 +172,15 @@ class FakeNet:
         if base is None:
             return None
         return base + self.relay_extra_ms + (self.relay_jitter_ms if n % 2 == 0 else 0.0)
+
+    def _router_ping(self, ip):
+        if self.router_error is not None:
+            raise self.router_error
+        if not self.router_ok:
+            return None
+        n = self._pings[ip] = self._pings.get(ip, 0) + 1  # the router is pinged one ping at a time
+        if self.router_rtts is not None:
+            return self.router_rtts[n - 1] if n <= len(self.router_rtts) else None
+        if self.router_loss_every and n % self.router_loss_every == 0:
+            return None
+        return ROUTER_MS + self.router_extra_ms + (self.router_jitter_ms if n % 2 == 0 else 0.0)

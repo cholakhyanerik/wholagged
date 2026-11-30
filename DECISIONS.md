@@ -5,6 +5,53 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-11-30
 
+- **The home network check runs first, not right before the relays (WL-51).** The card asked for "before
+  the relay check". First also meets that, and it has two advantages:
+  - the rows read from the nearest hop to the farthest: router, internet, DNS, Steam, GC, relays;
+  - `run_checks()` skips everything after a failed internet check, and "is your router there?" matters most
+    exactly then (WL-52 can tell a dead Wi-Fi from a dead provider).
+  It adds one row at the top of the report. The layout of every existing row stays the same.
+- **Ten pings to the router with a 500 ms timeout, giving up after three silent ones and starting none
+  after 2.5 s (WL-51).**
+  - A router answers in a few ms, so a slower reply is as bad as a lost one for a game.
+  - A router that ignores ping costs about 1.7 s on Windows (10 pings would cost about 6 s).
+  - The 2.5 s deadline (both audits): a lossy Wi-Fi waits out a timeout per lost reply, which would add
+    up to 5 s on Windows and 10 s on Linux before the internet check even starts. Now it is 3 s at most on
+    Windows; the loss is counted over the pings that were sent.
+  - Loss and jitter use the relays' thresholds (5 %, 30 ms), so loss or jitter at the router explains the
+    same warning on the relays, which is the comparison WL-52 makes. Loss also needs two lost replies
+    (`GATEWAY_MIN_LOST`): of 10 pings one is already 10 %, while the relays' 30 pings need two too.
+  - High ping to the router is its own flag at 50 ms, judged by the median: Wi-Fi is normally under 10 ms,
+    and 50 ms of a player's ping lost inside the home is a real problem. One late reply among quick ones
+    moves the mean, not the median: that is jitter, not a slow router.
+- **When the first hop isn't private, the row says "the first hop", not "the router" (WL-51 review).** A
+  public or CGNAT next hop is the provider's or a VPN's, so "packet loss on the way to the router" under
+  "Home network" would point at the wrong side. Its own keys, one per whole sentence.
+- **No gateway behind a PPP connection; VPN adapters are skipped (WL-51).** This revisits WL-50's "a
+  full-tunnel VPN's own next hop counts as the gateway".
+  - When the best route leaves through a PPP interface (type 23), `default_gateway()` gives None. That
+    covers PPPoE or L2TP dialled by the PC, and Windows' built-in VPNs, which share the type. With
+    "dual access" (an L2TP or PPPoE login next to a DHCP lease from the provider's LAN), the Ethernet
+    adapter's gateway is the provider's LAN. Pinging it as "your router" would blame the home network for the provider's equipment.
+    Built-in VPNs lose the router row (skipped, nobody blamed), and gamers rarely use them.
+  - In the table fallback, a PPP default is ranked like the others and gives None when it wins. With
+    WireGuard over PPPoE, skipping it would hand back the Ethernet adapter's gateway again.
+  - A PPP default via a peer address (`default via 10.64.64.64 dev ppp0`, common with USB modems on Linux)
+    is no router either: the peer is the provider's. The same goes for macOS's `interface: ppp*`.
+  - Mobile broadband is a dial-up link too (WL-51 review): Windows' WWAN types 243 / 244, and Linux `ww*`
+    (ModemManager's `wwan0`, systemd's `wwp…`). Its gateway is the operator's, and its 30–60 ms would read
+    as a slow router. A phone shared over Wi-Fi or USB tethering is a router (Wi-Fi / Ethernet type) and
+    stays one. Not checked against a live modem.
+  - Default routes on WireGuard / Wintun (53) and tunnel (131) adapters are skipped. The router the tunnel
+    runs over is found instead, as for VPN split routes.
+  - TAP adapters are Ethernet (6), so a TAP VPN's own 0/0 next hop is still returned. Telling it apart
+    needs `GetIfEntry2`'s `HardwareInterface` flag (WL-109).
+- **The router's address is shown only when it is private (RFC 1918), and checked against exactly those
+  three ranges (WL-51).** `ipaddress.is_private` also covers documentation, benchmarking and other ranges
+  that are no home router's. A public or CGNAT next hop narrows down the user's public IP: the row then
+  says the first hop isn't a home router and shows no address.
+- **WL-51 is a minor release (0.6.0):** a new check that players see.
+
 - **0.5.0 is tagged and pushed, but its PyPI release waits for the owner (WL-31).** This revisits the entry
   below that says it is released. CI was green on Linux and Windows, but in auto mode the permission
   classifier refused `gh release create v0.5.0 --verify-tag` as an outward-facing action. It wasn't worked

@@ -1323,9 +1323,11 @@ def test_copying_a_msg_never_looks_its_text_up_as_a_key(monkeypatch, duplicate):
 
 # --- a finished run, shown again after a language switch -----------------------------------------
 
-# Test English for every key a run of the six checks, the runner, the verdict, the report and the CLI use. Each text
+# Test English for every key a run of the seven checks, the runner, the verdict, the report and the CLI use. Each text
 # differs from the Armenian one, so a text that wasn't rendered again can't pass by accident.
 RUN_EN = {
+    "check.gateway.title": "Home network (router)",
+    "check.gateway.hint": "Ping, packet loss and jitter to your router",
     "check.internet.title": "Internet connection",
     "check.dns.title": "Name lookup (DNS)",
     "check.steam_api.title": "Steam Web API reachability",
@@ -1333,6 +1335,27 @@ RUN_EN = {
     "check.dota_gc.title": "Dota 2 Game Coordinator status",
     "check.relays.title": "Valve game network",
     "check.probe_failed": "{target} — failed ({error})",
+    "check.gateway.not_found": "Couldn't find your router's address",
+    "check.gateway.not_found_why": (
+        "No default route through a router: the PC isn't connected, "
+        "or it dials the internet itself (PPPoE) or through a VPN"
+    ),
+    "check.gateway.address": "Router: {ip}",
+    "check.gateway.address_hidden": (
+        "The first hop isn't a home router: the PC is plugged straight into the provider or uses a VPN "
+        "(its address isn't shown)"
+    ),
+    "check.gateway.no_reply": "The router doesn't answer ping, so the home network can't be measured",
+    "check.gateway.quality": "Pings sent: {sent}, loss {loss:.0f}%, average {avg}, jitter {jitter}",
+    "check.gateway.lossy": "Packet loss already on the way to the router: {loss:.0f}%",
+    "check.gateway.high_ping": "The router answers slowly: usually {ms}",
+    "check.gateway.jittery": "Ping to the router is unstable (jitter {jitter})",
+    "check.gateway.ok": "Router answers: {ms}, loss {loss:.0f}%, jitter {jitter}",
+    "check.gateway.first_hop_no_reply": "The first hop doesn't answer ping, so we can't measure it",
+    "check.gateway.first_hop_lossy": "Packet loss already on the way to the first hop: {loss:.0f}%",
+    "check.gateway.first_hop_high_ping": "The first hop answers slowly: usually {ms}",
+    "check.gateway.first_hop_jittery": "The ping to the first hop jumps around (jitter {jitter})",
+    "check.gateway.first_hop_ok": "The first hop answers: {ms}, loss {loss:.0f}%, jitter {jitter}",
     "check.internet.fail": "No internet: could not connect to any outside server",
     "check.internet.ok": "Internet works ({ok}/{total}, {ms})",
     "check.dns.name_failed": "{name} — did not resolve ({error})",
@@ -1454,6 +1477,15 @@ RUN_EN = {
 }
 
 # [title, summary, *details] of a check, as shown after the switch.
+GATEWAY_TITLE = "Home network (router)"
+ROUTER_SHOWN = "Router: 192.168.1.1"  # fakes.ROUTER
+ADDRESS_HIDDEN = RUN_EN["check.gateway.address_hidden"]  # a CGNAT or public first hop: never its address
+GATEWAY_OK = [
+    GATEWAY_TITLE,
+    "Router answers: 2 ms, loss 0%, jitter <1 ms",
+    ROUTER_SHOWN,
+    "Pings sent: 10, loss 0%, average 2 ms, jitter <1 ms",
+]
 INTERNET_OK = [
     "Internet connection",
     "Internet works (3/3, 12 ms)",
@@ -1529,6 +1561,7 @@ RERUN_CASES = {
     "all-ok": (
         lambda net: None,
         {
+            "gateway": GATEWAY_OK,
             "internet": INTERNET_OK,
             "dns": DNS_OK,
             "steam_api": STEAM_API_OK,
@@ -1540,6 +1573,7 @@ RERUN_CASES = {
     "no-internet": (
         _set("internet", False),
         {
+            "gateway": GATEWAY_OK,  # the router runs first and still answers
             "internet": [
                 "Internet connection",
                 "No internet: could not connect to any outside server",
@@ -1552,6 +1586,130 @@ RERUN_CASES = {
             "steam_cm": _skipped("Steam login servers"),
             "dota_gc": _skipped("Dota 2 Game Coordinator status"),
             "relays": _skipped("Valve game network"),
+        },
+    ),
+    # 0. Home network (the router)
+    "router-silent": (
+        _set("router_ok", False),
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "The router doesn't answer ping, so the home network can't be measured",
+                ROUTER_SHOWN,
+            ],
+            "internet": INTERNET_OK,
+        },
+    ),
+    "no-router": (
+        _set("gateway", None),
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "Couldn't find your router's address",
+                (
+                    "No default route through a router: the PC isn't connected, "
+                    "or it dials the internet itself (PPPoE) or through a VPN"
+                ),
+            ]
+        },
+    ),
+    "router-address-hidden": (
+        _set("gateway", "100.64.0.1"),  # CGNAT: the provider's equipment
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "The first hop answers: 2 ms, loss 0%, jitter <1 ms",
+                (
+                    "The first hop isn't a home router: the PC is plugged straight into the provider or uses a VPN "
+                    "(its address isn't shown)"
+                ),
+                "Pings sent: 10, loss 0%, average 2 ms, jitter <1 ms",
+            ]
+        },
+    ),
+    "first-hop-silent": (
+        _all(_set("gateway", "203.0.113.7"), _set("router_ok", False)),
+        {"gateway": [GATEWAY_TITLE, "The first hop doesn't answer ping, so we can't measure it", ADDRESS_HIDDEN]},
+    ),
+    "first-hop-lossy": (
+        _all(_set("gateway", "100.64.0.1"), _set("router_loss_every", 4)),
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "Packet loss already on the way to the first hop: 20%",
+                ADDRESS_HIDDEN,
+                "Pings sent: 10, loss 20%, average 2 ms, jitter <1 ms",
+            ]
+        },
+    ),
+    "first-hop-high-ping": (
+        _all(_set("gateway", "100.64.0.1"), _set("router_extra_ms", 60.0)),
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "The first hop answers slowly: usually 62 ms",
+                ADDRESS_HIDDEN,
+                "Pings sent: 10, loss 0%, average 62 ms, jitter <1 ms",
+            ]
+        },
+    ),
+    "first-hop-jittery": (
+        _all(_set("gateway", "100.64.0.1"), _set("router_jitter_ms", 40.0)),
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "The ping to the first hop jumps around (jitter 40 ms)",
+                ADDRESS_HIDDEN,
+                "Pings sent: 10, loss 0%, average 22 ms, jitter 40 ms",
+            ]
+        },
+    ),
+    "router-one-reply": (
+        _set("router_rtts", [2.0]),  # then silence: the deadline stops the series after 5 pings
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "Packet loss already on the way to the router: 80%",
+                ROUTER_SHOWN,
+                "Pings sent: 5, loss 80%, average 2 ms, jitter —",
+            ]
+        },
+    ),
+    "router-ping-crashes": (
+        _set("router_error", RuntimeError("ping 192.168.1.1 failed")),  # only the type is shown
+        {"gateway": [GATEWAY_TITLE, "Internal error in the check: RuntimeError", ROUTER_SHOWN]},
+    ),
+    "router-lossy": (
+        _set("router_loss_every", 4),  # the 4th and 8th of 10 pings
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "Packet loss already on the way to the router: 20%",
+                ROUTER_SHOWN,
+                "Pings sent: 10, loss 20%, average 2 ms, jitter <1 ms",
+            ]
+        },
+    ),
+    "router-high-ping": (
+        _set("router_extra_ms", 60.0),
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "The router answers slowly: usually 62 ms",
+                ROUTER_SHOWN,
+                "Pings sent: 10, loss 0%, average 62 ms, jitter <1 ms",
+            ]
+        },
+    ),
+    "router-jittery": (
+        _set("router_jitter_ms", 40.0),  # 2, 42, 2, 42 ... ms
+        {
+            "gateway": [
+                GATEWAY_TITLE,
+                "Ping to the router is unstable (jitter 40 ms)",
+                ROUTER_SHOWN,
+                "Pings sent: 10, loss 0%, average 22 ms, jitter 40 ms",
+            ]
         },
     ),
     "dns-broken": (
@@ -2404,6 +2562,10 @@ def test_armenian_report_keeps_its_exact_layout(net, monkeypatch):
         "",
     ]
     rows = [
+        # The router runs first and still answers: the provider's side is what is down.
+        f"[OK] {hy['check.gateway.title']}: {hy['check.gateway.ok'].format(ms='2 ms', loss=0.0, jitter='<1 ms')}",
+        f"       {hy['check.gateway.address'].format(ip='192.168.1.1')}",
+        f"       {hy['check.gateway.quality'].format(sent=10, loss=0.0, avg='2 ms', jitter='<1 ms')}",
         f"[XX] {hy['check.internet.title']}: {hy['check.internet.fail']}",
         *[
             f"       {hy['check.probe_failed'].format(target=target, error=hy['error.timeout'])}"

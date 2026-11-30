@@ -18,6 +18,7 @@ from wholagged.checks import (
     _valve_text,
     parse_sdr_pops,
     pick_cm_targets,
+    rtt_stats,
     short_error,
 )
 from wholagged.i18n import Msg, t
@@ -161,6 +162,32 @@ def test_gc_version_ignores_a_value_that_is_not_a_short_printable_number_or_text
 def test_gc_version_without_any_version_is_none():
     assert _gc_version({}) is None
     assert _gc_version({"success": True}) is None
+
+
+# --- rtt_stats(): the average and the jitter of the answered pings (the router's and each relay's) ------
+
+
+def test_rtt_stats_of_no_answer_is_unknown():
+    assert rtt_stats([]) == (None, None)
+
+
+def test_rtt_stats_of_one_answer_has_no_jitter():
+    assert rtt_stats([2.0]) == (2.0, None)
+
+
+@pytest.mark.parametrize(
+    ("got", "avg", "jitter"),
+    [
+        pytest.param([2.0, 2.0, 2.0], 2.0, 0.0, id="steady"),
+        pytest.param([2.0, 42.0, 2.0, 42.0], 22.0, 40.0, id="every-2nd-slower"),
+        pytest.param([1.0, 2.0, 3.0], 2.0, 1.0, id="rising"),
+        pytest.param([1.0, 3.0, 2.0], 2.0, 1.5, id="same-values-other-order"),  # jitter follows the order
+        pytest.param([10.0, 20.0], 15.0, 10.0, id="two"),
+        pytest.param([20.0, 10.0], 15.0, 10.0, id="two-falling"),  # a drop counts like a rise
+    ],
+)
+def test_rtt_stats_gives_the_mean_and_the_mean_change_between_answers(got, avg, jitter):
+    assert rtt_stats(got) == (pytest.approx(avg), pytest.approx(jitter))
 
 
 # --- Valve's texts and addresses: untrusted input that ends up in the rows and the report -------------

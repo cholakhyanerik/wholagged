@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any
 
-from . import APP_NAME, __version__, icmp
+from . import APP_NAME, __version__, gateway, icmp
 from .i18n import Msg
 from .models import CheckResult, Status
 
@@ -65,6 +65,14 @@ QUALITY_POPS = 3
 LOSS_WARN_PCT = 5.0
 HIGH_PING_MS = 150.0
 JITTER_WARN_MS = 30.0
+# The router: 10 pings like each relay. A router answers in a few ms, so a reply slower than the timeout is as
+# bad as a lost one for a game; three silent pings in a row from the start mean it ignores ping.
+GATEWAY_PINGS = 10
+GATEWAY_TIMEOUT_MS = 500
+GATEWAY_GIVE_UP = 3
+GATEWAY_MIN_LOST = 2  # with 10 pings one lost reply is 10%: a single Wi-Fi hiccup is not packet loss yet
+GATEWAY_DEADLINE_S = 2.5  # a lossy Wi-Fi waits out a timeout per lost reply: about 1 s normally, 3 s at most
+GATEWAY_HIGH_PING_MS = 50.0
 
 
 @dataclass
@@ -233,6 +241,74 @@ def parallel[T, R](func: Callable[[T], R], items: Iterable[T], workers: int = 16
 
 def fmt_ms(ms: float) -> str:
     return "<1 ms" if ms < 1 else f"{ms:.0f} ms"
+
+
+def rtt_stats(got: list[float]) -> tuple[float | None, float | None]:
+    """The average and the jitter (mean change between one answer and the next) of the answered pings."""
+    avg = statistics.fmean(got) if got else None
+    jitter = statistics.fmean(abs(a - b) for a, b in pairwise(got)) if len(got) >= 2 else None
+    return avg, jitter
+
+
+# --------------------------------------------------------------------------- #
+# 0. Home network: ping, packet loss and jitter to the router (the default gateway)
+# --------------------------------------------------------------------------- #
+def check_gateway(ctx: Context) -> CheckResult:
+    # Only reads the routing table, but `route` can take up to 2 s on macOS: this runs in the worker thread.
+    ip = gateway.default_gateway()
+    if ip is None:
+        return CheckResult("gateway", Status.SKIP, Msg("check.gateway.not_found"), [Msg("check.gateway.not_found_why")],
+                           data={"no_gateway": True})
+    private = gateway.is_rfc1918(ip)
+    # A public or CGNAT next hop is the provider's equipment or a VPN's, and it narrows down the user's public
+    # address: it is never shown, in the window, the report or the CLI.
+    where = Msg("check.gateway.address", ip=ip) if private else Msg("check.gateway.address_hidden")
+    data: dict[str, Any] = {"private": private}
+
+    try:
+        rtts = icmp.ping_series(ip, GATEWAY_PINGS, GATEWAY_TIMEOUT_MS, give_up_after=GATEWAY_GIVE_UP,
+                                deadline_s=GATEWAY_DEADLINE_S)
+    except Exception as exc:  # noqa: BLE001 - not via run_checks(): str(exc) can carry the hidden address
+        return CheckResult("gateway", Status.SKIP, Msg("check.internal_error", error=type(exc).__name__), [where],
+                           data=data)
+    got = [r for r in rtts if r is not None]
+    # The summaries name "the router" only for a private address; else "the first hop", whoever's it is.
+    # Both keys are written out (one key per whole sentence), so the catalogue scan in test_i18n sees them.
+    if not got:
+        # Many routers ignore ping: that says nothing about the network, so nobody is blamed.
+        summary = Msg("check.gateway.no_reply") if private else Msg("check.gateway.first_hop_no_reply")
+        return CheckResult("gateway", Status.SKIP, summary, [where], data=data | {"no_reply": True})
+
+    avg, jitter = rtt_stats(got)
+    avg = avg or 0.0
+    # The router's ping is the median: one late reply among quick ones is jitter, not a slow router.
+    typical = statistics.median(got)
+    lost = len(rtts) - len(got)
+    loss = 100.0 * lost / len(rtts)
+    jit = fmt_ms(jitter) if jitter is not None else "—"
+    jitter = jitter or 0.0
+    details = [where, Msg("check.gateway.quality", sent=len(rtts), loss=loss, avg=fmt_ms(avg), jitter=jit)]
+    data |= {"loss": round(loss, 1), "avg_ms": round(avg, 1), "median_ms": round(typical, 1),
+             "jitter": round(jitter, 1)}
+
+    def result(status: Status, summary: str, flag: str | None = None) -> CheckResult:
+        return CheckResult("gateway", status, summary, details, latency_ms=typical,
+                           data=(data | {flag: True}) if flag else data)
+
+    # One lost or late reply of 10 is 10%: the relays' 30 pings need two too, so the router needs two.
+    if lost >= GATEWAY_MIN_LOST and loss > LOSS_WARN_PCT:
+        return result(Status.WARN, Msg("check.gateway.lossy", loss=loss) if private
+                      else Msg("check.gateway.first_hop_lossy", loss=loss), "lossy")
+    if typical > GATEWAY_HIGH_PING_MS:
+        ms = fmt_ms(typical)
+        return result(Status.WARN, Msg("check.gateway.high_ping", ms=ms) if private
+                      else Msg("check.gateway.first_hop_high_ping", ms=ms), "high_ping")
+    if jitter > JITTER_WARN_MS:
+        return result(Status.WARN, Msg("check.gateway.jittery", jitter=jit) if private
+                      else Msg("check.gateway.first_hop_jittery", jitter=jit), "jittery")
+    ms = fmt_ms(typical)  # the summary's ping is the typical one, as for "slow"; the detail line has the average
+    return result(Status.OK, Msg("check.gateway.ok", ms=ms, loss=loss, jitter=jit) if private
+                  else Msg("check.gateway.first_hop_ok", ms=ms, loss=loss, jitter=jit))
 
 
 # --------------------------------------------------------------------------- #
@@ -505,8 +581,7 @@ class Quality:
 def measure_quality(pop: Pop, count: int = QUALITY_PINGS) -> Quality:
     rtts = icmp.ping_series(pop.ip, count)
     got = [r for r in rtts if r is not None]
-    avg = statistics.fmean(got) if got else None
-    jitter = statistics.fmean(abs(a - b) for a, b in pairwise(got)) if len(got) >= 2 else None
+    avg, jitter = rtt_stats(got)
     return Quality(pop, count, len(got), avg, jitter)
 
 
@@ -606,6 +681,8 @@ class CheckSpec:
 
 
 CHECKS: list[CheckSpec] = [
+    # The router first: from the nearest hop to the farthest, and it still runs when the internet is down.
+    CheckSpec("gateway", "check.gateway.title", "check.gateway.hint", check_gateway),
     CheckSpec("internet", "check.internet.title", "check.internet.hint", check_internet),
     CheckSpec("dns", "check.dns.title", "check.dns.hint", check_dns),
     CheckSpec("steam_api", "check.steam_api.title", "check.steam_api.hint", check_steam_api),

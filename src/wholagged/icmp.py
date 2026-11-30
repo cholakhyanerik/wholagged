@@ -20,13 +20,16 @@ DEFAULT_TIMEOUT_MS = 1000
 # Load iphlpapi.dll from System32 only, never from the app's folder (gateway.py uses it too).
 LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800
 _PAYLOAD = b"wholagged-ping-0123456789abcdefg"  # 32 bytes, like Windows ping
+_monotonic = time.monotonic  # ping_series()' clock; tests replace this name, not the time module's
 
 
 def ping(ip: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> float | None:
     """Send one echo request. Returns the round-trip time in ms, or None."""
+    if not isinstance(ip, str):  # IPv4Address would also take an int or 4 bytes
+        return None
     try:
-        ip = str(ipaddress.IPv4Address(ip))  # strict: rejects "1", "127.1", "1.2.3.4 x", non-strings
-    except (ValueError, TypeError):
+        ip = str(ipaddress.IPv4Address(ip))  # strict: rejects "1", "127.1", "1.2.3.4 x"
+    except ValueError:
         return None
     if sys.platform == "win32":
         return _ping_windows(ip, timeout_ms)
@@ -34,14 +37,31 @@ def ping(ip: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> float | None:
 
 
 def ping_series(
-    ip: str, count: int, timeout_ms: int = DEFAULT_TIMEOUT_MS, gap_s: float = 0.1
+    ip: str,
+    count: int,
+    timeout_ms: int = DEFAULT_TIMEOUT_MS,
+    gap_s: float = 0.1,
+    give_up_after: int = 0,
+    deadline_s: float = 0.0,
 ) -> list[float | None]:
-    """Send `count` echo requests one after another."""
+    """Send `count` echo requests one after another.
+
+    With `give_up_after`, stop when that many first requests all went unanswered: the host ignores ping,
+    and waiting out every other timeout would only make the run longer. With `deadline_s`, start no request
+    that would go out once that many seconds have passed, after the gap (a lossy link waits out a timeout
+    per lost reply). The list is shorter then. The first request always goes out, and no gap is waited for
+    a request that won't be sent.
+    """
     results: list[float | None] = []
+    start = _monotonic()
     for i in range(count):
-        results.append(ping(ip, timeout_ms))
-        if i < count - 1:
+        if i:
+            if deadline_s and _monotonic() - start + gap_s >= deadline_s:
+                break
             time.sleep(gap_s)
+        results.append(ping(ip, timeout_ms))
+        if i + 1 == give_up_after and all(r is None for r in results):
+            break
     return results
 
 
@@ -152,8 +172,9 @@ _PING_ENV = {**os.environ, "LC_ALL": "C", "LANG": "C"}
 def ping_command(ip: str, timeout_ms: int, platform: str = sys.platform) -> list[str]:
     """The `ping` arguments for one echo request on a non-Windows system."""
     if platform == "darwin" or platform.startswith("freebsd"):
-        # BSD ping: -W is the wait time in milliseconds.
-        return ["ping", "-c", "1", "-W", str(max(1, timeout_ms)), ip]
+        # BSD ping: -W is the wait time in milliseconds. -n: an ICMP error from a router is printed without
+        # looking up its name, which would send the address to the DNS server.
+        return ["ping", "-n", "-c", "1", "-W", str(max(1, timeout_ms)), ip]
     # Linux (iputils / busybox): -W is the wait time in seconds.
     return ["ping", "-c", "1", "-W", str(max(1, round(timeout_ms / 1000))), ip]
 

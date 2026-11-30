@@ -11,6 +11,16 @@ paths:
   `refused_hosts` (sets of names), `tcp_ok`, `cert_ok`, `relays_ok`, `control_ok`, `loss_every`,
   `relay_extra_ms`, `relay_jitter_ms` (every 2nd relay ping slower), `http[url]` (a JSON answer, an int
   HTTP status, or an exception raised as is to crash a check). Add a knob instead of patching ad hoc.
+- The router: `gateway` (the address `default_gateway()` gives, `ROUTER` = `192.168.1.1`; None for no
+  router), `router_ok`, `router_loss_every`, `router_extra_ms`, `router_jitter_ms`, or `router_rtts` (its
+  replies in order, None = lost; a ping past the end is lost; it overrides the others), and `router_error`
+  (raised by its ping). It answers whatever `internet` is (that knob is the provider's side). It is pinged
+  in every run: a "no ping was sent" test sets `net.gateway = None`.
+- `net.ping_timeouts` records `(ip, timeout_ms)` of every ping. `net.clock` is installed as
+  `icmp._monotonic`: a router ping adds its reply time (its timeout when lost), a sleep its seconds; other
+  pings add nothing. Unit tests of `ping_series` script `icmp._monotonic` instead; it is read before the gap.
+- Pitfall: the router's ping counter runs on across runs in one test, so a second run (`run()` then
+  `run_cli()`) with `router_rtts` gets only lost replies. Use a fresh `FakeNet` or reset `_pings`.
 - Relay pings are counted per IP, so `loss_every` and `relay_jitter_ms` give the same per-site lines on
   every run although the relays are pinged in parallel. Control pings are never dropped or slowed;
   pings to `127.x` always answer (0.1 ms), like a real PC. `net.pinged` records every ping (control
