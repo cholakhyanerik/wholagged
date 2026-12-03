@@ -5,6 +5,7 @@ paths:
   - ".python-version"
   - "src/wholagged/__init__.py"
   - "alias/**"
+  - "packaging/**"
 ---
 
 # Packaging, version and names
@@ -81,11 +82,28 @@ paths:
 ## Windows build (Microsoft Store)
 - PyInstaller, one folder, packed into an MSIX (WL-80; measurements in DECISIONS 2026-11-29). Never
   onefile: it unpacks to `%TEMP%` on every start, trips antivirus heuristics, and a loose exe can load a
-  planted DLL from its folder.
-- Leave out `opengl32sw.dll` and Qt's `translations/`; Qt's DLLs stay separate files (LGPL).
-- Build in the scratchpad (`--distpath` / `--workpath` / `--specpath` there), never inside the repo.
+  planted DLL from its folder. UPX stays off too.
+- `packaging/windows/wholagged.spec` + `entry.py` (WL-81): one folder `wholagged/` with two programs on one
+  Analysis, `wholagged.exe` (windowed) and `wholagged-cli.exe` (console; `entry.py` adds `--cli` when it
+  runs under that name). Their names come from `APP_NAME` / `CLI_PROGRAM`. About 72 MB, about 65 s.
+- PyInstaller is in the `build` dependency group: `uv add` installs it, a plain `uv sync` removes it. Build
+  from the repo root into the scratchpad, never inside the repo:
+  `uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --clean --distpath <dir>/dist --workpath <dir>/work`
+- The spec's `wanted()` leaves out Qt's `opengl32sw.dll` and `translations/` and an app-local UCRT
+  (`ucrtbase.dll`, `api-ms-win-*`), matched by their place in the build; Qt's DLLs stay separate files
+  (LGPL). `foreign()` stops the build on any file from outside the Python install, the venv and
+  PyInstaller's `workpath`: PyInstaller fills gaps from the builder's PATH. `tests/test_windows_build.py`
+  pins both, the two programs and the group; it doesn't build, so WL-83 checks the built folder.
+- For the Store (WL-82), build from a clean checkout: the editable install bundles whatever is in `src/`.
 - A windowed exe has no console: `sys.stdout` and `sys.stderr` are None, and `print()` to them does
-  nothing. A usage error there (a wrong `--lang`) needs a message box, or the app just exits (WL-81).
+  nothing. `usage_error()` shows a message box then (`gui.show_error`, plain text: it quotes what was
+  typed), and `--cli` in the windowed build (`windowed_build()`) names `wholagged-cli.exe` instead of
+  printing into nothing.
+- Check a build like a clean account would see it: copy the folder to a path with a space and run both
+  exes with only `System32` on `PATH` (`ProcessStartInfo`, cleared environment).
+  - Pitfall: redirected stdout / stderr give even the windowed exe valid streams, so it prints instead of
+    showing the box. Test the box with `Start-Process` (ShellExecute: no handles, like Explorer), read it
+    with UI Automation, and close it with its OK button.
 
 ## Pitfalls
 - After renaming the distribution or a script, `uv run` (inexact sync) installs the new one next to the old

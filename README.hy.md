@@ -236,10 +236,12 @@ tests/
   test_gateway.py     router-ի հասցեի որոնում Windows-ում, Linux-ում և macOS-ում
   test_docs.py        ստուգում է, որ README-ների տեղադրման հրամանները հաստատված ցուցակում են
   test_alias.py       ստուգում է, որ dota-netcheck package-ը մնում է դատարկ alias
+  test_windows_build.py Windows build-ը՝ նրա երկու ծրագրերը, ինչ է դուրս թողնում, build խումբը
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ
   test_claude_hooks.py Claude Code-ի guard hook-ը այս repo-ում
   test_claude_md.py   ստուգում է, որ CLAUDE.md-ն կարճ է, իսկ կանոնների ֆայլերը՝ ճիշտ կազմված
 alias/dota-netcheck/  dota-netcheck package-ը (հին անունը) միայն տեղադրում է wholagged-ը
+packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagged-cli.exe մեկ թղթապանակում
 ```
 
 Մշակման նշումներ (անգլերեն).

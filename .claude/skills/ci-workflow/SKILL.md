@@ -14,7 +14,8 @@ Windows minutes count 2× and macOS minutes 10×; write every workflow as if it 
 2. **Trigger narrowly:** `push` to `main` and `pull_request`, with `paths:` limited to code and config
    (`src/**`, `tests/**`, `.claude/hooks/**` (the guard hook has tests), `pyproject.toml`, `uv.lock`,
    `.python-version`, `.github/workflows/**`, `README*.md`, whose commands `tests/test_docs.py` checks, and
-   `alias/**`, the `dota-netcheck` package, and `LICENSE`, which it ships a copy of).
+   `alias/**`, the `dota-netcheck` package, `LICENSE`, which it ships a copy of, and `packaging/**`, the
+   Windows build that `tests/test_windows_build.py` pins).
    Other docs-only changes don't run CI. Write the list once as a YAML
    anchor (`paths: &code-paths`) and reuse it (`paths: *code-paths`). Tag pushes don't trigger CI, because
    the `push` filter lists only `branches`. No `schedule:` unless it is really needed (then weekly at most). Add `workflow_dispatch` for manual runs.

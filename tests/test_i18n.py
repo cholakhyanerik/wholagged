@@ -795,6 +795,111 @@ def test_invalid_lang_message_is_read_from_the_catalogue(monkeypatch, capsys):
     assert capsys.readouterr() == ("", 'No such language: "de". Pick one of hy, ru, en\n')
 
 
+# --- a windowed program (the Windows build's wholagged.exe, pythonw): no console to print to (WL-81) ---------
+
+
+BUILD_WINDOW = "C:/Program Files/wholagged/wholagged.exe"  # the Windows build's two programs (WL-81)
+BUILD_TERMINAL = "C:/Program Files/wholagged/wholagged-cli.exe"
+
+
+def _windowed(monkeypatch, system: str, *args: str, frozen_as: str | None = BUILD_WINDOW,
+              stdout: bool = False, stderr: bool = False) -> SimpleNamespace:
+    """main() in a program without a console: `sys.stdout` / `sys.stderr` are None unless asked for.
+
+    `frozen_as` is the frozen build's exe (`sys.executable`); None is a plain Python one, like pythonw.
+    Returns what happened: the message boxes shown and the CLI runs, filled as main() runs.
+    """
+    went = SimpleNamespace(boxes=[], cli=[])
+    monkeypatch.setattr(i18n, "system_language", lambda: system)
+    monkeypatch.setattr(wholagged, "run_cli", lambda: went.cli.append(i18n.get_language()) or 0)
+    gui = ModuleType("wholagged.gui")
+    gui.run_gui = _must_not_be_called
+    gui.show_error = went.boxes.append
+    monkeypatch.setitem(sys.modules, "wholagged.gui", gui)
+    monkeypatch.setattr(sys, "argv", ["wholagged", *args])
+    if frozen_as is not None:
+        monkeypatch.setattr(sys, "frozen", True, raising=False)
+        monkeypatch.setattr(sys, "executable", frozen_as)
+    else:
+        monkeypatch.delattr(sys, "frozen", raising=False)
+    if not stdout:
+        monkeypatch.setattr(sys, "stdout", None)
+    if not stderr:
+        monkeypatch.setattr(sys, "stderr", None)
+    return went
+
+
+@pytest.mark.parametrize("frozen_as", [BUILD_WINDOW, None], ids=["build", "pythonw"])
+@pytest.mark.parametrize("system", ["hy", "ru", "en"])
+@pytest.mark.parametrize(("args", "value"), INVALID_LANG_ARGS.values(), ids=INVALID_LANG_ARGS.keys())
+def test_invalid_lang_without_a_console_is_shown_in_a_message_box(monkeypatch, system, args, value, frozen_as):
+    went = _windowed(monkeypatch, system, *args, frozen_as=frozen_as)
+    assert wholagged.main() == 2  # the same usage error, no longer silent
+    assert went.boxes == [t("cli.lang_invalid", value=value, languages="hy, ru, en")]
+    assert went.cli == []
+    assert i18n.get_language() == system  # in the computer's language, as on a console
+
+
+@pytest.mark.parametrize("system", ["hy", "ru", "en"])
+def test_cli_in_the_windowed_build_names_the_terminal_program_and_runs_nothing(monkeypatch, system):
+    went = _windowed(monkeypatch, system, "--cli")
+    assert wholagged.main() == 2
+    assert went.boxes == [t("cli.no_console", program="wholagged-cli.exe")]
+    assert went.cli == []
+    assert "wholagged-cli.exe" in went.boxes[0] and "{" not in went.boxes[0]
+    assert _placeholders(_messages(system)["cli.no_console"]) == {"program"}
+
+
+@pytest.mark.parametrize(
+    "frozen_as",
+    [None, BUILD_TERMINAL, BUILD_TERMINAL.upper()],
+    ids=["pythonw", "terminal-program-without-a-console", "windows-names-ignore-case"],
+)
+def test_cli_without_a_console_outside_the_windowed_build_runs_as_before(monkeypatch, frozen_as):
+    # No terminal program to point at (pythonw), or this is it (started detached): the checks run, as they did.
+    went = _windowed(monkeypatch, "en", "--cli", frozen_as=frozen_as)
+    assert wholagged.main() == 0
+    assert (went.cli, went.boxes) == (["en"], [])
+
+
+def test_cli_with_only_stderr_tells_it_there_and_shows_no_box(monkeypatch, capsys):
+    went = _windowed(monkeypatch, "en", "--cli", stderr=True)  # wholagged.exe --cli 2> err.txt
+    assert wholagged.main() == 2
+    assert (went.cli, went.boxes) == ([], [])
+    assert capsys.readouterr().err == t("cli.no_console", program="wholagged-cli.exe") + "\n"
+
+
+def test_cli_with_only_stdout_runs(monkeypatch):
+    went = _windowed(monkeypatch, "en", "--cli", stdout=True)  # wholagged.exe --cli > out.txt: the CLI writes there
+    assert wholagged.main() == 0
+    assert (went.cli, went.boxes) == (["en"], [])
+
+
+def test_terminal_program_is_named_after_the_app():
+    assert wholagged.CLI_PROGRAM == f"{wholagged.APP_NAME}-cli.exe"
+
+
+def test_window_without_a_console_still_opens(monkeypatch):
+    went = _windowed(monkeypatch, "en", "--lang", "ru")
+    opened = []
+    sys.modules["wholagged.gui"].run_gui = lambda: opened.append(i18n.get_language()) or 3
+    assert wholagged.main() == 3
+    assert (opened, went.boxes, went.cli) == (["ru"], [], [])
+
+
+def test_usage_error_prints_to_stderr_when_there_is_a_console(monkeypatch, capsys):
+    _stand_in_gui(monkeypatch, _must_not_be_called)
+    sys.modules["wholagged.gui"].show_error = _must_not_be_called
+    assert wholagged.usage_error("bad") == 2
+    assert capsys.readouterr() == ("", "bad\n")
+
+
+def test_usage_error_without_a_console_or_qt_is_still_a_usage_error(monkeypatch):
+    monkeypatch.setitem(sys.modules, "wholagged.gui", None)  # importing it raises ImportError, as without PySide6
+    monkeypatch.setattr(sys, "stderr", None)
+    assert wholagged.usage_error("bad") == 2
+
+
 # --- placeholders --------------------------------------------------------------------------------
 
 
@@ -1496,6 +1601,7 @@ RUN_EN = {
     "report.advice": "What to do",
     "cli.checking": "checking...",
     "cli.lang_invalid": 'No such language: "{value}". Pick one of {languages}',
+    "cli.no_console": "Window only. For the terminal, run {program}",
 }
 
 # [title, summary, *details] of a check, as shown after the switch.

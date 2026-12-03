@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-__version__ = "0.7.0"
+__version__ = "0.7.1"
 APP_NAME = "wholagged"  # the product name shown in the window, the CLI and the report
 
 
@@ -45,6 +45,34 @@ def lang_option(args: list[str]) -> str | None:
     return value
 
 
+CLI_PROGRAM = f"{APP_NAME}-cli.exe"  # the Windows build's terminal program, next to the windowed one (WL-81)
+
+
+def usage_error(message: str) -> int:
+    """Tells the user what was wrong with the command line, and returns 2, as argparse does.
+
+    A windowed program (the Windows build's exe, or pythonw) has no console: `sys.stderr` is None and print()
+    would show nothing, so the message goes into a message box instead.
+    """
+    if sys.stderr is not None:
+        print(message, file=sys.stderr)
+    else:
+        try:
+            from .gui import show_error
+        except ImportError:  # no PySide6 (a --cli-only install): nowhere left to say it, but still a usage error
+            return 2
+        show_error(message)
+    return 2
+
+
+def windowed_build() -> bool:
+    """The Windows build's windowed program (`wholagged.exe`), not its terminal one: `--cli` there would print
+    into nothing. Only a frozen build has `CLI_PROGRAM` next to it to point at."""
+    import os
+
+    return bool(getattr(sys, "frozen", False)) and os.path.basename(sys.executable).lower() != CLI_PROGRAM.lower()
+
+
 def main() -> int:
     from .i18n import LANGUAGES, set_language, system_language, t
 
@@ -54,9 +82,10 @@ def main() -> int:
             set_language(lang)
         except ValueError:
             # In the computer's language, which is still set: the player may not read the one they mistyped.
-            print(t("cli.lang_invalid", value=lang, languages=", ".join(LANGUAGES)), file=sys.stderr)
-            return 2  # a usage error, as argparse reports one
+            return usage_error(t("cli.lang_invalid", value=lang, languages=", ".join(LANGUAGES)))
     if "--cli" in sys.argv[1:]:
+        if sys.stdout is None and windowed_build():  # the checks would print into nothing
+            return usage_error(t("cli.no_console", program=CLI_PROGRAM))
         return run_cli()
     from .gui import run_gui
 

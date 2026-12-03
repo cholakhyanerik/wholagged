@@ -35,16 +35,34 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-81 · Local Windows build that starts without uv or Python
-`chore` · `P1` · `S` · STORE · depends on: WL-80
-- [ ] PyInstaller one-folder build (DECISIONS 2026-11-29), never onefile; GUI and `--cli` work on a clean
-      Windows user account
-- [ ] leaves out `opengl32sw.dll` (19.7 MB, software OpenGL the window doesn't need) and Qt's
-      `translations/` (6.7 MB): the folder shrinks from 104 MB to about 78 MB
-- [ ] PyInstaller sits in a `build` dependency group (`uv add --group build pyinstaller`): locked in
-      `uv.lock` and covered by `uv audit`, but not installed by a plain `uv sync`
-- [ ] the windowed exe has no console (`sys.stderr` is None): a wrong `--lang` must still tell the user,
-      e.g. in a message box, instead of exiting with code 2 silently (WL-31 tests)
+### WL-76 · App icon
+`ux` · `P1` · `S` · UX · depends on: WL-10
+- [ ] the `.ico` on both programs of the Windows build (`EXE(icon=…)` in `packaging/windows/wholagged.spec`)
+      and a version resource (product name, `__version__`), so Explorer and Task Manager don't show
+      PyInstaller's icon
+- [ ] `.ico` and PNG sizes for the window, taskbar and Store; matches the accent colour `#c8402e`
+
+### WL-32 · Language switcher in the window header
+`ux` · `P1` · `S` · I18N · depends on: WL-30
+- [ ] ՀԱՅ / РУС / ENG control in the header, styled like the existing buttons
+- [ ] switching updates every visible text without restarting a check: static texts with `t()`, a finished
+      run's rows and verdict with `i18n.render()` (results are `Msg`, DECISIONS 2026-11-25)
+- [ ] a result or verdict that arrives after a switch, made in the old language mid-run, is shown through
+      `i18n.render()` too (WL-22 review)
+- [ ] the advice (rich text) is rendered first and escaped after: `_html(render(a))` (WL-24 review)
+- [ ] row state words, the chip and the Details toggle are plain `t()` strings, not `Msg`: set them again
+      from `res.status` / `verdict.side` / the toggle's state (WL-26 review)
+
+### WL-35 · Russian README and language links in all READMEs
+`docs` · `P1` · `S` · I18N · depends on: WL-27
+- [ ] `README.ru.md` mirrors README.md; the language bar in all three files lists English · Հայերեն · Русский
+
+### WL-84 · Privacy policy page on Cloudflare
+`docs` · `P1` · `S` · STORE · depends on: —
+- [ ] static page in AM/RU/EN ("the app collects no data") on Cloudflare (Workers static assets),
+      security headers set; URL ready for the Store listing
+- [ ] any install command on the site's pages goes through the same reviewed list as the READMEs
+      (`tests/test_docs.py`, WL-103 audit)
 
 ---
 
@@ -71,17 +89,6 @@ approval, and SHA pinning is a convention, not enforced.
       published release's tag can't be moved (WL-15 audit)
 - [ ] settings listed in CLAUDE.md rule 9 and `.claude/rules/ci.md`
 
-### WL-32 · Language switcher in the window header
-`ux` · `P1` · `S` · I18N · depends on: WL-30
-- [ ] ՀԱՅ / РУС / ENG control in the header, styled like the existing buttons
-- [ ] switching updates every visible text without restarting a check: static texts with `t()`, a finished
-      run's rows and verdict with `i18n.render()` (results are `Msg`, DECISIONS 2026-11-25)
-- [ ] a result or verdict that arrives after a switch, made in the old language mid-run, is shown through
-      `i18n.render()` too (WL-22 review)
-- [ ] the advice (rich text) is rendered first and escaped after: `_html(render(a))` (WL-24 review)
-- [ ] row state words, the chip and the Details toggle are plain `t()` strings, not `Msg`: set them again
-      from `res.status` / `verdict.side` / the toggle's state (WL-26 review)
-
 ### WL-33 · Remember the chosen language
 `ux` · `P2` · `XS` · I18N · depends on: WL-32
 - [ ] stored with `QSettings`; an explicit `--lang` wins over the stored value
@@ -96,10 +103,6 @@ window (WL-31 review).
 `feature` · `P2` · `XS` · I18N · depends on: WL-25
 - [ ] `build_report()` renders titles, summaries, details and the verdict with `i18n.render()`, so a run
       made in one language is copied in the language shown now
-
-### WL-35 · Russian README and language links in all READMEs
-`docs` · `P1` · `S` · I18N · depends on: WL-27
-- [ ] `README.ru.md` mirrors README.md; the language bar in all three files lists English · Հայերեն · Русский
 
 ### WL-40 · Per-platform advice (Windows / macOS / Linux)
 `feature` · `P2` · `S` · XPLAT · depends on: WL-24
@@ -220,25 +223,28 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
 `ux` · `P2` · `XS` · UX · depends on: WL-10
 - [ ] version, license (noncommercial), GitHub and Sponsors links
 
-### WL-76 · App icon
-`ux` · `P1` · `S` · UX · depends on: WL-10
-- [ ] `.ico` and PNG sizes for the window, taskbar and Store; matches the accent colour `#c8402e`
-
 ### WL-82 · MSIX package
-`chore` · `P1` · `S` · STORE · depends on: WL-81, WL-76
+`chore` · `P1` · `S` · STORE · depends on: WL-76
 - [ ] manifest with only the `internetClient` capability, visual assets, installs and runs locally
+- [ ] packs WL-81's folder (`packaging/windows/wholagged.spec`): the Start menu entry runs `wholagged.exe`,
+      and an app execution alias makes `wholagged-cli` work in a terminal
+- [ ] installed on a Windows account that never had Python or uv: window, `wholagged-cli`, the `--lang`
+      message box
+
+### WL-112 · Keep the terminal program's window open when it was double-clicked
+`ux` · `P3` · `XS` · STORE · depends on: —
+`wholagged-cli.exe` started from Explorer gets a console of its own, which closes the moment the verdict is
+printed.
+- [ ] when the console belongs to this process alone (`GetConsoleProcessList` returns 1), wait for Enter
+      after the verdict, with a translated prompt; never from a terminal or with redirected output
 
 ### WL-83 · Release workflow
 `ci` · `P1` · `S` · STORE · depends on: WL-82, WL-2
 - [ ] builds the MSIX on `release: published` or `workflow_dispatch` only (not on every tag);
       artifact `retention-days: 3`
-
-### WL-84 · Privacy policy page on Cloudflare
-`docs` · `P1` · `S` · STORE · depends on: —
-- [ ] static page in AM/RU/EN ("the app collects no data") on Cloudflare (Workers static assets),
-      security headers set; URL ready for the Store listing
-- [ ] any install command on the site's pages goes through the same reviewed list as the READMEs
-      (`tests/test_docs.py`, WL-103 audit)
+- [ ] after the PyInstaller build, fails when `opengl32sw.dll`, Qt's `translations/` or an app-local UCRT
+      came back, or the folder grows past its budget (about 80 MB): `tests/test_windows_build.py` pins only
+      the spec, not what a new PyInstaller or Qt actually ships
 
 ### WL-85 · Store listing texts and screenshots in AM/RU/EN
 `docs` · `P1` · `S` · STORE · depends on: WL-35, WL-32

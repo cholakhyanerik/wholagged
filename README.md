@@ -236,10 +236,12 @@ tests/
   test_gateway.py     finding the router address on Windows, Linux and macOS
   test_docs.py        README install commands are on a reviewed list
   test_alias.py       the dota-netcheck package stays an empty alias
+  test_windows_build.py the Windows build: its two programs, what it leaves out, the build group
   test_i18n.py        translation lookup, placeholders and fallbacks
   test_claude_hooks.py the guard hook used by Claude Code in this repo
   test_claude_md.py   keeps CLAUDE.md short and its rules files valid
 alias/dota-netcheck/  the dota-netcheck package (the old name): only installs wholagged
+packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagged-cli.exe in one folder
 ```
 
 Development notes:

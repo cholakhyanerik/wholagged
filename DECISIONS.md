@@ -5,6 +5,37 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-03
 
+- **The Windows build has two programs in one folder: `wholagged.exe` (windowed) and `wholagged-cli.exe`
+  (console) (WL-81).** A windowed exe can't print to the terminal it was started from (cmd and PowerShell
+  don't wait for it, so attaching to their console mixes its output with the prompt), and a console exe
+  opens a black window behind the app when started from the Start menu. Two programs is what Python itself
+  does (`python.exe` / `pythonw.exe`). Both share one Analysis, so the second costs only its 2.5 MB exe. The
+  console one runs the CLI because of its name (`entry.py`), so there is still one `main()`.
+- **The windowed exe answers `--cli` with a message box naming `wholagged-cli.exe` (WL-81).** Without it,
+  `wholagged.exe --cli` ran the checks and printed into nothing. A usage error, exit code 2, like a wrong
+  `--lang`.
+- **"Works on a clean Windows user account" was checked without creating one (WL-81).** Making an account
+  needs admin rights and changes the owner's PC. Instead: the build was copied to a folder with a space in
+  its path, and both exes ran with a cleared environment (only `System32` on `PATH`, no uv, Python or
+  venv), from an empty working folder. The CLI ran all checks, the window opened in about 0.5 s and closed
+  with exit code 0, and both message boxes were read through UI Automation. The MSVC runtime and
+  `python315.dll` ship inside the folder, so it needs nothing installed. A real clean machine is WL-82's
+  MSIX test.
+- **The build is 74.3 MB with the two leave-outs, 68 s on this PC (WL-81)**, under WL-80's estimate of 78
+  MB. The leave-outs are matched by the file's place in the build (`wanted()` in the spec), not by hook
+  options. `test_windows_build.py` pins the spec, not the built folder: a new PyInstaller or Qt that moves
+  or renames those files would bring them back unnoticed, so WL-83's release build checks the result.
+- **The build ships only files from the Python install, the venv and PyInstaller's work folder, and no
+  app-local UCRT (WL-81 security audit).** PyInstaller fills gaps from folders on the builder's PATH: here
+  `ucrtbase.dll` and 39 `api-ms-win-*.dll` came from the Windows Performance Toolkit. Harmless today (signed,
+  and Windows 10/11 always load their own), but what ships must not depend on a PATH that has 17 folders
+  the user can write to. The spec leaves the UCRT out and stops the build on any other file from outside
+  (`foreign()`). Leaving the UCRT out saves 2.1 MB: the folder is 72.4 MB.
+- **`--cli` without a console names `wholagged-cli.exe` only in the frozen windowed build (WL-81 review).**
+  Under pythonw that file doesn't exist, and `wholagged-cli.exe` started detached is the terminal program
+  itself: both run the checks as before. A wrong `--lang` gets the message box in any program without a
+  console, and if PySide6 isn't installed it still exits 2 quietly, as before.
+
 - **Any router warning explains any relay warning (WL-52).** Loss at the router with jitter on the relays
   still points home: Wi-Fi trouble shows as loss in one series and jitter in another, and 10 router pings
   are too few to match the kinds one by one.

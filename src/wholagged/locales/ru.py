@@ -320,9 +320,12 @@ MESSAGES: dict[str, str] = {
     "report.advice": "Что делать",
     # --cli: shown after "wholagged <version> · Dota 2 — " while the checks run.
     "cli.checking": "проверяю...",
-    # --lang: shown on stderr, in the computer's language, when its value is missing or isn't a language code;
-    # the app then exits. {value} is what was typed (empty when missing), {languages} is "hy, ru, en".
+    # --lang and --cli mistakes; the app then exits. They go to stderr, or into a message box when the program has
+    # no console. cli.lang_invalid is in the computer's language, since the chosen one is the mistake; {value} is
+    # what was typed (empty when missing), {languages} is "hy, ru, en". cli.no_console (--cli in the Windows
+    # build's windowed wholagged.exe) is in the chosen language; {program} is the terminal program, wholagged-cli.exe.
     "cli.lang_invalid": "--lang: неизвестный язык «{value}». Выбери один из вариантов: {languages}",
+    "cli.no_console": "Эта программа открывает только окно. Чтобы запустить проверки в терминале, используй {program}",
     # Short error words, lowercase, shown in brackets after what failed.
     "error.timeout": "тайм-аут",
     "error.refused": "соединение отклонено",

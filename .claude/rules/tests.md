@@ -57,6 +57,12 @@ paths:
   line is split at `;` / `&` / `|` (cmd.exe and zsh don't read `#` as a comment).
 - `test_alias.py` keeps `alias/dota-netcheck/` a no-code package at wholagged's version, with the same
   metadata, `[build-system]` and `LICENSE`.
+- `test_windows_build.py` pins the Windows build's inputs without building (`packaging/windows/`): the
+  `entry.py` name rule (loaded with `importlib`, `wholagged.main` replaced), the spec's `wanted()` (read
+  with `ast`, without PyInstaller's globals), one folder with two programs, and the `build` group.
+- A windowed program is tested by setting `sys.stdout` / `sys.stderr` to None and replacing
+  `sys.modules["wholagged.gui"]` with a module whose `show_error` records the message (`_windowed()` in
+  `test_i18n.py`).
 - `test_packaging.py` keeps each runtime dependency at `name>=A.B[.C…],<A.B+1`, matching the minor in
   `uv.lock`, and `shiboken6` locked at PySide6's version (WL-104).
 - Don't weaken an assertion to make a change pass: a failing old test means old behaviour broke.

@@ -15,6 +15,9 @@ paths:
 - Text from Valve is shown as plain text (`Qt.TextFormat.PlainText`).
 - Rich text only for our own strings, escaped with `_html`.
 - Opened URLs are constants.
+- `show_error()` is a native message box for command-line mistakes, called before any window (no
+  `MainWindow`, no style sheet). It quotes what was typed, so it is `PlainText`: Qt's auto-detection would
+  turn `<a href=…>` into a link, which QMessageBox opens.
 - Labels go through `t()` (`.claude/rules/i18n.md`); don't add new inline strings. Status words and
   chips are `t(f"status.{status}")` / `t(f"side.{side}.chip")`; their colours stay in `STATUS_COLORS` /
   `SIDE_COLORS`. Arrows and ✓ are code (`_details_label()`), not part of a text.

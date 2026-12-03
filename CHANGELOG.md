@@ -4,6 +4,24 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.7.1] - 2026-12-03
+
+### Added
+- For contributors: a Windows build that starts without uv or Python, as one folder (about 72 MB) with two
+  programs: `wholagged.exe` opens the window, `wholagged-cli.exe` runs the checks in the terminal. It is
+  the base of the coming Microsoft Store package. PyInstaller sits in a separate `build` dependency group,
+  so a plain `uv sync` doesn't install it. The build ships only files from Python and the project's
+  environment, never DLLs picked up from other folders on the computer. (WL-81)
+
+### Fixed
+- A program without a console (the windowed `wholagged.exe`, or `pythonw`) no longer exits silently on a
+  wrong `--lang`: it shows the message in a message box. The windowed `wholagged.exe` started with `--cli`
+  says to use `wholagged-cli.exe` instead of running the checks into nothing. (WL-81)
+
+### Changed
+- For contributors: CI and the dependency check cover the Windows build too (`packaging/`, PyInstaller).
+  (WL-81)
+
 ## [0.7.0] - 2026-12-03
 
 ### Added
@@ -410,6 +428,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.7.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.4.0...v0.5.0

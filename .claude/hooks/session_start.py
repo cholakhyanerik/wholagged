@@ -60,7 +60,7 @@ def python_status() -> str:
 
 
 def deps_status() -> str:
-    code, out = run("uv", "tree", "--outdated", "--depth", "1", "--frozen", timeout=30)
+    code, out = run("uv", "tree", "--outdated", "--depth", "1", "--frozen", "--all-groups", timeout=30)  # build too
     if code != 0:
         return "Dependencies: could not check (offline?)"
     outdated = [re.sub(r"^[\s│├└─]+", "", line) for line in out.splitlines() if "(latest:" in line]

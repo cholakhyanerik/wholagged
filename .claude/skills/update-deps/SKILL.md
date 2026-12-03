@@ -21,7 +21,7 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
    "Move to Python X.Y when <package> supports it".
 
 ## 2. Packages (rule 2)
-1. `uv tree --outdated --depth 1` lists what is behind.
+1. `uv tree --outdated --depth 1 --all-groups` lists what is behind (the `build` group too: PyInstaller).
 2. `uv lock --upgrade` (or `uv lock --upgrade-package <name>`), then `uv sync`.
    Runtime dependencies are capped at the next minor (`name>=A.B.C,<A.B+1`), so this takes only patch
    releases. When the list shows a new minor or major of one (say `X.Y.Z`), raise its floor and cap in one
@@ -30,11 +30,15 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
 3. For each **major** bump, and each PySide6 minor, read the package's changelog for breaking changes and
    adapt the code (PySide6: deprecated enums and APIs; pytest: removed options).
 4. Raise the lower bounds to the versions you tested. A runtime spec without a cap replaces the capped one,
-   so always write both: `uv add "pyside6-essentials>=A.B.C,<A.B+1"`, `uv add --dev "pytest>=…" "ruff>=…"`.
+   so always write both: `uv add "pyside6-essentials>=A.B.C,<A.B+1"`, `uv add --dev "pytest>=…" "ruff>=…"`,
+   `uv add --group build "pyinstaller>=…"` (this one installs the group; a plain `uv sync` removes it again).
    `tests/test_packaging.py` fails unless the floor is the locked minor and the cap the next one, and
    unless `shiboken6` is locked at PySide6's version. Never hand-edit the dependency lists.
-5. `uv audit` must report no known vulnerabilities.
+5. `uv audit` must report no known vulnerabilities (it covers the `build` group too).
 6. New ruff version? Run `uv run ruff check` and fix new findings rather than silencing them.
+7. New Python, PySide6 or PyInstaller (a new Qt minor often needs new PyInstaller hooks)? Rebuild the
+   Windows app once (`.claude/rules/packaging.md`) and run both programs. Once the Store package ships
+   (WL-82), Python's, OpenSSL's and Qt's security fixes reach players only through a rebuild and a release.
 
 ## 3. Build backend and tools
 - `uv --version`. `[build-system] requires` must be `uv_build>=<uv version>,<next minor>`

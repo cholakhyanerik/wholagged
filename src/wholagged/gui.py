@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QScrollArea,
@@ -365,6 +366,14 @@ class MainWindow(QMainWindow):
             self.hide()
             self.worker.wait()  # every check has a timeout, so this ends soon
         event.accept()
+
+
+def show_error(message: str) -> None:
+    """A command-line mistake, shown where a windowed program has no console (`__init__.usage_error`)."""
+    _app = QApplication.instance() or QApplication(sys.argv)  # kept in a name: Qt needs it alive for the box
+    box = QMessageBox(QMessageBox.Icon.Warning, APP_NAME, message)
+    box.setTextFormat(Qt.TextFormat.PlainText)  # it quotes what was typed: Qt would read `<b>` in it as markup
+    box.exec()
 
 
 def run_gui() -> int:

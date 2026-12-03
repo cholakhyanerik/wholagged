@@ -1,6 +1,6 @@
 [project]
 name = "wholagged"
-version = "0.7.0"
+version = "0.7.1"
 description = "wholagged: is it your internet, your provider or Valve's servers? A network check for Dota 2."
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -35,6 +35,9 @@ source-exclude = [
 ]
 
 [dependency-groups]
+build = [
+    "pyinstaller>=6.22.3",
+]
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
