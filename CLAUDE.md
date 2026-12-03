@@ -29,11 +29,11 @@ src/wholagged/
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)
   report.py    plain-text report
   models.py    CheckResult, Verdict, Status, Side
-  gui.py       PySide6 window, design tokens, CheckWorker (QThread)
+  gui.py       PySide6 window, design tokens, CheckWorker (QThread), the language switcher (retranslate())
   i18n.py      t(key, **params), get_language() / set_language(); lookup: language → en → key;
                Msg (a str that keeps key + params, for results and verdicts) and render() to show it again;
                system_language(): the OS language, set once by main()
-  locales/     hy.py (source), ru.py, en.py: one MESSAGES dict each
+  locales/     hy.py (source), ru.py, en.py: one MESSAGES dict each; __init__.py: each language's own name
   icons/       wholagged-<px>.png: the window's icon (generated, see packaging/icon/)
 tests/         offline tests; fakes.py (FakeNet) replaces the network
 alias/dota-netcheck/  the package for the old name: no code, only installs wholagged; release.yml builds both

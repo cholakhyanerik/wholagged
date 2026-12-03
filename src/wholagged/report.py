@@ -1,8 +1,9 @@
 """Plain-text report that can be pasted into a chat or sent to the provider.
 
-The labels are looked up with `t()` when the report is built, so they are in the language shown at that
-moment. The layout (marks, colons, indents, numbering) stays here in code: people send this text to their
-provider, so it must not change with a translation.
+The labels are looked up with `t()` when the report is built, and the results and the verdict are shown again
+with `render()`, so the whole report is in the language shown at that moment, even for a run made in another
+one (the window can switch languages after a run). The layout (marks, colons, indents, numbering) stays here
+in code: people send this text to their provider, so it must not change with a translation.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import platform
 from datetime import datetime
 
 from . import APP_NAME, __version__
-from .i18n import t
+from .i18n import render, t
 from .models import CheckResult, Side, Status, Verdict
 
 MARKS = {Status.OK: "[OK]", Status.WARN: "[ ! ]", Status.FAIL: "[XX]", Status.SKIP: "[ - ]"}
@@ -39,16 +40,16 @@ def build_report(results: dict[str, CheckResult], verdict: Verdict | None) -> st
         "",
     ]
     for res in results.values():
-        lines.append(f"{MARKS[res.status]} {res.title}: {res.summary}")
-        lines.extend(f"       {d}" for d in res.details)
+        lines.append(f"{MARKS[res.status]} {render(res.title)}: {render(res.summary)}")
+        lines.extend(f"       {render(d)}" for d in res.details)
     if verdict:
         lines += [
             "",
-            f"{t('report.verdict')}: {verdict.headline}",
+            f"{t('report.verdict')}: {render(verdict.headline)}",
             f"{t('report.side')}: {side_label(verdict.side)}",
-            verdict.explanation,
+            render(verdict.explanation),
             "",
             f"{t('report.advice')}:",
         ]
-        lines += [f"  {i}. {a}" for i, a in enumerate(verdict.advice, 1)]
+        lines += [f"  {i}. {render(a)}" for i, a in enumerate(verdict.advice, 1)]
     return "\n".join(lines)

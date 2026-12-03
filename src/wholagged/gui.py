@@ -10,6 +10,7 @@ from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QCloseEvent, QDesktopServices, QFont, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -24,8 +25,9 @@ from PySide6.QtWidgets import (
 
 from . import APP_NAME, __version__
 from .checks import CHECKS, CheckSpec, run_checks
-from .i18n import t
+from .i18n import LANGUAGES, get_language, render, set_language, t
 from .icmp import LOAD_LIBRARY_SEARCH_SYSTEM32
+from .locales import LANGUAGE_LABELS, LANGUAGE_NAMES
 from .models import CheckResult, Side, Status, Verdict
 from .report import build_report
 from .verdict import decide
@@ -87,6 +89,9 @@ QPushButton#link {{
     font-size: 9pt; text-align: left;
 }}
 QPushButton#link:hover {{ color: {TEXT}; }}
+QPushButton#lang {{ color: {MUTED}; padding: 4px 10px; font-size: 9pt; font-weight: 600; }}
+QPushButton#lang:hover {{ color: {TEXT}; }}
+QPushButton#lang:checked {{ color: {TEXT}; border-color: {ACCENT}; }}
 QProgressBar {{
     background: {CARD}; border: none; border-radius: 3px; max-height: 6px;
 }}
@@ -118,9 +123,9 @@ class CheckRow(QFrame):
 
         text_col = QVBoxLayout()
         text_col.setSpacing(2)
-        self.title = QLabel(f"{index}. {spec.title}")
+        self.title = QLabel()  # the texts come from retranslate(), the one place that sets them
         self.title.setObjectName("rowTitle")
-        self.summary = QLabel(spec.hint)
+        self.summary = QLabel()
         self.summary.setObjectName("muted")
         self.summary.setTextFormat(Qt.TextFormat.PlainText)  # shows text from Valve's API: never as HTML
         self.summary.setWordWrap(True)
@@ -128,13 +133,13 @@ class CheckRow(QFrame):
         text_col.addWidget(self.summary)
         top.addLayout(text_col, 1)
 
-        self.state = QLabel("")
+        self.state = QLabel()
         self.state.setObjectName("muted")
         self.state.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         top.addWidget(self.state)
         outer.addLayout(top)
 
-        self.toggle = QPushButton(_details_label(False))
+        self.toggle = QPushButton()
         self.toggle.setObjectName("link")
         self.toggle.setCursor(Qt.CursorShape.PointingHandCursor)
         self.toggle.clicked.connect(self._toggle_details)
@@ -153,39 +158,60 @@ class CheckRow(QFrame):
         outer.addLayout(detail_box)
 
         self.spec = spec
+        self.index = index
+        self.running = False
+        self.result: CheckResult | None = None
         self.set_pending()
 
     def set_pending(self) -> None:
+        self.running = False
+        self.result = None
         self.dot.setStyleSheet(_dot("#3a3f48"))
-        self.summary.setText(self.spec.hint)
-        self.state.setText("")
         self.state.setStyleSheet("")
         self.toggle.hide()
         self.details.hide()
+        self.details.clear()  # no last run's lines left behind, in its language, under a result without details
+        self.retranslate()
 
     def set_running(self) -> None:
+        self.running = True
         self.dot.setStyleSheet(_dot(RUNNING))
-        self.state.setText(t("status.running"))
         self.state.setStyleSheet(f"color: {RUNNING};")
+        self.retranslate()
 
     def set_result(self, res: CheckResult) -> None:
+        self.running = False
+        self.result = res
         color = STATUS_COLORS[res.status]
         self.dot.setStyleSheet(_dot(color))
-        self.summary.setText(res.summary)
-        self.state.setText(t(f"status.{res.status}"))
         self.state.setStyleSheet(f"color: {color}; font-weight: 600;")
-        if res.details:
-            self.details.setText("\n".join(res.details))
-            self.toggle.setText(_details_label(False))
-            self.toggle.show()
-            # Open the details of problems right away.
-            if res.status in (Status.WARN, Status.FAIL):
-                self._toggle_details()
+        # Open the details of problems right away.
+        self.details.setVisible(bool(res.details) and res.status in (Status.WARN, Status.FAIL))
+        self.toggle.setVisible(bool(res.details))
+        self.retranslate()
+
+    def retranslate(self) -> None:
+        """Every text in the current language. The result may have been made in another one (a run finished
+        before a switch, or one made mid-run while the user switched), so its texts go through `render()`; the
+        state word and the toggle are plain `t()` words, looked up again from the status and the toggle."""
+        res = self.result
+        self.title.setText(f"{self.index}. {self.spec.title}")
+        self.summary.setText(render(res.summary) if res else self.spec.hint)
+        if res:
+            self.state.setText(t(f"status.{res.status}"))
+        else:
+            self.state.setText(t("status.running") if self.running else "")
+        if res and res.details:
+            self.details.setText("\n".join(render(line) for line in res.details))
+        self.toggle.setText(_details_label(self.details_open()))
+
+    def details_open(self) -> bool:
+        # isHidden(), not isVisible(): the details' own state, also while the window itself is hidden.
+        return not self.details.isHidden()
 
     def _toggle_details(self) -> None:
-        visible = not self.details.isVisible()
-        self.details.setVisible(visible)
-        self.toggle.setText(_details_label(visible))
+        self.details.setVisible(not self.details_open())
+        self.toggle.setText(_details_label(self.details_open()))
 
 
 class VerdictCard(QFrame):
@@ -204,30 +230,46 @@ class VerdictCard(QFrame):
         self.explanation = QLabel()
         self.explanation.setTextFormat(Qt.TextFormat.PlainText)
         self.explanation.setWordWrap(True)
-        self.advice_title = QLabel(t("report.advice"))
+        self.advice_title = QLabel()  # set by retranslate(), like every text of the card
         self.advice_title.setObjectName("rowTitle")
         self.advice = QLabel()
         self.advice.setWordWrap(True)
         self.advice.setTextFormat(Qt.TextFormat.RichText)
         for w in (self.chip, self.headline, self.explanation, self.advice_title, self.advice):
             lay.addWidget(w, 0, Qt.AlignmentFlag.AlignLeft if w is self.chip else Qt.AlignmentFlag(0))
+        self.verdict: Verdict | None = None
+        self.retranslate()
         self.hide()
 
     def show_verdict(self, verdict: Verdict) -> None:
+        self.verdict = verdict
         color = SIDE_COLORS[verdict.side]
         self.setStyleSheet(
             f"QFrame#card {{ background: {CARD}; border: 2px solid {color}; border-radius: 10px; }}"
         )
-        self.chip.setText(t(f"side.{verdict.side}.chip"))
         self.chip.setStyleSheet(
             f"color: {BG}; background: {color}; border-radius: 4px; padding: 3px 9px;"
             " font-size: 8.5pt; font-weight: 700;"
         )
-        self.headline.setText(verdict.headline)
-        self.explanation.setText(verdict.explanation)
-        items = "".join(f"<li style='margin-bottom:4px'>{_html(a)}</li>" for a in verdict.advice)
-        self.advice.setText(f"<ol style='margin-left:-20px'>{items}</ol>")
+        self.retranslate()
         self.show()
+
+    def clear(self) -> None:
+        self.verdict = None
+        self.hide()
+
+    def retranslate(self) -> None:
+        """The verdict in the current language: its texts through `render()`, the chip looked up from its side."""
+        self.advice_title.setText(t("report.advice"))
+        verdict = self.verdict
+        if verdict is None:
+            return
+        self.chip.setText(t(f"side.{verdict.side}.chip"))
+        self.headline.setText(render(verdict.headline))
+        self.explanation.setText(render(verdict.explanation))
+        # Rendered first, escaped after: escaping first would hand render() a plain str, stuck in the run's language.
+        items = "".join(f"<li style='margin-bottom:4px'>{_html(render(a))}</li>" for a in verdict.advice)
+        self.advice.setText(f"<ol style='margin-left:-20px'>{items}</ol>")
 
 
 def _html(text: str) -> str:
@@ -255,28 +297,51 @@ class MainWindow(QMainWindow):
         self.worker: CheckWorker | None = None
         self.results: dict[str, CheckResult] = {}
         self.verdict: Verdict | None = None
+        self.running = False  # from start() to all_done: the worker thread may still be finishing after it
+        self.current: CheckSpec | None = None  # the check that runs now, named next to the main button
+        self.copied = QTimer(self)  # while active, the copy button says "Copied ✓"
+        self.copied.setSingleShot(True)
+        self.copied.setInterval(1600)
+        self.copied.timeout.connect(self._show_copy_label)
 
         content = QWidget()
         lay = QVBoxLayout(content)
         lay.setContentsMargins(28, 24, 28, 24)
         lay.setSpacing(12)
 
+        header = QHBoxLayout()
+        header.setSpacing(4)
         title = QLabel(APP_NAME)
         title.setObjectName("title")
-        subtitle = QLabel(t("app.subtitle"))
-        subtitle.setObjectName("subtitle")
-        subtitle.setWordWrap(True)
-        lay.addWidget(title)
-        lay.addWidget(subtitle)
+        header.addWidget(title, 1)
+        # The language switcher: each language under its own name, so a player finds theirs in any language.
+        self.lang_group = QButtonGroup(self)  # exclusive: one language is chosen
+        self.lang_buttons: dict[str, QPushButton] = {}
+        for i, code in enumerate(LANGUAGES):
+            button = QPushButton(LANGUAGE_LABELS[code])
+            button.setObjectName("lang")
+            button.setCheckable(True)
+            button.setAccessibleName(LANGUAGE_NAMES[code])
+            button.setToolTip(LANGUAGE_NAMES[code])
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.lang_group.addButton(button, i)
+            self.lang_buttons[code] = button
+            header.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.lang_group.idClicked.connect(lambda i: self.switch_language(LANGUAGES[i]))
+        self.subtitle = QLabel()
+        self.subtitle.setObjectName("subtitle")
+        self.subtitle.setWordWrap(True)
+        lay.addLayout(header)
+        lay.addWidget(self.subtitle)
         lay.addSpacing(6)
 
         run_row = QHBoxLayout()
-        self.run_btn = QPushButton(t("gui.run"))
+        self.run_btn = QPushButton()
         self.run_btn.setObjectName("primary")
         self.run_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.run_btn.clicked.connect(self.start)
         run_row.addWidget(self.run_btn)
-        self.status_lbl = QLabel(t("gui.duration"))
+        self.status_lbl = QLabel()
         self.status_lbl.setObjectName("muted")
         run_row.addWidget(self.status_lbl, 1)
         lay.addLayout(run_row)
@@ -298,14 +363,14 @@ class MainWindow(QMainWindow):
 
         footer = QHBoxLayout()
         footer.setSpacing(8)
-        self.copy_btn = QPushButton(t("gui.copy_report"))
+        self.copy_btn = QPushButton()
         self.copy_btn.setEnabled(False)
         self.copy_btn.clicked.connect(self.copy_report)
         steamstat_btn = QPushButton("steamstat.us")
         steamstat_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(STEAMSTAT_URL)))
-        isdown_btn = QPushButton(t("gui.outage_reports"))
-        isdown_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ISDOWN_URL)))
-        for b in (self.copy_btn, steamstat_btn, isdown_btn):
+        self.isdown_btn = QPushButton()
+        self.isdown_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ISDOWN_URL)))
+        for b in (self.copy_btn, steamstat_btn, self.isdown_btn):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             footer.addWidget(b)
         footer.addStretch(1)
@@ -320,6 +385,40 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setWidget(content)
         self.setCentralWidget(scroll)
+        self.retranslate()
+        self.run_btn.setFocus()  # the one big action keeps the first focus, ahead of the switcher above it
+
+    # -- language ----------------------------------------------------------- #
+    def switch_language(self, code: str) -> None:
+        """Show the window in another language, even mid-run: the checks go on, and what they still send is shown
+        in the new language too (`render()`)."""
+        if code != get_language():
+            set_language(code)
+            self.retranslate()
+
+    def retranslate(self) -> None:
+        """Every text in the current language: the labels with `t()`, from the window's state, and the results and
+        the verdict with `render()`, by the rows and the verdict card."""
+        self.lang_buttons[get_language()].setChecked(True)  # the group is exclusive: this unchecks the others
+        self.subtitle.setText(t("app.subtitle"))
+        self._show_run_state()
+        self._show_copy_label()
+        self.isdown_btn.setText(t("gui.outage_reports"))
+        for row in self.rows.values():
+            row.retranslate()
+        self.verdict_card.retranslate()
+
+    def _show_run_state(self) -> None:
+        """The main button and the line next to it: before the first run, while one runs, after it."""
+        if self.running:
+            self.run_btn.setText(t("gui.running"))
+            self.status_lbl.setText(f"{self.current.hint}…" if self.current else "")
+        else:
+            self.run_btn.setText(t("gui.run_again" if self.verdict is not None else "gui.run"))
+            self.status_lbl.setText(t("gui.ready" if self.verdict is not None else "gui.duration"))
+
+    def _show_copy_label(self) -> None:
+        self.copy_btn.setText(f"{t('gui.copied')} ✓" if self.copied.isActive() else t("gui.copy_report"))
 
     # -- actions ------------------------------------------------------------ #
     def start(self) -> None:
@@ -327,14 +426,15 @@ class MainWindow(QMainWindow):
             return
         self.results = {}
         self.verdict = None
-        self.verdict_card.hide()
+        self.running = True
+        self.current = None
+        self.verdict_card.clear()
         self.copy_btn.setEnabled(False)
         for row in self.rows.values():
             row.set_pending()
         self.progress.setValue(0)
         self.run_btn.setEnabled(False)
-        self.run_btn.setText(t("gui.running"))
-        self.status_lbl.setText("")
+        self._show_run_state()
 
         self.worker = CheckWorker(self)
         self.worker.check_started.connect(self._on_started)
@@ -344,8 +444,8 @@ class MainWindow(QMainWindow):
 
     def _on_started(self, key: str) -> None:
         self.rows[key].set_running()
-        spec = next(s for s in CHECKS if s.key == key)
-        self.status_lbl.setText(spec.hint + "…")
+        self.current = self.rows[key].spec
+        self._show_run_state()
 
     def _on_done(self, res: CheckResult) -> None:
         self.results[res.key] = res
@@ -355,16 +455,17 @@ class MainWindow(QMainWindow):
     def _on_all_done(self, results: dict[str, CheckResult], verdict: Verdict) -> None:
         self.results = results
         self.verdict = verdict
+        self.running = False
+        self.current = None
         self.verdict_card.show_verdict(verdict)
         self.copy_btn.setEnabled(True)
         self.run_btn.setEnabled(True)
-        self.run_btn.setText(t("gui.run_again"))
-        self.status_lbl.setText(t("gui.ready"))
+        self._show_run_state()
 
     def copy_report(self) -> None:
         QGuiApplication.clipboard().setText(build_report(self.results, self.verdict))
-        self.copy_btn.setText(f"{t('gui.copied')} ✓")
-        QTimer.singleShot(1600, lambda: self.copy_btn.setText(t("gui.copy_report")))
+        self.copied.start()  # a second copy within the 1.6 s starts it again, so the ✓ stays its full time
+        self._show_copy_label()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.worker and self.worker.isRunning():

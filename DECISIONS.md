@@ -5,6 +5,34 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-03
 
+- **The window shows every result and the verdict through `render()`, always (WL-32).** This revisits the
+  2026-11-25 entry, which planned to render only when the run's language differs from the current one. Always
+  rendering is one dict lookup and a format per text (seven rows, one verdict), and it covers the case that
+  entry named: a result made in the old language that reaches the window after a switch (`check_done` is
+  queued). There is no language comparison to get wrong.
+- **The window's state decides its labels, not the label last set (WL-32).** `MainWindow` keeps `running`,
+  `current` (the check running now) and `verdict`; a row keeps its `result`, the verdict card its `verdict`.
+  `retranslate()` sets every text again from them, and the normal flow calls the same code, so a run and a
+  switch can't disagree. `running` is the window's own flag: `all_done` arrives while the worker thread may
+  still be finishing, so `isRunning()` can't say whether a run is shown as done.
+- **"Copied ✓" is timed by one `QTimer` of the window instead of a `QTimer.singleShot` per click (WL-32).**
+  A switch during the 1.6 s must show the ✓ in the new language, so the window has to know whether it is in
+  that period (`isActive()`). It also fixes a second copy within the 1.6 s: the first click's timer used to
+  bring the label back early.
+- **The language buttons' names live in `locales/__init__.py`, not in the catalogues (WL-32).** Each language
+  is written in itself (ՀԱՅ / РУС / ENG, and Հայերեն / Русский / English for screen readers), the same in
+  every language, so a player finds theirs whatever is shown. As catalogue keys they would need three equal
+  copies or loading every catalogue at start; `locales/` is the one package folder allowed Armenian letters.
+- **The checked language has the accent border; the run button keeps the first focus (WL-32).** No new
+  colour (`.claude/rules/gui.md`), and the switcher, now first in the tab order, doesn't take Space / Enter
+  from the one big action.
+- **The report follows the switch in the same task, so WL-34 is done and deleted (WL-32).** Without it, a
+  run copied after a switch would put the new language's labels around the run's old words. WL-34's title
+  also named "language in the header": it had no criterion, and the report's words already show its
+  language, so the header (the provider reads it: rule 4) stays as it is.
+- **`tests/test_gui.py` runs on Windows only for now (WL-32).** On the Linux runner Qt's system libraries are
+  missing, and a Qt that can't load its platform may abort the whole pytest process instead of raising
+  `ImportError`. WL-92 now holds the Linux part.
 - **The app icon is a white "w" drawn like a ping graph, on the accent `#c8402e` (WL-76).** Three drafts
   were rendered from 256 down to 16 px: a plain bold "w", a "w" whose last stroke shoots up like a lag spike,
   and a flat line with a "w"-shaped dip (a pulse). The spike version reads as a check mark ("all fine"), and

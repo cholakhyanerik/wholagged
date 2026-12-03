@@ -21,10 +21,26 @@ paths:
 - Labels go through `t()` (`.claude/rules/i18n.md`); don't add new inline strings. Status words and
   chips are `t(f"status.{status}")` / `t(f"side.{side}.chip")`; their colours stay in `STATUS_COLORS` /
   `SIDE_COLORS`. Arrows and ✓ are code (`_details_label()`), not part of a text.
-- Every `t()` text set on a widget is a plain `str`: the static labels, and also a row's state word, the
-  chip and the Details toggle, set per result. A language switch (WL-32) must call `t()` again from
-  `res.status` / `verdict.side` / `details.isVisible()`; only result and verdict texts are `Msg` for
-  `i18n.render()`.
+
+## The language switch
+- ՀԱՅ / РУС / ENG in the header: checkable `lang` buttons in an exclusive `QButtonGroup`, named from
+  `locales.LANGUAGE_LABELS` (accessible name and tooltip `LANGUAGE_NAMES`). `switch_language()` →
+  `set_language()` → `retranslate()`; the checks go on.
+- One place sets each text: `retranslate()` of `MainWindow`, `CheckRow` and `VerdictCard`. Widgets are made
+  empty, and the normal flow (`set_pending()`, `set_running()`, `set_result()`, `show_verdict()`,
+  `_show_run_state()`) calls the same code. A new label is set in `retranslate()`, never once in
+  `__init__`, or it stays in the old language after a switch.
+- Texts come from state, never from the label last set: the window's `running` (its own flag: `all_done`
+  arrives before the thread ends), `current` (the check named next to the main button) and `verdict`;
+  a row's `result` and `running`; the card's `verdict`; `copied.isActive()` (a single-shot `QTimer`, 1.6 s)
+  for "Copied ✓".
+- Result and verdict texts always go through `render()`: one made in the old language can arrive after a
+  switch (`check_done` is queued). Advice is `_html(render(a))`: rendered first, escaped after.
+- The state word, the chip and the Details toggle are plain `t()` words, looked up again from
+  `res.status`, `verdict.side` and `details_open()`. `details_open()` is `not isHidden()`: `isVisible()` is
+  False while the window itself is hidden or not shown yet.
+- The run button keeps the first focus (`setFocus()`): the switcher comes first in the tab order.
+- Tests: `tests/test_gui.py` (`.claude/rules/tests.md`).
 
 ## Design (reuse it, don't invent new styles)
 - Dark theme: background `#111317`, card `#1a1d23`, raised `#21252c`, border `#2b3038`, text `#e9e7e4`,
@@ -32,6 +48,7 @@ paths:
 - Status colours: OK `#3fb950`, WARN `#d29922`, FAIL `#f85149`, SKIP `#6e7681`.
 - Verdict-side chips: you `#f85149`, provider `#d29922`, Valve `#a371f7`, PC / fine `#3fb950`.
 - Components by object name: `card` (radius 10, 1 px border), `primary` / `link` buttons (radius 8),
+  `lang` buttons (the switcher: 9 pt semibold, muted; the checked one has text colour and an accent border),
   `title` 21 pt bold, `headline` 15 pt bold, `rowTitle` 11 pt semibold, `muted`, `details` 9 pt.
 - Segoe UI 10 on Windows. Window 760×860, margins 28/24, spacing 12.
 

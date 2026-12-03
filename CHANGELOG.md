@@ -4,6 +4,19 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.0] - 2026-12-03
+
+### Added
+- Switch the language right in the window: the ՀԱՅ / РУС / ENG buttons at the top. (WL-32)
+  - It works at any moment, even while the checks run: they go on, and every text changes at once, the
+    finished rows, the verdict and the advice too.
+  - *Copy report* copies the report in the language you see, also for a check made in another one.
+  - `--lang` still picks the language at start.
+
+### Fixed
+- Clicking *Copy report* twice in a row no longer brings the button's label back too early; "Copied ✓" now
+  stays its full time after the last click. (WL-32)
+
 ## [0.8.0] - 2026-12-03
 
 ### Added
@@ -445,6 +458,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.6.0...v0.7.0

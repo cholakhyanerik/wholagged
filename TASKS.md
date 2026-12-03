@@ -35,17 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-32 · Language switcher in the window header
-`ux` · `P1` · `S` · I18N · depends on: WL-30
-- [ ] ՀԱՅ / РУС / ENG control in the header, styled like the existing buttons
-- [ ] switching updates every visible text without restarting a check: static texts with `t()`, a finished
-      run's rows and verdict with `i18n.render()` (results are `Msg`, DECISIONS 2026-11-25)
-- [ ] a result or verdict that arrives after a switch, made in the old language mid-run, is shown through
-      `i18n.render()` too (WL-22 review)
-- [ ] the advice (rich text) is rendered first and escaped after: `_html(render(a))` (WL-24 review)
-- [ ] row state words, the chip and the Details toggle are plain `t()` strings, not `Msg`: set them again
-      from `res.status` / `verdict.side` / the toggle's state (WL-26 review)
-
 ### WL-35 · Russian README and language links in all READMEs
 `docs` · `P1` · `S` · I18N · depends on: WL-27
 - [ ] `README.ru.md` mirrors README.md; the language bar in all three files lists English · Հայերեն · Русский
@@ -103,11 +92,6 @@ approval, and SHA pinning is a convention, not enforced.
 Now that there is a real option, `wholagged --help` should list `--cli` and `--lang` instead of opening the
 window (WL-31 review).
 - [ ] `--help` / `-h` prints the options in the current language (`cli.help`) and exits 0; tests
-
-### WL-34 · Report in the UI language, with app version and language in the header
-`feature` · `P2` · `XS` · I18N · depends on: WL-25
-- [ ] `build_report()` renders titles, summaries, details and the verdict with `i18n.render()`, so a run
-      made in one language is copied in the language shown now
 
 ### WL-40 · Per-platform advice (Windows / macOS / Linux)
 `feature` · `P2` · `S` · XPLAT · depends on: WL-24
@@ -259,14 +243,19 @@ printed.
 `chore` · `P3` · `S` · QUALITY · depends on: WL-1
 - [ ] `ty check` clean; added to CI and to the Stop hook
 
-### WL-92 · Headless GUI smoke test in pytest
+### WL-92 · Window tests on the Linux runner too
 `test` · `P2` · `XS` · QUALITY · depends on: —
-- [ ] `QT_QPA_PLATFORM=offscreen`, builds `MainWindow`, runs a check against `FakeNet`, sees the verdict card
-- [ ] asserts `windowTitle()` and the `title` label equal `APP_NAME` (WL-10 checked this only by hand)
-- [ ] asserts the Armenian row states, the "Details ▸ / ▾" toggle, the chips and "Պատճենվեց ✓": the code
-      adds the ▸ / ▾ / ✓, and only the words are tested so far (WL-26)
-- [ ] passes in CI: on `ubuntu-latest` Qt needs `libegl1` and `libxkbcommon0` (install them in `ci.yml`, or
-      skip the test cleanly when Qt can't load)
+`tests/test_gui.py` builds the real window on Qt's offscreen platform, but skips off Windows: on `ubuntu-latest`
+Qt needs system libraries, and a Qt that can't load its platform may abort the process instead of raising.
+- [ ] `ci.yml` installs `libegl1` and `libxkbcommon0` on Linux (check the budget in `.claude/rules/ci.md`), and
+      `test_gui.py` drops its `win32` skip; it still skips cleanly where `import PySide6.QtWidgets` fails
+
+### WL-113 · The window never stays on "Running…" if the verdict crashes
+`chore` · `P3` · `XS` · QUALITY · depends on: —
+`run_checks()` turns a crashing check into a result, but `decide()` in `CheckWorker.run` has no such guard: an
+exception there would leave the main button disabled for good (WL-32 review; no known way to trigger it).
+- [ ] `all_done` always arrives: on an exception the rows stay, the main button works again, *Copy report*
+      copies the results without a verdict (`build_report(results, None)` already supports it); a test
 
 ### WL-95 · Test the Windows ctypes ping on the Windows runner
 `test` · `P2` · `XS` · QUALITY · depends on: —
@@ -279,7 +268,7 @@ is never executed by any test.
 - [ ] a timeout or unreachable reply returns `None`, not an exception
 
 ### WL-97 · Test that the translated READMEs keep the English structure
-`test` · `P3` · `XS` · QUALITY · depends on: —
+`chore` · `P3` · `XS` · QUALITY · depends on: —
 README changes are mirrored by hand (the `translator` subagent); nothing catches a missed section or list.
 Found in WL-96.
 - [ ] a test compares `README.md` with `README.hy.md` (and `README.ru.md` once it exists): the same

@@ -44,9 +44,16 @@ paths:
   translation has exactly `hy`'s keys, and that ru/en never put a count right before a word
   (ru: nor right after one). It also scans `src/` (with `ast`) so
   every `t("…")` / `Msg("…")` key is in `hy.py` with the right params, and fails on any Armenian letter in a
-  package module outside `locales/`. The window's texts are tested from the catalogue (`WINDOW_HY` pins the
-  Armenian words), never by importing `gui.py`: on the Linux runner Qt needs system libraries (WL-92).
+  package module outside `locales/`. Its window tests read the catalogue only (`WINDOW_HY` pins the Armenian
+  words) and never import `gui.py`, so they run on Linux too.
   Its autouse fixture restores the language and the catalogue cache: tests that switch the language belong there.
+- `test_gui.py` builds the real `MainWindow` on Qt's offscreen platform (`-platform offscreen` as an
+  argument, so no environment variable leaks into other tests) and tests the language switcher. Results
+  are made on FakeNet in the test's thread and handed to the window's slots (`_on_started`, `_on_done`,
+  `_on_all_done`) as the worker's signals would; `CheckWorker.start` is replaced by a no-op, so `start()`
+  runs no thread and no network. Windows only until WL-92: on the Linux runner Qt lacks system libraries
+  and may abort the process instead of raising. Compare with the real catalogues (`EN`, `HY`), and check
+  that no Armenian letter is left in any label or button but the switcher's (`_armenian()`).
 - `test_claude_hooks.py` tests the guard hook and the SessionStart task line (with a scratch `TASKS.md`);
   `test_claude_md.py` checks CLAUDE.md and `.claude/rules/`.
 - `test_docs.py` keeps README commands to its reviewed lists (`ALLOWED`, `HARMLESS`); every list entry

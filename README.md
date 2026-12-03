@@ -38,8 +38,9 @@ It runs on Windows; macOS and Linux support is in progress.
     in Settings → Language (for example, because you type with the Armenian keyboard);
   - otherwise your system's display language decides: Russian for Russian, Belarusian, Kazakh and Kyrgyz,
     English for everything else.
-  - `--lang hy`, `--lang ru` or `--lang en` picks it by hand, for the window and for `--cli`; a switch in
-    the window is planned.
+  - the ՀԱՅ / РУС / ENG buttons at the top of the window switch it at any time, even during a check: the
+    results, the verdict and the copied report follow;
+  - `--lang hy`, `--lang ru` or `--lang en` picks it at start, for the window and for `--cli`.
 - **Quick links** to [steamstat.us](https://steamstat.us/) and [isdown.app](https://isdown.app/status/dota-2),
   to compare with what other players are seeing.
 
@@ -240,6 +241,7 @@ tests/
   test_windows_build.py the Windows build: its two programs, what it leaves out, the build group
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
+  test_gui.py         the window's language switcher (Windows, on Qt's offscreen platform)
   test_claude_hooks.py the guard hook used by Claude Code in this repo
   test_claude_md.py   keeps CLAUDE.md short and its rules files valid
 alias/dota-netcheck/  the dota-netcheck package (the old name): only installs wholagged

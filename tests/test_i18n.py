@@ -2860,6 +2860,20 @@ def test_report_labels_follow_the_language_and_the_layout_stays(monkeypatch, cas
     assert _layout(english) == _layout(armenian)  # the same lines, marks, indents and numbers: only the words differ
 
 
+@pytest.mark.parametrize("case", VERDICT_CASES.values(), ids=VERDICT_CASES.keys())
+def test_report_of_a_run_made_before_a_switch_is_in_the_language_shown(monkeypatch, case):
+    # The window switches languages after a run (WL-32): the report copied then is all in the new language, not
+    # the new labels around the run's old words.
+    _fix_time_and_system(monkeypatch)
+    results = _run(FakeNet().install(monkeypatch), case)  # made in Armenian
+    made = _decide(monkeypatch, case, results)
+    armenian = report.build_report(results, made)
+    _use(monkeypatch, "en", RUN_EN)
+    assert report.build_report(results, made).split("\n") == _fresh_report(monkeypatch, case)
+    i18n.set_language("hy")
+    assert report.build_report(results, made) == armenian  # and back, word for word
+
+
 # One case per side; together they print every mark.
 CLI_CASES = {
     name: VERDICT_CASES[name]
