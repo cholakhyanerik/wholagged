@@ -5,6 +5,13 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-03
 
+- **0.7.1 is on PyPI.** This revisits the entry below that left 0.7.0's release to the owner. The owner
+  asked Claude in the chat to run `gh release create` itself; the classifier let it through on that
+  request, `release.yml` uploaded both packages, and PyPI shows 0.7.1 for `wholagged` and
+  `dota-netcheck`. 0.7.0 stays a tag without a release: 0.7.1 includes it, and one release is one Actions
+  run. The standing rule (`.claude/rules/packaging.md`: give the owner the command) is unchanged: the
+  classifier refused Claude rewriting it, and an allow rule for releases is the owner's to add.
+
 - **The Windows build has two programs in one folder: `wholagged.exe` (windowed) and `wholagged-cli.exe`
   (console) (WL-81).** A windowed exe can't print to the terminal it was started from (cmd and PowerShell
   don't wait for it, so attaching to their console mixes its output with the prompt), and a console exe
