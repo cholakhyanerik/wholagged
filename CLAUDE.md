@@ -88,8 +88,8 @@ uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --
 7. **After every task:** CHANGELOG entry, version bump, README update, and improve CLAUDE.md or the
    matching `.claude/rules/` file. All in **English** (`finish-task`).
    *Why:* the docs stay as current as the code.
-8. **Commit and push after every task, without asking** (`finish-task`). Never force-push.
-   *Why:* finished work is never lost; force-pushing rewrites published history.
+8. **Commit, push and release after every task, without asking** (`finish-task`). Never force-push.
+   *Why:* finished work is never lost and reaches players; force-pushing rewrites published history.
 9. **Security is a top priority.** *Why:* the repo is public and the app runs on players' PCs.
    - Never disable TLS verification; Valve's responses are untrusted input; no `shell=True`
      (`.claude/rules/checks.md`, `gui.md`).
@@ -141,7 +141,8 @@ uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --
 2. Implement, following the matching `.claude/rules/` files. Use `test-engineer` for tests and `translator`
    for user-facing text; follow `add-check` for checks and verdict rules, and `ci-workflow` for `.github/`.
 3. `finish-task`: verify → `code-reviewer` (+ `security-auditor` when relevant) → TASKS.md → version →
-   CHANGELOG → READMEs → CLAUDE.md / rules → DECISIONS.md → commit → push + tag → `cleanup` → report.
+   CHANGELOG → READMEs → CLAUDE.md / rules → DECISIONS.md → commit → push + tag → release → `cleanup` →
+   report.
 
 ## Where the details are
 

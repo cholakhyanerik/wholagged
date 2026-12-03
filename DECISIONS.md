@@ -5,6 +5,12 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-03
 
+- **Claude publishes the release after every task (the owner's decision).** This revisits the entry below
+  that kept "give the owner the command". The owner added the allow rules `Bash(gh release create *)` and
+  `PowerShell(gh release create *)` and asked for the project rule: CLAUDE.md rule 8, `finish-task` step 10
+  and `.claude/rules/packaging.md` now say so. A release is one short `release.yml` run (about 30 s), and
+  when two tasks ship in one session, one release of the last tag covers both.
+
 - **0.7.1 is on PyPI.** This revisits the entry below that left 0.7.0's release to the owner. The owner
   asked Claude in the chat to run `gh release create` itself; the classifier let it through on that
   request, `release.yml` uploaded both packages, and PyPI shows 0.7.1 for `wholagged` and

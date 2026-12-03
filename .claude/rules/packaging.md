@@ -39,8 +39,11 @@ paths:
   environment `pypi`, with no API token. To publish: `gh release create vX.Y.Z --verify-tag` on a task's
   tag. A tag alone uploads nothing. Release notes show only commands that are in `ALLOWED` in
   `tests/test_docs.py`; nothing checks them.
-- In auto mode the permission classifier refuses `gh release create` (2026-11-30). Don't work around it:
-  tag and push, then give the owner the exact command and the release notes, and log it in DECISIONS.
+- After a task's tag, publish its release yourself (the owner's decision, 2026-12-03; the owner added the
+  allow rules `Bash(gh release create *)` and `PowerShell(gh release create *)`):
+  `gh release create vX.Y.Z --verify-tag --title "wholagged X.Y.Z" --notes "…"`, then watch `release.yml`
+  once and check `https://pypi.org/pypi/wholagged/json` (`info.version`). If it is refused anyway, give the
+  owner the exact command and log it in DECISIONS. Never edit your own permission rules: only the owner does.
 - The READMEs install with `uvx wholagged` / `uv tool install wholagged`; the old name as
   `uvx dota-netcheck`. `tests/test_docs.py` keeps README commands to its reviewed lists
   (`.claude/rules/docs.md`).

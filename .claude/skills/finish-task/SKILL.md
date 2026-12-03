@@ -44,5 +44,10 @@ translated READMEs).
 10. **Push and tag.** `git push`. If it is rejected, `git pull --rebase` and push again. Never force-push.
     Then `git tag vX.Y.Z` (the new version) and `git push origin vX.Y.Z`.
     If a CI workflow ran for the push, check it once with `gh run list --limit 1` before the next task.
+    Once CI is green, publish the release (the owner's decision, `.claude/rules/packaging.md`):
+    `gh release create vX.Y.Z --verify-tag --title "wholagged X.Y.Z" --notes "<a line or two from the
+    CHANGELOG entry>"` (commands in the notes only from `ALLOWED` in `tests/test_docs.py`). Watch
+    `release.yml` once and check that PyPI shows the version. When two tasks ship in one session, one
+    release of the last tag covers both and saves an Actions run.
 11. **Clean up.** Run the `cleanup` skill.
 12. **Report** to the user in their language: what was done, the version, the commit, and what's next.
