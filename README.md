@@ -228,6 +228,7 @@ src/wholagged/
   gui.py        PySide6 window
   i18n.py       translations: t(key) in the current language (hy / ru / en)
   locales/      the text catalogues: hy.py (the source), ru.py, en.py
+  icons/        the window's icon in every size (made by packaging/icon/make_icons.py)
 tests/
   fakes.py            fake network with switches to break each part
   test_scenarios.py   end-to-end scenarios: break one thing, expect one verdict
@@ -237,11 +238,14 @@ tests/
   test_docs.py        README install commands are on a reviewed list
   test_alias.py       the dota-netcheck package stays an empty alias
   test_windows_build.py the Windows build: its two programs, what it leaves out, the build group
+  test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
   test_claude_hooks.py the guard hook used by Claude Code in this repo
   test_claude_md.py   keeps CLAUDE.md short and its rules files valid
 alias/dota-netcheck/  the dota-netcheck package (the old name): only installs wholagged
-packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagged-cli.exe in one folder
+packaging/icon/       the app icon: wholagged.svg (the source) and make_icons.py (renders every size)
+packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagged-cli.exe in one folder,
+                      their .ico, and the logos for the Microsoft Store package (msix/Assets/)
 ```
 
 Development notes:

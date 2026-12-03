@@ -35,13 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-76 · App icon
-`ux` · `P1` · `S` · UX · depends on: WL-10
-- [ ] the `.ico` on both programs of the Windows build (`EXE(icon=…)` in `packaging/windows/wholagged.spec`)
-      and a version resource (product name, `__version__`), so Explorer and Task Manager don't show
-      PyInstaller's icon
-- [ ] `.ico` and PNG sizes for the window, taskbar and Store; matches the accent colour `#c8402e`
-
 ### WL-32 · Language switcher in the window header
 `ux` · `P1` · `S` · I18N · depends on: WL-30
 - [ ] ՀԱՅ / РУС / ENG control in the header, styled like the existing buttons
@@ -63,6 +56,18 @@ _Nothing in progress._
       security headers set; URL ready for the Store listing
 - [ ] any install command on the site's pages goes through the same reviewed list as the READMEs
       (`tests/test_docs.py`, WL-103 audit)
+- [ ] the app icon as the favicon (`packaging/icon/wholagged.svg`, plus a PNG fallback)
+
+### WL-82 · MSIX package
+`chore` · `P1` · `S` · STORE · depends on: —
+- [ ] manifest with only the `internetClient` capability, visual assets, installs and runs locally
+- [ ] the logos are `packaging/windows/msix/Assets/` (WL-76): their names carry MRT qualifiers (`scale-`,
+      `targetsize-`), so the package gets a `resources.pri` (`makepri`); `BackgroundColor="transparent"`,
+      because the icon has its own plate
+- [ ] packs WL-81's folder (`packaging/windows/wholagged.spec`): the Start menu entry runs `wholagged.exe`,
+      and an app execution alias makes `wholagged-cli` work in a terminal
+- [ ] installed on a Windows account that never had Python or uv: window, `wholagged-cli`, the `--lang`
+      message box
 
 ---
 
@@ -223,14 +228,6 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
 `ux` · `P2` · `XS` · UX · depends on: WL-10
 - [ ] version, license (noncommercial), GitHub and Sponsors links
 
-### WL-82 · MSIX package
-`chore` · `P1` · `S` · STORE · depends on: WL-76
-- [ ] manifest with only the `internetClient` capability, visual assets, installs and runs locally
-- [ ] packs WL-81's folder (`packaging/windows/wholagged.spec`): the Start menu entry runs `wholagged.exe`,
-      and an app execution alias makes `wholagged-cli` work in a terminal
-- [ ] installed on a Windows account that never had Python or uv: window, `wholagged-cli`, the `--lang`
-      message box
-
 ### WL-112 · Keep the terminal program's window open when it was double-clicked
 `ux` · `P3` · `XS` · STORE · depends on: —
 `wholagged-cli.exe` started from Explorer gets a console of its own, which closes the moment the verdict is
@@ -242,12 +239,14 @@ printed.
 `ci` · `P1` · `S` · STORE · depends on: WL-82, WL-2
 - [ ] builds the MSIX on `release: published` or `workflow_dispatch` only (not on every tag);
       artifact `retention-days: 3`
-- [ ] after the PyInstaller build, fails when `opengl32sw.dll`, Qt's `translations/` or an app-local UCRT
-      came back, or the folder grows past its budget (about 80 MB): `tests/test_windows_build.py` pins only
+- [ ] after the PyInstaller build, fails when `opengl32sw.dll`, Qt's `translations/`, Qt's `plugins/tls/`
+      or an app-local UCRT came back, or the folder grows past its budget (about 80 MB): `tests/test_windows_build.py` pins only
       the spec, not what a new PyInstaller or Qt actually ships
 
 ### WL-85 · Store listing texts and screenshots in AM/RU/EN
 `docs` · `P1` · `S` · STORE · depends on: WL-35, WL-32
+- [ ] any Store-listing logo Partner Center asks for (1:1 box art) rendered from `packaging/icon/wholagged.svg`
+      by `make_icons.py`, not drawn again
 
 ### WL-86 · `--version` command-line option
 `feature` · `P3` · `XS` · STORE · depends on: —

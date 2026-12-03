@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- The app icon (WL-76): a "w" drawn like a ping graph, on the accent colour. The source of every PNG and the
+       .ico: after a change, run packaging/icon/make_icons.py (.claude/rules/packaging.md). -->
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="#c8402e"/>
+  <polyline points="60,88 94,168 128,112 162,168 196,88" fill="none" stroke="#ffffff" stroke-width="28"
+            stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

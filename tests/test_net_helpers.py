@@ -451,3 +451,22 @@ def test_both_commands_are_installed():
     scripts = sysconfig.get_path("scripts")
     missing = [name for name in ("wholagged", "dota-netcheck") if shutil.which(name, path=scripts) is None]
     assert not missing, f"{missing} not in {scripts}: run `uv sync --reinstall-package wholagged`"
+
+
+def test_every_system_dll_loads_from_system32_only():
+    """`.claude/rules/checks.md`: never the default search, which tries the program's folder first (a planted DLL).
+    Read with `ast`, so gui.py is covered too without importing Qt."""
+    import ast
+
+    loads = []
+    for path in sorted(Path(wholagged.__file__).parent.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and node.attr in {"windll", "oledll", "cdll", "pydll"}:
+                pytest.fail(f"{path.name}: ctypes.{node.attr} loads DLLs with the default search")
+            if isinstance(node, ast.Call) and ast.unparse(node.func).rsplit(".", 1)[-1] in {
+                "WinDLL", "CDLL", "OleDLL", "PyDLL", "LoadLibrary",  # `ctypes.WinDLL(...)` and `WinDLL(...)` alike
+            }:
+                modes = [ast.unparse(kw.value) for kw in node.keywords if kw.arg == "winmode"]
+                assert modes and modes[0].endswith("LOAD_LIBRARY_SEARCH_SYSTEM32"), f"{path.name}: {ast.unparse(node)}"
+                loads.append(path.name)
+    assert {"icmp.py", "gateway.py", "i18n.py", "gui.py"} <= set(loads)  # the scan does see them

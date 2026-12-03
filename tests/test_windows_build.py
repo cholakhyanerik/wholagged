@@ -97,7 +97,42 @@ def test_build_refuses_files_from_outside_python_and_the_venv(tmp_path):
     planted = str(tmp_path / "on-the-path" / "IPHLPAPI.DLL")  # a PATH folder anyone could have written to
     assert foreign(inside, roots) == []
     assert foreign([*inside, ("IPHLPAPI.DLL", planted, "BINARY")], roots) == [planted]
-    assert "foreign(a.binaries + a.datas, [sys.base_prefix, sys.prefix, workpath])" in SPEC  # and the build uses it
+    # and the build uses it; the one root outside Python is the app's own icon folder (WL-76), not all of src/
+    assert "foreign(a.binaries + a.datas, [sys.base_prefix, sys.prefix, workpath, WINDOW_ICONS])" in SPEC
+    assert 'WINDOW_ICONS = Path(wholagged.__file__).parent / "icons"' in SPEC
+
+
+def test_both_programs_have_the_app_icon_and_a_version_resource():
+    code = ast.unparse(ast.parse(SPEC))
+    assert "ICON = HERE / 'wholagged.ico'" in code
+    assert (WINDOWS / "wholagged.ico").is_file()
+    # program() makes both exes, so both get them; without icon= PyInstaller puts its own icon on them
+    assert "icon=str(ICON)" in code and "version=version_info(name)" in code
+    assert "'ProductName': APP_NAME" in code and "'FileVersion': __version__" in code
+    # the window's PNGs ship where gui.app_icon() looks for them: <package>/icons
+    assert "datas=[(str(WINDOW_ICONS / '*.png'), 'wholagged/icons')]" in code
+
+
+def test_build_leaves_out_qt_network():
+    # Never used (HTTPS is Python's ssl); its TLS plugins sent PyInstaller looking for OpenSSL DLLs on PATH, and
+    # from Git Bash it took Git's (WL-76)
+    assert "excludes=['tkinter', 'PySide6.QtNetwork']" in ast.unparse(ast.parse(SPEC))
+    assert "QtNetwork" not in (ROOT / "src" / "wholagged" / "gui.py").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("version", "numbers"),
+    [
+        ("0.8.0", (0, 8, 0, 0)),
+        ("1.2.3.4", (1, 2, 3, 4)),
+        ("1.0", (1, 0, 0, 0)),
+        ("1.0.0rc1", (1, 0, 0, 0)),  # a pre-release keeps its leading digits
+        ("2.0.0.dev3", (2, 0, 0, 0)),
+        ("1.2.3.4.5", (1, 2, 3, 4)),  # a version resource holds four numbers
+    ],
+)
+def test_version_resource_numbers_come_from_the_version(version, numbers):
+    assert _spec_function("version_numbers")(version) == numbers
 
 
 def test_build_is_one_folder_with_a_windowed_and_a_terminal_program_never_upx():

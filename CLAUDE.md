@@ -34,9 +34,12 @@ src/wholagged/
                Msg (a str that keeps key + params, for results and verdicts) and render() to show it again;
                system_language(): the OS language, set once by main()
   locales/     hy.py (source), ru.py, en.py: one MESSAGES dict each
+  icons/       wholagged-<px>.png: the window's icon (generated, see packaging/icon/)
 tests/         offline tests; fakes.py (FakeNet) replaces the network
 alias/dota-netcheck/  the package for the old name: no code, only installs wholagged; release.yml builds both
-packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged.exe + wholagged-cli.exe), entry.py
+packaging/icon/       wholagged.svg, the one source of every icon file; make_icons.py renders them
+packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged.exe + wholagged-cli.exe), entry.py,
+                      wholagged.ico; msix/Assets/ (the Store package's logos)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
 .github/       workflows/ci.yml (lint + tests), release.yml (PyPI, Trusted Publishing, on release: published)
 TASKS.md · CHANGELOG.md · DECISIONS.md · README.md + README.hy.md (README.ru.md planned)
@@ -63,6 +66,7 @@ uv add <pkg> / uv add --dev <pkg>    # dependencies: never hand-edit the lists i
 uv tree --outdated --depth 1 --all-groups   # what is behind;  uv audit  # known vulnerabilities
 uv version --bump patch|minor        # then the same __version__ (__init__.py) and alias version
 uv run --no-project python .claude/skills/cleanup/cleanup.py   # remove junk
+uv run python packaging/icon/make_icons.py   # after changing packaging/icon/wholagged.svg; commit what it writes
 uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --clean --distpath <dir>/dist --workpath <dir>/work   # Windows build, <dir> outside the repo
 ```
 

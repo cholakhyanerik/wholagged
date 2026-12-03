@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
+from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QFont, QGuiApplication
+from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QCloseEvent, QDesktopServices, QFont, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -23,12 +25,15 @@ from PySide6.QtWidgets import (
 from . import APP_NAME, __version__
 from .checks import CHECKS, CheckSpec, run_checks
 from .i18n import t
+from .icmp import LOAD_LIBRARY_SEARCH_SYSTEM32
 from .models import CheckResult, Side, Status, Verdict
 from .report import build_report
 from .verdict import decide
 
 STEAMSTAT_URL = "https://steamstat.us/"
 ISDOWN_URL = "https://isdown.app/status/dota-2"
+# wholagged-<px>.png, made from packaging/icon/wholagged.svg by packaging/icon/make_icons.py (WL-76).
+ICONS = Path(__file__).with_name("icons")
 
 BG = "#111317"
 CARD = "#1a1d23"
@@ -368,17 +373,54 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
+def app_icon() -> QIcon:
+    """The title bar's, the taskbar's and Alt+Tab's icon: every size in `ICONS`, named by its size. Qt only
+    checks each file's format here; it decodes a size when that size is drawn."""
+    icon = QIcon()
+    for path in ICONS.glob("wholagged-*.png"):
+        px = path.stem.removeprefix("wholagged-")
+        if px.isascii() and px.isdigit():  # a stray file must never stop the window (or show_error's box)
+            icon.addFile(str(path), QSize(int(px), int(px)))
+    return icon
+
+
+def _own_taskbar_button() -> None:
+    """Started with uvx, the program is python.exe: Windows would group the window with other Python programs
+    and show Python's icon on the taskbar. An app ID of its own gives the button the window's icon.
+    Not in the Windows build: its exe has the icon, and in the MSIX the package gives the app its ID (another
+    one would part the window from its Start menu entry)."""
+    if sys.platform != "win32" or getattr(sys, "frozen", False):
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    with contextlib.suppress(AttributeError, OSError):  # an old or stripped-down Windows: Python's icon, then
+        shell32 = ctypes.WinDLL("shell32", winmode=LOAD_LIBRARY_SEARCH_SYSTEM32)
+        set_app_id = shell32.SetCurrentProcessExplicitAppUserModelID
+        set_app_id.argtypes = [wintypes.LPCWSTR]
+        set_app_id.restype = ctypes.c_long  # HRESULT; a failure only leaves Python's icon
+        set_app_id(APP_NAME)
+
+
+def _application() -> QApplication:
+    """The one QApplication, with the app's name and icon (the window, the message box and the taskbar)."""
+    _own_taskbar_button()  # first: Windows wants the app ID set before the process makes any window
+    app = QApplication.instance() or QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    app.setWindowIcon(app_icon())
+    return app
+
+
 def show_error(message: str) -> None:
     """A command-line mistake, shown where a windowed program has no console (`__init__.usage_error`)."""
-    _app = QApplication.instance() or QApplication(sys.argv)  # kept in a name: Qt needs it alive for the box
+    _app = _application()  # kept in a name: Qt needs it alive for the box
     box = QMessageBox(QMessageBox.Icon.Warning, APP_NAME, message)
     box.setTextFormat(Qt.TextFormat.PlainText)  # it quotes what was typed: Qt would read `<b>` in it as markup
     box.exec()
 
 
 def run_gui() -> int:
-    app = QApplication.instance() or QApplication(sys.argv)
-    app.setApplicationName(APP_NAME)
+    app = _application()
     if sys.platform == "win32":
         app.setFont(QFont("Segoe UI", 10))
     app.setStyleSheet(STYLE)

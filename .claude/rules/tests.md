@@ -59,7 +59,16 @@ paths:
   metadata, `[build-system]` and `LICENSE`.
 - `test_windows_build.py` pins the Windows build's inputs without building (`packaging/windows/`): the
   `entry.py` name rule (loaded with `importlib`, `wholagged.main` replaced), the spec's `wanted()` (read
-  with `ast`, without PyInstaller's globals), one folder with two programs, and the `build` group.
+  with `ast`, without PyInstaller's globals), one folder with two programs, and the `build` group; also
+  both programs' `icon=` / `version=`, `version_numbers()` and the icon `datas`.
+- `test_net_helpers.py::test_every_system_dll_loads_from_system32_only` reads every package module with
+  `ast` (so `gui.py` too, without Qt): no `ctypes.windll` / `cdll` / `oledll` / `pydll`, and every
+  `WinDLL` / `CDLL` / `OleDLL` / `PyDLL` / `LoadLibrary` call passes `winmode=…LOAD_LIBRARY_SEARCH_SYSTEM32`.
+- `test_icons.py` reads the generated icon files with the standard library (no Qt): the `.ico`'s sizes and
+  formats (bitmaps with a real AND mask below 256 px, PNG at 256), the window PNGs named by their size, the
+  MSIX logos' sizes, that the plate is `gui.ACCENT` (read from the source text), that the PNGs hold image
+  chunks only, and that every file comes from one generator run (equal sizes are equal bytes). Its lists
+  change together with `packaging/icon/make_icons.py`.
 - A windowed program is tested by setting `sys.stdout` / `sys.stderr` to None and replacing
   `sys.modules["wholagged.gui"]` with a module whose `show_error` records the message (`_windowed()` in
   `test_i18n.py`).

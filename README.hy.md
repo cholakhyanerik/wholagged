@@ -228,6 +228,7 @@ src/wholagged/
   gui.py        PySide6 պատուհան
   i18n.py       թարգմանություններ՝ t(key) ընթացիկ լեզվով (hy / ru / en)
   locales/      տեքստերի catalogue-ները՝ hy.py (աղբյուրը), ru.py, en.py
+  icons/        պատուհանի icon-ը բոլոր չափերով (ստեղծվում է packaging/icon/make_icons.py-ով)
 tests/
   fakes.py            fake ցանց՝ ամեն մասը կոտրելու switch-երով
   test_scenarios.py   end-to-end սցենարներ. կոտրիր մի բան, սպասիր մեկ եզրակացություն
@@ -237,11 +238,14 @@ tests/
   test_docs.py        ստուգում է, որ README-ների տեղադրման հրամանները հաստատված ցուցակում են
   test_alias.py       ստուգում է, որ dota-netcheck package-ը մնում է դատարկ alias
   test_windows_build.py Windows build-ը՝ նրա երկու ծրագրերը, ինչ է դուրս թողնում, build խումբը
+  test_icons.py       icon-ի ֆայլերը՝ նրանց չափերը, ձևաչափերը և գույնը
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ
   test_claude_hooks.py Claude Code-ի guard hook-ը այս repo-ում
   test_claude_md.py   ստուգում է, որ CLAUDE.md-ն կարճ է, իսկ կանոնների ֆայլերը՝ ճիշտ կազմված
 alias/dota-netcheck/  dota-netcheck package-ը (հին անունը) միայն տեղադրում է wholagged-ը
-packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagged-cli.exe մեկ թղթապանակում
+packaging/icon/       app-ի icon-ը՝ wholagged.svg (աղբյուրը) և make_icons.py (ստեղծում է բոլոր չափերը)
+packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagged-cli.exe մեկ թղթապանակում,
+                      նրանց .ico ֆայլը և Microsoft Store-ի package-ի logo-ները (msix/Assets/)
 ```
 
 Մշակման նշումներ (անգլերեն).

@@ -4,6 +4,23 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.8.0] - 2026-12-03
+
+### Added
+- wholagged has an icon of its own: a white "w" drawn like a ping graph, on the app's red accent colour.
+  (WL-76)
+  - The window's title bar, the taskbar and Alt+Tab show it, also when you start the app with `uvx`
+    (before, Windows showed Python's icon and grouped the window with other Python programs).
+  - Both programs of the Windows build carry it, and Explorer's file details and Task Manager show their
+    name and version instead of PyInstaller's.
+  - For contributors: `packaging/icon/wholagged.svg` is the one source; `packaging/icon/make_icons.py`
+    renders the window's PNGs, the `.ico` and the logos for the coming Microsoft Store package from it.
+
+### Fixed
+- For contributors: the Windows build no longer fails when started from Git Bash. It leaves out Qt's
+  network module, which the app never uses and which made the build look for OpenSSL in other programs'
+  folders; the build is 0.7 MB smaller. (WL-76)
+
 ## [0.7.1] - 2026-12-03
 
 ### Added
@@ -428,6 +445,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.8.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.5.0...v0.6.0

@@ -88,15 +88,26 @@ paths:
   planted DLL from its folder. UPX stays off too.
 - `packaging/windows/wholagged.spec` + `entry.py` (WL-81): one folder `wholagged/` with two programs on one
   Analysis, `wholagged.exe` (windowed) and `wholagged-cli.exe` (console; `entry.py` adds `--cli` when it
-  runs under that name). Their names come from `APP_NAME` / `CLI_PROGRAM`. About 72 MB, about 65 s.
+  runs under that name). Their names come from `APP_NAME` / `CLI_PROGRAM`. About 71 MB, about 65 s.
 - PyInstaller is in the `build` dependency group: `uv add` installs it, a plain `uv sync` removes it. Build
   from the repo root into the scratchpad, never inside the repo:
   `uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --clean --distpath <dir>/dist --workpath <dir>/work`
 - The spec's `wanted()` leaves out Qt's `opengl32sw.dll` and `translations/` and an app-local UCRT
   (`ucrtbase.dll`, `api-ms-win-*`), matched by their place in the build; Qt's DLLs stay separate files
-  (LGPL). `foreign()` stops the build on any file from outside the Python install, the venv and
-  PyInstaller's `workpath`: PyInstaller fills gaps from the builder's PATH. `tests/test_windows_build.py`
-  pins both, the two programs and the group; it doesn't build, so WL-83 checks the built folder.
+  (LGPL). `foreign()` stops the build on any file from outside the Python install, the venv,
+  PyInstaller's `workpath` and the window's icon folder (`WINDOW_ICONS`: `src/` in an editable install):
+  PyInstaller fills gaps from the builder's PATH. `tests/test_windows_build.py` pins both, the two programs
+  and the group; it doesn't build, so WL-83 checks the built folder.
+- `excludes` drops `PySide6.QtNetwork`: the PySide6 package lists it, the app never uses it (its HTTPS is
+  Python's `ssl`). Its `tls` plugins made PyInstaller look for Qt's OpenSSL (`libssl-3-x64.dll`) on PATH,
+  and from Git Bash it found Git's, so `foreign()` stopped the build. `Qt6Network.dll` still comes along,
+  linked by nothing. The build now works from PowerShell and Git Bash alike.
+- Both exes get `icon=str(ICON)` (`packaging/windows/wholagged.ico`) and `version=version_info(name)`:
+  `ProductName` = `APP_NAME`, `FileDescription` = the program's name (Task Manager shows it), versions from
+  `__version__` (`version_numbers()`: four numbers, a part's leading digits). Language-neutral table; no
+  `CompanyName` or `LegalCopyright` (the owner's details stay out). Check a build with
+  `(Get-Item wholagged.exe).VersionInfo` and `[System.Drawing.Icon]::ExtractAssociatedIcon(…)`.
+- The window's PNGs ship as `datas` to `wholagged/icons`, where `gui.app_icon()` looks (next to `gui.py`).
 - For the Store (WL-82), build from a clean checkout: the editable install bundles whatever is in `src/`.
 - A windowed exe has no console: `sys.stdout` and `sys.stderr` are None, and `print()` to them does
   nothing. `usage_error()` shows a message box then (`gui.show_error`, plain text: it quotes what was
@@ -107,6 +118,22 @@ paths:
   - Pitfall: redirected stdout / stderr give even the windowed exe valid streams, so it prints instead of
     showing the box. Test the box with `Start-Process` (ShellExecute: no handles, like Explorer), read it
     with UI Automation, and close it with its OK button.
+
+## App icon (WL-76)
+- `packaging/icon/wholagged.svg` is the one source: a white "w" (a ping graph) on an accent `#c8402e`
+  rounded square. Keep it hand-written: no editor metadata, `<image>` or `href` (`test_icons.py`).
+- After changing it: `uv run python packaging/icon/make_icons.py` (Qt offscreen, QtSvg from
+  `pyside6-essentials`), then commit everything it writes. Never edit a PNG or the `.ico` by hand.
+  - `src/wholagged/icons/wholagged-<px>.png`: the window, 9 sizes; shipped in the wheel (uv_build takes every
+    file in the package) and in the Windows build (`datas`).
+  - `packaging/windows/wholagged.ico`: 8 sizes, 32-bit bitmaps with an AND mask below 256 px, PNG at 256.
+    Qt's own ICO writer saves one image per file, so `ico()` / `dib()` write the container.
+  - `packaging/windows/msix/Assets/`: the MSIX logos, named with MRT qualifiers (WL-82 needs `makepri`).
+- It deletes PNGs of sizes it no longer makes. The same SVG gives the same bytes (git stays clean); a Qt
+  upgrade may change them, which is fine to commit.
+- PNGs hold only `IHDR`, `pHYs`, `IDAT`, `IEND`: no text chunk with a name or a path (public repo).
+- `tests/test_icons.py` pins the sizes, formats, mask, accent colour and that all files come from one run;
+  change its lists together with the generator's.
 
 ## Pitfalls
 - After renaming the distribution or a script, `uv run` (inexact sync) installs the new one next to the old

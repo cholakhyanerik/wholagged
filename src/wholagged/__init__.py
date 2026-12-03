@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-__version__ = "0.7.1"
+__version__ = "0.8.0"
 APP_NAME = "wholagged"  # the product name shown in the window, the CLI and the report
 
 

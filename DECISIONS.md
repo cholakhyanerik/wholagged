@@ -5,6 +5,45 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-03
 
+- **The app icon is a white "w" drawn like a ping graph, on the accent `#c8402e` (WL-76).** Three drafts
+  were rendered from 256 down to 16 px: a plain bold "w", a "w" whose last stroke shoots up like a lag spike,
+  and a flat line with a "w"-shaped dip (a pulse). The spike version reads as a check mark ("all fine"), and
+  the pulse is the usual health-app sign and thin at 16 px. The plain "w" stays legible at 16 px, is the
+  product's initial, and its zigzag still looks like a latency graph. Rounded-square plate, 1/16 margin.
+- **One SVG is the source; a Qt script renders every file, and the files are committed (WL-76).** The window
+  needs PNGs at run time and PyInstaller needs an `.ico` at build time, so neither can be made on the fly
+  without adding Pillow or a build step. QtSvg is already in `pyside6-essentials`. Qt's own ICO writer saves
+  one image per file, so `make_icons.py` writes the multi-size container itself (stdlib `struct`).
+- **The `.ico` holds bitmaps below 256 px and a PNG at 256 (WL-76),** as Windows' own icons do: older tools and
+  icon APIs expect bitmaps for the small sizes, and a 256 px bitmap would add about 260 KB.
+- **The window reads PNGs, not the `.ico` (WL-76).** PNG is built into QtGui; ICO needs Qt's `qico` image
+  plugin, which a trimmed build could lose without any error. The size comes from the file name: Qt only
+  checks each file's format at start (about 8 ms for all nine, cold) and decodes a size when it is drawn.
+- **The `.ico`'s bitmaps carry a real AND mask (WL-76 review),** set where a pixel is fully transparent.
+  Windows draws by the alpha, but code that draws by the mask (16-bit colour over RDP, old image lists)
+  would show the rounded corners as black squares with an empty one.
+- **The Windows build leaves out `PySide6.QtNetwork` (found during WL-76).** The build failed from Git Bash:
+  QtNetwork's `tls` plugins made PyInstaller search PATH for Qt's OpenSSL DLLs, and Git Bash's PATH has
+  Git's, which `foreign()` rightly refused. The app never uses QtNetwork (its HTTPS is Python's `ssl`), so
+  excluding it fixes the build from any shell and drops 0.7 MB of plugins. A bug, so fixed in the session
+  (rule 6), not filed.
+- **The version resource has the product name, the program's own name and `__version__`, nothing else
+  (WL-76).** Task Manager shows `FileDescription`, so it is the program's name (`wholagged` /
+  `wholagged-cli`): names, so the table is language-neutral and needs no translation. No `CompanyName` or
+  `LegalCopyright`: the card asks for neither, and the owner's business details stay out of the build
+  (rule 9).
+- **An explicit AppUserModelID only when not frozen (WL-76).** Started with uvx, the process is python.exe,
+  and Windows shows Python's icon on the taskbar and groups the window with other Python programs; an ID of
+  its own fixes both. In the MSIX the package assigns the app its ID, and another one would part the
+  window's taskbar button from its Start menu entry, so the frozen build doesn't set one.
+- **The MSIX logos are made now, with MRT names (WL-76).** The card asks for Store sizes, and the MSIX tools
+  resolve `scale-` / `targetsize-` names through `resources.pri`, which is the standard layout; WL-82 runs
+  `makepri`. Only scale 100 and 200 (the rest are scaled from them) and targetsize 16/24/32/48/256, plus
+  the same targetsizes as `altform-unplated` (the taskbar and title bar take those; without them Windows 10
+  draws the icon small on a backplate). The Windows 10 medium tile gets the icon at two thirds of its size,
+  the others fill the image. A Store-listing
+  box art waits for WL-85, which knows what Partner Center asks for.
+
 - **Claude publishes the release after every task (the owner's decision).** This revisits the entry below
   that kept "give the owner the command". The owner added the allow rules `Bash(gh release create *)` and
   `PowerShell(gh release create *)` and asked for the project rule: CLAUDE.md rule 8, `finish-task` step 10

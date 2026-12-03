@@ -35,6 +35,19 @@ paths:
   `title` 21 pt bold, `headline` 15 pt bold, `rowTitle` 11 pt semibold, `muted`, `details` 9 pt.
 - Segoe UI 10 on Windows. Window 760×860, margins 28/24, spacing 12.
 
+## App, icon and taskbar
+- `_application()` is the one place that makes the `QApplication` and gives it the name and the icon, for
+  `run_gui()` and for `show_error()`'s box alike.
+- `app_icon()`: every `ICONS/wholagged-<px>.png` (generated: `.claude/rules/packaging.md`), the size taken
+  from the name; a name that isn't a number is skipped, never an error. Qt checks each file's format here and
+  decodes a size only when it is drawn.
+- `_own_taskbar_button()` runs first, before any window: on Windows, when not frozen (uvx runs python.exe),
+  `SetCurrentProcessExplicitAppUserModelID(APP_NAME)` gives the window its own taskbar button with the "w"
+  instead of Python's (checked on a real taskbar). Never in the frozen build: in the MSIX the package
+  assigns the ID, and another one would part the window from its Start menu entry.
+- System DLLs load from System32 only (`ctypes.WinDLL(name, winmode=LOAD_LIBRARY_SEARCH_SYSTEM32)`), here
+  too; `test_every_system_dll_loads_from_system32_only` scans every module.
+
 ## UX principles
 - One big obvious action.
 - Results appear as each check finishes.
