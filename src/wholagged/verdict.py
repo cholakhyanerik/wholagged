@@ -10,9 +10,14 @@ from __future__ import annotations
 
 import sys
 
-from .checks import fmt_ms
+from .checks import GATEWAY_PINGS, fmt_ms
 from .i18n import Msg
 from .models import CheckResult, Side, Status, Verdict
+
+# A clean router clears the home network of the relays' packet loss only when a loss that big would almost surely
+# have shown in its pings: the chance of all of them coming back anyway must be this small or less. At the relays'
+# 7 % a clean series of 10 still happens half the time; from 21 % on, less than one time in ten.
+CLEAN_ROUTER_MAX_CHANCE = 0.1
 
 
 def decide(results: dict[str, CheckResult]) -> Verdict:
@@ -29,8 +34,37 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
     steamstat = Msg("advice.steamstat")
     report_to_isp = Msg("advice.report_to_isp")
 
+    # The home network (the `gateway` check): the router, or the first hop when it isn't private. A SKIP
+    # (no router found, no reply, a crash) or a missing row leaves every rule as it was without the router.
+    # A private next hop is most likely the home router; a public or CGNAT one is the provider's or a VPN's.
+    private = bool(flag("gateway", "private"))
+    router_answers = status("gateway") in (Status.OK, Status.WARN)
+    router_uneven = status("gateway") == Status.WARN
+    # Clean: no warning and every reply back. One lost reply of 10 isn't packet loss yet, nor proof of none.
+    router_clean = status("gateway") == Status.OK and flag("gateway", "loss") == 0
+
     # 1. No internet at all.
     if status("internet") == Status.FAIL:
+        # 1a. No router: not connected, or the PC dials the internet itself (PPPoE, a modem, Windows' built-in
+        # VPN) and that link or the provider behind it is down. `no_gateway` can't tell these apart, so the text
+        # names them all.
+        if flag("gateway", "no_gateway"):
+            return Verdict(
+                Side.YOU,
+                Msg("verdict.not_connected.headline"),
+                Msg("verdict.not_connected.explanation"),
+                [Msg("advice.check_connected"), Msg("advice.reconnect_dialup"), Msg("advice.vpn_off"),
+                 Msg("advice.router_power_cycle"), Msg("advice.call_isp")],
+            )
+        # 1b. The router answers, without loss: the home network works, and the internet stops past it.
+        if router_answers and not flag("gateway", "lossy"):
+            return Verdict(
+                Side.ISP,
+                Msg("verdict.isp_down.headline"),
+                Msg("verdict.isp_down.explanation") if private else Msg("verdict.isp_down.explanation_first_hop"),
+                [Msg("advice.router_power_cycle"), Msg("advice.vpn_proxy_off"), Msg("advice.call_isp")],
+            )
+        # 1c. The router is silent or lossy: can't tell the home network from the provider.
         return Verdict(
             Side.YOU,
             Msg("verdict.no_internet.headline"),
@@ -92,31 +126,47 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
             [hotspot, report_to_isp, Msg("advice.gaming_vpn")],
         )
 
-    # 8. Connected, but the connection quality is bad.
-    if flag("relays", "lossy"):
-        return Verdict(
-            Side.YOU,
-            Msg("verdict.lossy.headline"),
-            Msg("verdict.lossy.explanation", loss=flag("relays", "loss")),
-            [Msg("advice.use_cable"), Msg("advice.close_downloads_torrents"), Msg("advice.restart_router"),
-             Msg("advice.report_if_loss_on_cable", report_to_isp=report_to_isp)],
-        )
-    if flag("relays", "high_ping"):
-        return Verdict(
-            Side.YOU,
-            Msg("verdict.high_ping.headline"),
-            Msg("verdict.high_ping.explanation", ms=fmt_ms(flag("relays", "best_ms"))),
-            [Msg("advice.nearest_region"), Msg("advice.network_hog"), report_to_isp],
-        )
-    if flag("relays", "jittery"):
-        return Verdict(
-            Side.YOU,
-            Msg("verdict.jittery.headline"),
-            Msg("verdict.jittery.explanation", jitter=fmt_ms(flag("relays", "jitter"))),
-            [Msg("advice.use_cable"), Msg("advice.close_downloads"), Msg("advice.restart_router")],
-        )
+    # 8. Connected, but the connection quality is bad. The router tells where it starts.
+    quality = _quality(flag, report_to_isp)
+    if quality is not None:
+        headline, problem, advice = quality
+        # 8a. The router warns too: the trouble starts on the first hop. A private one is most likely the home
+        # network, but a cable straight from the provider can have a 10.x next hop too: the text says so. A VPN
+        # on a TAP adapter shows its own next hop here too (WL-109), hence its advice.
+        if router_uneven and private:
+            return Verdict(
+                Side.YOU,
+                Msg("verdict.home_network.headline"),
+                Msg("verdict.home_network.explanation", problem=problem),
+                [Msg("advice.wifi_try_cable"), Msg("advice.restart_router"), Msg("advice.close_downloads_torrents"),
+                 Msg("advice.vpn_off"), Msg("advice.report_if_same_on_cable", report_to_isp=report_to_isp)],
+            )
+        # 8b. A public or CGNAT first hop warns: the provider's equipment (or a VPN's). The computer sits right on
+        # the provider's line, so its own downloads fill it and look the same: closing them comes first.
+        if router_uneven:
+            return Verdict(
+                Side.ISP,
+                Msg("verdict.first_hop.headline"),
+                Msg("verdict.first_hop.explanation", problem=problem),
+                [Msg("advice.close_downloads_everywhere"), Msg("advice.vpn_off"), Msg("advice.check_cable"), hotspot,
+                 report_to_isp],
+            )
+        # 8c. The router answers cleanly: the trouble starts past it. Packet loss only when it is big enough to have
+        # shown in the router's pings. A line filled from home looks the same, so closing downloads comes first;
+        # and a short Wi-Fi burst can miss the router's pings, so a cable test comes before the call to the provider.
+        if router_clean and _router_would_show(flag("relays", "loss") if flag("relays", "lossy") else None):
+            explanation = (Msg("verdict.past_router.explanation", problem=problem) if private
+                           else Msg("verdict.past_router.explanation_first_hop", problem=problem))
+            advice = [Msg("advice.close_downloads_everywhere"), Msg("advice.wifi_try_cable"), Msg("advice.vpn_off"),
+                      hotspot, report_to_isp]
+            if flag("relays", "high_ping"):
+                advice.insert(1, Msg("advice.nearest_region"))
+            return Verdict(Side.ISP, Msg("verdict.past_router.headline"), explanation, advice)
+        # 8d. The router wasn't measured, lost one reply, or its pings were too few to rule out the relays' loss:
+        # can't tell where it starts.
+        return Verdict(Side.YOU, headline, problem, advice)
 
-    # 9. Everything answers.
+    # 9 and 10. Everything past the router answers.
     advice = [
         Msg("advice.steam_restart"),
         Msg("advice.verify_files"),
@@ -130,4 +180,48 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
         # Only a blocked ICMP is the network's doing; a bad relay list or a failed download is not.
         advice.append(Msg("advice.relays_icmp_blocked") if flag("relays", "icmp_blocked")
                       else Msg("advice.relays_unchecked"))
+
+    # 9. Only the router warns. Routers often answer pings to themselves last, and nothing past it suffered, so
+    # the network is still fine, but the verdict mustn't say so under a yellow row without a word about it.
+    if router_uneven:
+        if private:
+            advice.insert(0, Msg("advice.wifi_try_cable"))
+            return Verdict(Side.PC, Msg("verdict.router_uneven.headline"), Msg("verdict.router_uneven.explanation"),
+                           advice)
+        return Verdict(Side.PC, Msg("verdict.router_uneven.headline_first_hop"),
+                       Msg("verdict.router_uneven.explanation_first_hop"), advice)
+
+    # 10. Everything answers.
     return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg("verdict.pc.explanation"), advice)
+
+
+def _router_would_show(loss_pct: float | None) -> bool:
+    """Whether a clean router rules the home network out: always for ping and jitter, which every reply measures;
+    for packet loss, only when that loss would almost surely have taken one of the router's replies too."""
+    if loss_pct is None:
+        return True
+    return (1 - loss_pct / 100) ** GATEWAY_PINGS <= CLEAN_ROUTER_MAX_CHANCE
+
+
+def _quality(flag, report_to_isp: Msg) -> tuple[Msg, Msg, list[str]] | None:
+    """The relays' quality problem, if any: its headline, explanation and advice when the router can't say more."""
+    if flag("relays", "lossy"):
+        return (
+            Msg("verdict.lossy.headline"),
+            Msg("verdict.lossy.explanation", loss=flag("relays", "loss")),
+            [Msg("advice.use_cable"), Msg("advice.close_downloads_torrents"), Msg("advice.restart_router"),
+             Msg("advice.report_if_loss_on_cable", report_to_isp=report_to_isp)],
+        )
+    if flag("relays", "high_ping"):
+        return (
+            Msg("verdict.high_ping.headline"),
+            Msg("verdict.high_ping.explanation", ms=fmt_ms(flag("relays", "best_ms"))),
+            [Msg("advice.nearest_region"), Msg("advice.network_hog"), report_to_isp],
+        )
+    if flag("relays", "jittery"):
+        return (
+            Msg("verdict.jittery.headline"),
+            Msg("verdict.jittery.explanation", jitter=fmt_ms(flag("relays", "jitter"))),
+            [Msg("advice.use_cable"), Msg("advice.close_downloads"), Msg("advice.restart_router")],
+        )
+    return None

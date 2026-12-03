@@ -3,6 +3,47 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-03
+
+- **Any router warning explains any relay warning (WL-52).** Loss at the router with jitter on the relays
+  still points home: Wi-Fi trouble shows as loss in one series and jitter in another, and 10 router pings
+  are too few to match the kinds one by one.
+- **Only a perfect router clears the home network (WL-52).** "Provider" needs the router OK *and* every
+  reply back. 10 pings hide a few percent of Wi-Fi loss (at 8 % loss, 0–1 of 10 are lost 81 % of the time),
+  so one lost reply gives the old "connection quality" verdict instead of blaming the provider. Even 10 of
+  10 come back 43 % of the time at 8 % loss, so that verdict asks for a cable test before the call to the
+  provider (`advice.wifi_try_cable`, in place of the gaming VPN tip).
+- **Packet loss past a clean router is the provider's only from about 21 % (WL-52 review).** At the relays'
+  7 % (their threshold), 10 clean router pings still happen half the time, and the router is pinged seconds
+  before the relays. So a clean router clears the home network of a loss only when 10 clean replies would be
+  under a 10 % chance at that loss (`CLEAN_ROUTER_MAX_CHANCE`); below it, the old "connection quality"
+  verdict. Ping and jitter past a clean router need no such bar: every reply measures them.
+- **No router and no internet names every cause (WL-52 review).** `no_gateway` is also a PC that dials
+  PPPoE itself, a USB modem or Windows' built-in VPN, so "your computer isn't connected" would be false for
+  them when the provider is down. The headline says "no router and no internet: check your connection", and
+  the advice covers the dial-up link and a VPN. Telling them apart in `gateway.py` is WL-111.
+- **Every "provider" verdict past the first hop also names a VPN, and closes downloads first (WL-52
+  review).** The router check finds the real router under a WireGuard tunnel, so a dead or slow VPN looks
+  like the provider. A computer on a public first hop sits right on the provider's line, where its own
+  downloads cause the same lag.
+- **No internet with a lossy router gives the old verdict, not "provider" (WL-52).** Heavy Wi-Fi loss can
+  fail the TCP probes by itself. A router that answers slowly or unevenly but without loss still gives
+  "provider": TCP works through that.
+- **A private next hop is always worded "home network, or the provider's first hop" (WL-52).** The card
+  asked for that wording "unless the relays prove the rest of the route clean", but nothing past the first
+  hop tells who owns it, so the hedge stays. WL-110 (Wi-Fi vs cable) is what can firm it up.
+- **Only the router warning is still "the network is fine" (WL-52, rule 9).** Routers often answer pings to
+  themselves last, and nothing past the router suffered, so blaming the home network would rest on one row.
+  The verdict gets its own headline and starts its advice with the Wi-Fi tip, so a yellow row never sits
+  under the plain "the network is fine".
+- **"Provider" past a clean router starts its advice with closing downloads at home (WL-52).** A line filled
+  by other devices looks exactly like trouble on the provider's side; the explanation says so.
+- **v0.7.0 is tagged and pushed; its PyPI release waits for the owner (WL-52).** `gh release create` is
+  refused in auto mode (`.claude/rules/packaging.md`), so the owner gets the command right after the tag,
+  as the card asked: until it ships, 0.6.0 on PyPI can show a yellow router row under "the network is fine".
+- **WL-52 is a minor release (0.7.0), shipped together with the PySide6 6.12.1 update.** New verdicts users
+  see; one release and one CI run instead of two (rule 11).
+
 ## 2026-11-30
 
 - **0.6.0 is on PyPI (the owner released it the same day), before WL-52.** This revisits the entry below:

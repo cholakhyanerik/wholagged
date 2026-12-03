@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 import wholagged
-from wholagged import checks, icmp
+from wholagged import checks, icmp, verdict
 from wholagged.i18n import Msg
 
 
@@ -428,6 +428,22 @@ def test_both_commands_start_the_same_app():
     assert project["name"] == "wholagged"
     assert project["scripts"] == {"wholagged": "wholagged:main", "dota-netcheck": "wholagged:main"}
     assert callable(wholagged.main)
+
+
+@pytest.mark.parametrize(
+    ("loss_pct", "shows"),
+    [
+        (None, True),  # ping and jitter: every reply of the router measures them
+        (7.0, False),  # 0.93 ** 10 = 48 %: a clean series of 10 is a coin toss
+        (20.0, False),  # 0.8 ** 10 = 10.7 %: still more than one time in ten
+        (20.6, True),  # 0.794 ** 10 = 9.96 %
+        (21.0, True),
+        (30.0, True),
+    ],
+)
+def test_clean_router_rules_out_only_a_relay_loss_its_pings_would_have_caught(loss_pct, shows):
+    assert (checks.GATEWAY_PINGS, verdict.CLEAN_ROUTER_MAX_CHANCE) == (10, 0.1)
+    assert verdict._router_would_show(loss_pct) is shows
 
 
 def test_both_commands_are_installed():

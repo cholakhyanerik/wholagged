@@ -35,19 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-52 · Verdict rules for the home network
-`feature` · `P1` · `S` · NET · depends on: WL-51
-- [ ] loss/jitter already at the router → **your Wi-Fi / home network**; clean router but lossy relays →
-      **provider**; scenario tests for both; README verdict list updated
-- [ ] "home network" is blamed only when the next hop is private (`data["private"]`); a public or CGNAT one
-      is the provider's. Even a private one can be the provider's (a cable straight from the provider with
-      `10.x` addresses): word the verdict as "your home network or the provider's first hop" unless the
-      relays prove the rest of the route clean (WL-51)
-- [ ] no internet: `no_gateway` → not connected (cable / Wi-Fi); the router answers → the provider;
-      `no_reply` → can't tell
-- [ ] 0.6.0 (WL-51) is already on PyPI: until this ships, a yellow router row can sit under "the network is
-      fine" (`verdict.pc`). Give the owner the release command right after the tag (WL-51 review)
-
 ### WL-81 · Local Windows build that starts without uv or Python
 `chore` · `P1` · `S` · STORE · depends on: WL-80
 - [ ] PyInstaller one-folder build (DECISIONS 2026-11-29), never onefile; GUI and `--cli` work on a clean
@@ -145,6 +132,24 @@ A full-tunnel VPN on a TAP adapter (interface type 6, like Ethernet) that replac
 its own next hop is still taken for the router (WL-51 decision), so its tunnel is measured as "home network".
 - [ ] `GetIfEntry2` (`MIB_IF_ROW2`, checked against the live API once) for the best route's interface;
       `HardwareInterface` false and not Hyper-V's vEthernet → fall back to the table like a WireGuard adapter
+
+### WL-110 · Tell Wi-Fi from a cable for the home network verdict
+`feature` · `P2` · `S` · NET · depends on: —
+A private next hop can be the provider's (a cable straight from the provider with `10.x` addresses), so the
+home network verdict (WL-52) also names "the provider's first hop". On Wi-Fi the first hop is always the home
+access point, so the verdict could say "your Wi-Fi" outright.
+- [ ] `data["wifi"]` from the default route's interface type (Windows: `interface_type(luid) == 71`;
+      Linux: `/sys/class/net/<if>/wireless`; macOS: later), never raising; tests with sample tables
+- [ ] `home_network` names the Wi-Fi when `wifi` is set, and its advice starts with the cable test
+
+### WL-111 · Tell "no route" from a dial-up link in the home network check
+`feature` · `P3` · `S` · NET · depends on: —
+`no_gateway` covers both a PC with no network and one that dials PPPoE / a modem / Windows' built-in VPN
+itself, so WL-52's no-internet verdict has to name every cause.
+- [ ] a new `data["dial_up"]` flag (old flags unchanged) when the winning default route is a dial-up link,
+      on Windows, Linux and macOS, never raising; tests with sample tables
+- [ ] no internet + `dial_up` → "the dial-up connection or the provider behind it is down"; a true "no
+      route" → "not connected (cable / Wi-Fi)"
 
 ### WL-53 · Time the Steam CM connection without the DNS lookup
 `chore` · `P3` · `XS` · NET · depends on: —

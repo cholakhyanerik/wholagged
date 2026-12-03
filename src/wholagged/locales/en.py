@@ -101,6 +101,22 @@ MESSAGES: dict[str, str] = {
     # final full stop; explanations are full sentences that end with one.
     "verdict.no_internet.headline": "The problem is your internet",
     "verdict.no_internet.explanation": "Your computer can't connect to any outside server, not just Valve's.",
+    "verdict.not_connected.headline": "No router and no internet: check your connection",
+    "verdict.not_connected.explanation": (
+        "Your computer found no router and can't reach any server. Usually the cable is unplugged, or the Wi-Fi "
+        "is off or not connected. If your computer dials the internet itself (PPPoE, a USB modem) or uses a VPN, "
+        "that connection may be down, or the provider behind it."
+    ),
+    "verdict.isp_down.headline": "The internet stops on the provider's side",
+    "verdict.isp_down.explanation": (
+        "Your router answers, so your home network works up to it. But no server past it answers: "
+        "the connection breaks on the provider's line, between the router and the provider, or in a VPN if you "
+        "use one."
+    ),
+    "verdict.isp_down.explanation_first_hop": (
+        "The first hop answers (the provider's equipment, or a VPN's), but no server past it does: "
+        "the connection breaks on the provider's side or in the VPN."
+    ),
     "verdict.dns.headline": "The problem is DNS",
     "verdict.dns.explanation": (
         "The internet works, but Steam's addresses don't resolve, so Dota can't find Valve's servers."
@@ -144,10 +160,50 @@ MESSAGES: dict[str, str] = {
     "verdict.jittery.explanation": (
         "Jitter is {jitter}: the ping keeps jumping, and in the game that feels like rubber-banding."
     ),
+    # Where a quality problem starts, from the home network check. {problem} is the whole explanation of the relays'
+    # problem (verdict.lossy / high_ping / jittery .explanation): one or two full sentences.
+    "verdict.home_network.headline": "The trouble starts at home: between your computer and the router",
+    "verdict.home_network.explanation": (
+        "{problem} Pings to your router show the trouble too, so it starts before the connection even leaves "
+        "your home: most often it's the Wi-Fi, a cable or the router itself. If your computer is plugged straight "
+        "into the provider's cable, without a router of your own, it's the provider's first hop."
+    ),
+    "verdict.first_hop.headline": "The trouble starts at the provider's first hop",
+    "verdict.first_hop.explanation": (
+        "{problem} Pings to the first hop (the provider's equipment, or a VPN's) show the trouble too, "
+        "so it starts right where your computer connects to the provider. The one exception is a line filled "
+        "from home: downloads, updates or streams on this or other devices."
+    ),
+    "verdict.past_router.headline": "The trouble is on the provider's side, not in your home network",
+    "verdict.past_router.explanation": (
+        "{problem} Your router answers quickly and without loss, so the trouble starts past it: on the "
+        "provider's line, on its route to Valve, or in a VPN if you use one. The one exception is a line filled "
+        "from home: downloads, updates or streams on other devices."
+    ),
+    "verdict.past_router.explanation_first_hop": (
+        "{problem} The first hop (the provider's equipment, or a VPN's) answers quickly and without loss, so the "
+        "trouble starts further along the provider's route to Valve. The one exception is a line filled from "
+        "home: downloads, updates or streams on other devices."
+    ),
     "verdict.pc.headline": "The network is fine, and Valve is answering too",
     "verdict.pc.explanation": (
         "The internet, DNS, Steam and Valve's game network all answer. "
         'If Dota still says "Searching for Game Coordinator", '
+        "the problem is probably on your computer or in the Steam client."
+    ),
+    # Only the home network check warns; everything past it answers.
+    "verdict.router_uneven.headline": "Valve answers fine; only your router answered unevenly",
+    "verdict.router_uneven.headline_first_hop": "Valve answers fine; only the first hop answered unevenly",
+    "verdict.router_uneven.explanation": (
+        "The internet, DNS, Steam and Valve's game network answer without trouble. Only pings to the router "
+        "itself were uneven: many routers answer them last, so this alone may be nothing. If the game lags "
+        'now and then, suspect the Wi-Fi first; if Dota says "Searching for Game Coordinator", '
+        "the problem is probably on your computer or in the Steam client."
+    ),
+    "verdict.router_uneven.explanation_first_hop": (
+        "The internet, DNS, Steam and Valve's game network answer without trouble. Only pings to the first hop "
+        "itself (the provider's equipment, or a VPN's) were uneven: such equipment often answers them last, so "
+        'this alone isn\'t a problem. If Dota still says "Searching for Game Coordinator", '
         "the problem is probably on your computer or in the Steam client."
     ),
     # Advice: things the user can do now, without a final full stop. One key per piece of advice, shared by the
@@ -165,6 +221,10 @@ MESSAGES: dict[str, str] = {
     "advice.router_power_cycle": "Check the router: turn it off for 30 seconds, then turn it back on",
     "advice.wifi_try_cable": "If you're on Wi-Fi, try a cable or move closer to the router",
     "advice.call_isp": "If there's still no internet after restarting the router, call your provider",
+    "advice.check_connected": "Check that the network cable is plugged in, or that the Wi-Fi is on and connected",
+    "advice.reconnect_dialup": (
+        "If your computer connects with a login and password (PPPoE) or through a USB modem, connect again"
+    ),
     "advice.dns_change": "Change your DNS to 1.1.1.1 and 8.8.8.8 (Windows → Network adapter → IPv4 → DNS)",
     "advice.dns_flush": "In cmd, run: ipconfig /flushdns",
     "advice.dns_vpn_adblock": "If you use a VPN or an ad-blocking DNS (like AdGuard or Pi-hole), turn it off",
@@ -188,10 +248,15 @@ MESSAGES: dict[str, str] = {
     "advice.vpn_proxy_off": "Turn off your VPN / proxy",
     "advice.gaming_vpn": "A gaming VPN (route optimizer) can sometimes get around a bad route",
     "advice.use_cable": "Connect with a cable instead of Wi-Fi",
+    "advice.check_cable": "Check the network cable: firmly plugged in at both ends, not bent or damaged",
     "advice.close_downloads_torrents": "Close downloads, torrents and streams",
     "advice.close_downloads": "Close downloads and streams",
+    "advice.close_downloads_everywhere": (
+        "Close downloads, updates and streams on every device at home, then check again"
+    ),
     "advice.restart_router": "Restart the router",
     "advice.report_if_loss_on_cable": "Packet loss on a cable too? {report_to_isp}",
+    "advice.report_if_same_on_cable": "Same on a cable too? {report_to_isp}",
     "advice.nearest_region": (
         "Pick the nearest region in Dota's matchmaking (see the relay list under Valve's game network)"
     ),

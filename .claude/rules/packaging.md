@@ -14,7 +14,7 @@ paths:
   tests fail if they differ.
 - Bump with `uv version --bump patch|minor`, then set the same `__version__` and the alias's `version`.
 - Dependencies: `uv add <pkg>` / `uv add --dev <pkg>`. Never hand-edit the lists.
-- Runtime dependencies are written `name>=A.B[.C…],<A.B+1` (today `pyside6-essentials>=6.12.0,<6.13`):
+- Runtime dependencies are written `name>=A.B[.C…],<A.B+1` (today `pyside6-essentials>=6.12.1,<6.13`):
   players get the tested minor's patch releases, never an untested Qt (WL-104). PySide6 pins `shiboken6`
   exactly, so the one cap holds both. `update-deps` raises floor and cap together with `uv add`, which
   locks too; `uv lock --upgrade` stays under the cap. `tests/test_packaging.py` checks the floor and the
@@ -22,7 +22,8 @@ paths:
 - The `[build-system]` range (`uv_build>=<uv>,<next minor>`) is the one table edited by hand (`update-deps`),
   in both pyproject files (`tests/test_alias.py` checks they match).
   Move it together with the `setup-uv` pin: `release.yml` builds `--offline`, so it fails once CI's uv is
-  outside the range, rather than downloading a `uv_build` into the release.
+  outside the range, rather than downloading a `uv_build` into the release. CI's uv is the newest one in
+  the pinned setup-uv's checksum list, which can lag the newest uv by a release (`update-deps` checks it).
 - `uv_build` ignores `.gitignore`: `source-exclude` keeps secrets and junk out of the package.
 
 ## Names

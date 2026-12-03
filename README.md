@@ -25,6 +25,7 @@ It runs on Windows; macOS and Linux support is in progress.
 - **One-click diagnosis.** Seven checks run one after another; the window updates as each one finishes.
 - **A clear verdict:** whose side the problem is on (yours, your provider's, Valve's, or your PC / Steam
   client) and what to do next.
+- **Your Wi-Fi or your provider?** Pings to your router show whether lag starts at home or past it.
 - **A report you can copy.** *Copy report* puts all results on the clipboard as plain text, headed by the
   app name and version: evidence for your provider's support team.
 - **No admin rights needed.** Ping uses the Windows `IcmpSendEcho` API directly:
@@ -116,7 +117,7 @@ uv sync
 
 | # | Check | How | What it tells you |
 |---|---|---|---|
-| 1 | Home network | Finds your router in the routing table, then 10 pings to it | Ping, packet loss and jitter on your own Wi-Fi or cable |
+| 1 | Home network | Finds your router in the routing table, then 10 pings to it | Ping, packet loss and jitter on your own Wi-Fi or cable: is a problem at home or past it? |
 | 2 | Internet connection | TCP connection to port 443 on 1.1.1.1, 8.8.8.8 and 9.9.9.9 (plain IPs, no DNS) | Are you online at all? |
 | 3 | DNS | Resolves `api.steampowered.com`, `steamcommunity.com` and `google.com` | Can your DNS find Steam? |
 | 4 | Steam Web API | `ISteamDirectory/GetCMListForConnect` | Can you reach Valve, and does Valve answer normally? |
@@ -128,7 +129,8 @@ uv sync
   router answers.
 - Your router's address is shown only when it is a private one (like `192.168.1.1`). A public address
   would point to you, so it is never shown or put in the report.
-- The router ignores ping, or no router is found: the home network check is skipped, and nobody is blamed.
+- The router ignores ping, or no router is found: the home network check is skipped, and the verdict is
+  the same as without it. The one exception: no internet and no router means your computer isn't connected.
 - The CM server list can't be fetched or has no usable server: check 5 tests Steam's web servers instead.
 - Valve's data that doesn't look right (a malformed address, an odd name, a huge list) is skipped, and
   never blamed on you or your provider.
@@ -138,15 +140,29 @@ uv sync
 
 The rules in [`verdict.py`](src/wholagged/verdict.py) are checked from top to bottom, and the first one that matches decides the verdict:
 
-1. No internet → **your side**
+1. No internet:
+   - no router found → **your side**: not connected (cable, Wi-Fi), or your PPPoE / modem / VPN connection
+     is down
+   - the router answers without loss → **your provider** (the internet stops past your router, or in a VPN)
+   - the router doesn't answer, or loses packets → **your side** (can't tell more)
 2. DNS can't resolve Steam → **your side (DNS)**
 3. HTTPS to Steam fails the certificate check → **your side** (wrong system clock, antivirus HTTPS scanning, a Wi-Fi login page or missing CA certificates; not your provider)
 4. Valve answers with a 5xx error or an empty server list, or the GC reports `success=false` → **Valve's side**
 5. The internet works, but no Steam server is reachable → **Valve or your provider** (check steamstat.us and try a phone hotspot)
 6. Only some Steam servers are reachable → **provider, firewall or VPN**
 7. Steam is reachable and 1.1.1.1 answers ping, but Valve's relays don't → **your provider's route to Valve**
-8. Packet loss > 5%, ping > 150 ms or jitter > 30 ms → **connection quality**
-9. Everything passes → **the network is fine; the problem is on your PC or in the Steam client**
+8. Packet loss > 5%, ping > 150 ms or jitter > 30 ms to Valve's relays:
+   - the router shows loss, a slow ping or jitter too → **your home network** (Wi-Fi, cable or router; or the
+     provider's first hop if your computer is plugged straight into the provider's cable)
+   - the first hop isn't a home router (a public or CGNAT address) and shows it too → **your provider**
+     (unless downloads fill the line)
+   - the router answers quickly with no loss → **your provider** (unless downloads at home fill the line;
+     on Wi-Fi, a cable test confirms it). For packet loss only from 21% on: less can slip past the router's
+     10 pings
+   - otherwise (the router wasn't measured, or lost one reply) → **connection quality** (your side)
+9. Only the router row warns → **the network is fine** (many routers answer ping last); for a home router the
+   advice starts with the Wi-Fi tip
+10. Everything passes → **the network is fine; the problem is on your PC or in the Steam client**
 
 Each verdict comes with practical advice, for example:
 
@@ -240,8 +256,6 @@ Planned:
 
 - **Cross-platform:** fix the [known issues](#known-issues-fixes-planned) and run the tests on macOS in CI too
   (Windows and Linux already run).
-- **Your network vs your provider:** use the router check in the verdict, so the tool can tell a bad Wi-Fi
-  connection apart from a problem on your provider's side.
 - **More Valve games:** CS2 and Deadlock use the same Valve relay network, so the same checks can cover them.
   The name wholagged isn't tied to any game, so it stays the same.
 - **Background monitoring (paid Pro version):** record ping and packet loss for the whole day, show graphs,

@@ -107,6 +107,21 @@ MESSAGES: dict[str, str] = {
     "verdict.no_internet.explanation": (
         "Твой компьютер не может подключиться ни к одному внешнему серверу, и дело не только в Valve."
     ),
+    "verdict.not_connected.headline": "Ни роутера, ни интернета: проверь подключение",
+    "verdict.not_connected.explanation": (
+        "Твой компьютер не нашёл роутер и не может подключиться ни к одному серверу. Обычно кабель не вставлен "
+        "или Wi-Fi выключен либо не подключён к сети. Если компьютер подключается к интернету сам (PPPoE, "
+        "USB-модем) или через VPN, возможно, не работает это подключение или провайдер за ним."
+    ),
+    "verdict.isp_down.headline": "Интернет обрывается на стороне провайдера",
+    "verdict.isp_down.explanation": (
+        "Твой роутер отвечает, значит, домашняя сеть до него работает. Но ни один сервер за ним не отвечает: "
+        "связь обрывается на линии провайдера, между роутером и провайдером или в VPN, если ты им пользуешься."
+    ),
+    "verdict.isp_down.explanation_first_hop": (
+        "Первый узел (оборудование провайдера или VPN) отвечает, но ни один сервер за ним — нет: "
+        "связь обрывается на стороне провайдера или в VPN."
+    ),
     "verdict.dns.headline": "Проблема в DNS",
     "verdict.dns.explanation": (
         "Интернет работает, но адреса Steam не определяются, поэтому Dota не может найти серверы Valve."
@@ -150,11 +165,51 @@ MESSAGES: dict[str, str] = {
     "verdict.jittery.explanation": (
         "Джиттер — {jitter}: пинг постоянно скачет, и в игре это ощущается как рывки и откаты (rubber-banding)."
     ),
+    # Where a quality problem starts, from the home network check. {problem} is the whole explanation of the relays'
+    # problem (verdict.lossy / high_ping / jittery .explanation): one or two full sentences.
+    "verdict.home_network.headline": "Проблема начинается дома: между твоим компьютером и роутером",
+    "verdict.home_network.explanation": (
+        "{problem} Проблема видна и в пинге до роутера, значит, она начинается ещё дома, до того как соединение "
+        "уходит к провайдеру: чаще всего виноваты Wi-Fi, кабель или сам роутер. Если кабель провайдера "
+        "подключён прямо к компьютеру, без своего роутера, то виноват первый узел провайдера."
+    ),
+    "verdict.first_hop.headline": "Проблема начинается на первом узле провайдера",
+    "verdict.first_hop.explanation": (
+        "{problem} Проблема видна и в пинге до первого узла (оборудование провайдера или VPN), значит, "
+        "она начинается прямо там, где твой компьютер подключается к провайдеру. Единственное исключение — "
+        "канал, забитый из дома: загрузки, обновления или стримы на этом или других устройствах."
+    ),
+    "verdict.past_router.headline": "Проблема на стороне провайдера, а не в твоей домашней сети",
+    "verdict.past_router.explanation": (
+        "{problem} Твой роутер отвечает быстро и без потерь, значит, проблема начинается за ним: на линии "
+        "провайдера, на его маршруте к Valve или в VPN, если ты им пользуешься. Единственное исключение — "
+        "канал, забитый из дома: загрузки, обновления или стримы на других устройствах."
+    ),
+    "verdict.past_router.explanation_first_hop": (
+        "{problem} Первый узел (оборудование провайдера или VPN) отвечает быстро и без потерь, значит, проблема "
+        "начинается дальше, на маршруте провайдера к Valve. Единственное исключение — канал, забитый из дома: "
+        "загрузки, обновления или стримы на других устройствах."
+    ),
     "verdict.pc.headline": "Сеть в порядке, и Valve тоже отвечает",
     "verdict.pc.explanation": (
         "Интернет, DNS, Steam и игровая сеть Valve отвечают. "
         "Если Dota всё ещё пишет «Searching for Game Coordinator», "
         "проблема, скорее всего, на твоём компьютере или в клиенте Steam."
+    ),
+    # Only the home network check warns; everything past it answers.
+    "verdict.router_uneven.headline": "Valve отвечает нормально, нестабильно отвечал только твой роутер",
+    "verdict.router_uneven.headline_first_hop": "Valve отвечает нормально, нестабильно отвечал только первый узел",
+    "verdict.router_uneven.explanation": (
+        "Интернет, DNS, Steam и игровая сеть Valve отвечают без проблем. Нестабильно отвечал только сам "
+        "роутер: многие роутеры отвечают на пинг в последнюю очередь, так что само по себе это может ничего "
+        "не значить. Если игра время от времени лагает, сначала подозревай Wi-Fi; а если Dota пишет "
+        "«Searching for Game Coordinator», проблема, скорее всего, на твоём компьютере или в клиенте Steam."
+    ),
+    "verdict.router_uneven.explanation_first_hop": (
+        "Интернет, DNS, Steam и игровая сеть Valve отвечают без проблем. Нестабильно отвечал только сам "
+        "первый узел (оборудование провайдера или VPN): такое оборудование часто отвечает на пинг в последнюю "
+        "очередь, так что само по себе это не проблема. Если Dota всё ещё пишет "
+        "«Searching for Game Coordinator», проблема, скорее всего, на твоём компьютере или в клиенте Steam."
     ),
     # Advice: things the user can do now, without a final full stop. One key per piece of advice, shared by the
     # verdicts that give it. Phrases used inside other advice: {steamstat}, {hotspot} and {report_to_isp} are the
@@ -173,6 +228,10 @@ MESSAGES: dict[str, str] = {
     "advice.router_power_cycle": "Проверь роутер: выключи его на 30 секунд и включи снова",
     "advice.wifi_try_cable": "Если ты на Wi-Fi, попробуй подключиться по кабелю или подойти ближе к роутеру",
     "advice.call_isp": "Если и после перезагрузки роутера интернета нет, позвони провайдеру",
+    "advice.check_connected": "Проверь, что сетевой кабель вставлен или что Wi-Fi включён и подключён к сети",
+    "advice.reconnect_dialup": (
+        "Если компьютер подключается по логину и паролю (PPPoE) или через USB-модем, подключись заново"
+    ),
     "advice.dns_change": "Смени DNS на 1.1.1.1 и 8.8.8.8 (Windows → Сетевой адаптер → IPv4 → DNS)",
     "advice.dns_flush": "В cmd выполни: ipconfig /flushdns",
     "advice.dns_vpn_adblock": (
@@ -198,10 +257,17 @@ MESSAGES: dict[str, str] = {
     "advice.vpn_proxy_off": "Отключи VPN / прокси",
     "advice.gaming_vpn": "Игровой VPN (сервис для снижения пинга) иногда помогает обойти плохой маршрут",
     "advice.use_cable": "Подключись по кабелю вместо Wi-Fi",
+    "advice.check_cable": (
+        "Проверь сетевой кабель: он должен быть плотно вставлен с обеих сторон, без перегибов и повреждений"
+    ),
     "advice.close_downloads_torrents": "Закрой загрузки, торренты и стримы",
     "advice.close_downloads": "Закрой загрузки и стримы",
+    "advice.close_downloads_everywhere": (
+        "Закрой загрузки, обновления и стримы на всех домашних устройствах, затем проверь снова"
+    ),
     "advice.restart_router": "Перезагрузи роутер",
     "advice.report_if_loss_on_cable": "Потери пакетов есть и по кабелю? {report_to_isp}",
+    "advice.report_if_same_on_cable": "И по кабелю то же самое? {report_to_isp}",
     "advice.nearest_region": (
         "В поиске матча Dota выбери ближайший регион (список релей-серверов смотри в строке «Игровая сеть Valve»)"
     ),

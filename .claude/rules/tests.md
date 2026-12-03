@@ -19,6 +19,11 @@ paths:
 - `net.ping_timeouts` records `(ip, timeout_ms)` of every ping. `net.clock` is installed as
   `icmp._monotonic`: a router ping adds its reply time (its timeout when lost), a sleep its seconds; other
   pings add nothing. Unit tests of `ping_series` script `icmp._monotonic` instead; it is read before the gap.
+- FakeNet's router answers cleanly by default, so the verdict uses it (WL-52): slow / jittery relays give
+  `past_router` and no internet gives `isp_down`. Lossy relays need `loss_every = 3` (30 %) or more for
+  `past_router`; the usual `loss_every = 4` (20 %) is under `_router_would_show()`'s limit and keeps the old
+  verdict. To test the relays' own verdicts or `no_internet` (the router can't tell), set
+  `net.router_ok = False`.
 - Pitfall: the router's ping counter runs on across runs in one test, so a second run (`run()` then
   `run_cli()`) with `router_rtts` gets only lost replies. Use a fresh `FakeNet` or reset `_pings`.
 - Relay pings are counted per IP, so `loss_every` and `relay_jitter_ms` give the same per-site lines on

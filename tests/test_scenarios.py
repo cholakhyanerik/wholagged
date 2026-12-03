@@ -9,7 +9,7 @@ import pytest
 import wholagged
 from wholagged import checks, gateway, icmp
 from wholagged.checks import run_checks
-from wholagged.i18n import Msg
+from wholagged.i18n import Msg, render
 from wholagged.models import Side, Status
 from wholagged.report import build_report
 from wholagged.verdict import decide
@@ -37,6 +37,8 @@ def test_everything_ok_points_to_the_pc(net):
 
 def test_no_internet(net):
     net.internet = False
+    # A router that answers would put it past the home network (rule 1b, ISP): a silent one can't tell (rule 1c).
+    net.router_ok = False
     results, verdict = run(net)
     assert results["internet"].status == Status.FAIL
     assert all(results[k].status == Status.SKIP for k in ("dns", "steam_api", "relays"))
@@ -130,8 +132,13 @@ def test_icmp_blocked_everywhere_is_not_a_verdict(net):
     assert verdict.side == Side.PC
 
 
+# The relays' own quality verdicts (rule 8d) need a router that wasn't measured: a clean one moves the blame past it
+# (8c, the provider) and a warning one to the first hop (8a / 8b). Those are tested with the router below.
+
+
 def test_packet_loss(net):
     net.loss_every = 4  # every 4th ping to each relay: 20% of the quality pings
+    net.router_ok = False  # rule 8d: can't tell where the loss starts
     results, verdict = run(net)
     assert results["relays"].status == Status.WARN
     assert results["relays"].data["lossy"] is True
@@ -141,6 +148,7 @@ def test_packet_loss(net):
 
 def test_high_ping(net):
     net.relay_extra_ms = 140.0
+    net.router_ok = False  # rule 8d
     results, verdict = run(net)
     assert results["relays"].data.get("high_ping") is True
     assert verdict.side == Side.YOU
@@ -148,6 +156,7 @@ def test_high_ping(net):
 
 def test_jittery_relays_point_to_your_connection(net):
     net.relay_jitter_ms = 40.0  # 47, 87, 47, 87 ... ms to Vienna: no loss, the best average stays low
+    net.router_ok = False  # rule 8d
     results, verdict = run(net)
     relays = results["relays"]
     assert relays.status == Status.WARN
@@ -157,7 +166,8 @@ def test_jittery_relays_point_to_your_connection(net):
     assert relays.data["loss"] == 0.0
     assert relays.data["best_ms"] == 67.0 <= checks.HIGH_PING_MS
     assert "lossy" not in relays.data and "high_ping" not in relays.data
-    assert {r.status for k, r in results.items() if k != "relays"} == {Status.OK}
+    assert results["gateway"].status == Status.SKIP  # the silent router: "can't tell", it blames nobody
+    assert {r.status for k, r in results.items() if k not in ("relays", "gateway")} == {Status.OK}
     assert verdict.side == Side.YOU
     assert "40 ms" in verdict.explanation  # the measured jitter, not the loss or the ping
 
@@ -169,6 +179,7 @@ def test_jittery_relays_point_to_your_connection(net):
 )
 def test_jitter_warns_only_above_the_limit(net, extra, jittery):
     net.relay_jitter_ms = extra
+    net.router_ok = False  # rule 8d
     results, verdict = run(net)
     relays = results["relays"]
     assert relays.data["jitter"] == extra
@@ -180,6 +191,7 @@ def test_jitter_warns_only_above_the_limit(net, extra, jittery):
 def test_packet_loss_is_named_before_jitter(net):
     net.relay_jitter_ms = 40.0
     net.loss_every = 4
+    net.router_ok = False  # rule 8d
     results, verdict = run(net)
     assert results["relays"].data["lossy"] is True
     assert "jittery" not in results["relays"].data
@@ -190,6 +202,7 @@ def test_packet_loss_is_named_before_jitter(net):
 def test_high_ping_is_named_before_jitter(net):
     net.relay_jitter_ms = 40.0
     net.relay_extra_ms = 140.0  # 187, 227, 187 ... ms to Vienna: 207 ms on average
+    net.router_ok = False  # rule 8d
     results, verdict = run(net)
     assert results["relays"].data["high_ping"] is True
     assert results["relays"].data["best_ms"] == 207.0
@@ -759,7 +772,7 @@ ROUTER_WARNINGS = {
 
 @pytest.mark.parametrize(("flag", "knobs"), ROUTER_WARNINGS.items(), ids=ROUTER_WARNINGS.keys())
 def test_router_warning_alone_still_points_to_the_pc(net, flag, knobs):
-    # WL-51 adds no verdict rule: blaming the home network is WL-52.
+    # Rule 9 (WL-52): nothing past the router suffered, so it is still the PC, but the verdict names the yellow row.
     for name, value in knobs.items():
         setattr(net, name, value)
     results, verdict = run(net)
@@ -767,7 +780,9 @@ def test_router_warning_alone_still_points_to_the_pc(net, flag, knobs):
     assert results["gateway"].data[flag] is True
     assert {r.status for k, r in results.items() if k != "gateway"} == {Status.OK}
     assert verdict.side == Side.PC
-    assert verdict == decide(_without_router(results))
+    assert verdict.headline.key == "verdict.router_uneven.headline"
+    assert verdict.explanation.key == "verdict.router_uneven.explanation"
+    assert verdict.advice[0].key == "advice.wifi_try_cable"
 
 
 def test_router_is_measured_even_without_internet(net):
@@ -780,7 +795,9 @@ def test_router_is_measured_even_without_internet(net):
     assert net.pinged.count(ROUTER) == checks.GATEWAY_PINGS
     assert results["internet"].status == Status.FAIL
     assert all(results[k].status == Status.SKIP for k in ("dns", "steam_api", "steam_cm", "dota_gc", "relays"))
-    assert verdict.side == Side.YOU
+    # Rule 1b (WL-52): the home network answers, so the internet stops past it, at the provider.
+    assert verdict.side == Side.ISP
+    assert verdict.headline.key == "verdict.isp_down.headline"
 
 
 @pytest.mark.parametrize("ip", ["100.64.0.1", "100.127.255.254", "203.0.113.7"], ids=["cgnat", "cgnat-last", "public"])
@@ -991,3 +1008,382 @@ def test_crash_while_pinging_the_router_names_only_the_error_type(net):
     assert router.summary.params == {"error": "TimeoutExpired"}
     assert [d.key for d in router.details] == ["check.gateway.address"]  # a private address is shown as usual
     assert router.data == {"private": True}
+
+
+# --- The router in the verdict: where the trouble starts (WL-52) -----------------------------------------
+
+HIDDEN_HOPS = {"cgnat": "100.64.0.1", "public": "203.0.113.7"}  # the provider's or a VPN's first hop: never shown
+FIRST_HOPS = {"private": ROUTER, **HIDDEN_HOPS}
+# The relays' quality problems (`_quality()`): the knobs that cause each, and its old explanation's params. The loss
+# is 30 %: big enough to have shown in the router's 10 pings, so a clean router clears the home network of it (8c).
+RELAY_PROBLEMS = {
+    "lossy": ({"loss_every": 3}, {"loss": 30.0}),
+    "high_ping": ({"relay_extra_ms": 140.0}, {"ms": "187 ms"}),
+    "jittery": ({"relay_jitter_ms": 40.0}, {"jitter": "40 ms"}),
+}
+QUALITY_ADVICE = {  # the old verdict of each problem (rule 8d)
+    "lossy": ["advice.use_cable", "advice.close_downloads_torrents", "advice.restart_router",
+              "advice.report_if_loss_on_cable"],
+    "high_ping": ["advice.nearest_region", "advice.network_hog", "advice.report_to_isp"],
+    "jittery": ["advice.use_cable", "advice.close_downloads", "advice.restart_router"],
+}
+PAST_ROUTER_ADVICE = {  # rule 8c: a nearer region comes second only when the ping is what's wrong
+    "lossy": ["advice.close_downloads_everywhere", "advice.wifi_try_cable", "advice.vpn_off", "advice.hotspot",
+              "advice.report_to_isp"],
+    "high_ping": ["advice.close_downloads_everywhere", "advice.nearest_region", "advice.wifi_try_cable",
+                  "advice.vpn_off", "advice.hotspot", "advice.report_to_isp"],
+    "jittery": ["advice.close_downloads_everywhere", "advice.wifi_try_cable", "advice.vpn_off", "advice.hotspot",
+                "advice.report_to_isp"],
+}
+PC_ADVICE = ["advice.steam_restart", "advice.verify_files", "advice.clear_launch_options", "advice.firewall_allow",
+             "advice.vpn_off"]
+ONE_LOST_REPLY = [*[ROUTER_MS] * 9, None]  # OK and not lossy, but 10 % loss: not proof of a clean home network
+
+
+def _turn(net, *knobs):
+    for one in knobs:
+        for name, value in one.items():
+            setattr(net, name, value)
+
+
+def _keys(verdict):
+    """The side, the headline and explanation keys, and the advice keys of a verdict."""
+    return verdict.side, verdict.headline.key, verdict.explanation.key, [tip.key for tip in verdict.advice]
+
+
+def _nested(text):
+    """`text` and every value nested in its params, all the way down."""
+    yield text
+    for value in getattr(text, "params", {}).values():
+        yield from _nested(value)
+
+
+def _assert_verdict_hides(results, verdict, ip):
+    # A CGNAT or public first hop narrows down the user's public address: no verdict text may carry it.
+    texts = [text for top in (verdict.headline, verdict.explanation, *verdict.advice) for text in _nested(top)]
+    assert [text for text in texts if ip in str(text)] == []
+    assert [text for text in texts if ip in str(render(text))] == []  # nor when shown again
+    assert [text for text in texts if isinstance(text, Msg) and ip in repr(text.params)] == []  # nor kept to re-render
+    assert ip not in repr(verdict)
+    assert ip not in build_report(results, verdict)
+
+
+def _assert_problem(results, verdict, problem, params):
+    """The new explanation carries the relays' problem whole: the old verdict's explanation, as a nested Msg."""
+    told = verdict.explanation.params["problem"]
+    assert list(verdict.explanation.params) == ["problem"]
+    assert type(told) is Msg
+    assert (told.key, told.params) == (f"verdict.{problem}.explanation", params)
+    old = decide(_without_router(results))  # what the verdict says when the router can't tell (rule 8d)
+    assert (old.side, old.headline.key) == (Side.YOU, f"verdict.{problem}.headline")
+    assert (told.key, told.params) == (old.explanation.key, old.explanation.params)
+    assert told in verdict.explanation  # shown inside the new explanation, not instead of it
+
+
+# 1a-1c. No internet at all.
+
+
+def test_no_internet_without_a_router_means_the_pc_is_not_connected(net):
+    net.internet = False
+    net.gateway = None  # no route through a router: unplugged, Wi-Fi off, or the PC's own PPPoE dial-up is down
+    results, verdict = run(net)
+    assert results["gateway"].data == {"no_gateway": True}
+    assert results["internet"].status == Status.FAIL
+    assert _keys(verdict) == (
+        Side.YOU,
+        "verdict.not_connected.headline",
+        "verdict.not_connected.explanation",
+        ["advice.check_connected", "advice.reconnect_dialup", "advice.vpn_off", "advice.router_power_cycle",
+         "advice.call_isp"],
+    )
+    assert net.pinged == []
+
+
+ROUTER_ANSWERS = {
+    "clean": ({}, Status.OK),
+    "one-lost-reply": ({"router_rtts": ONE_LOST_REPLY}, Status.OK),
+    "high-ping": ({"router_extra_ms": 60.0}, Status.WARN),  # a slow or jumpy router still answers: it isn't down
+    "jittery": ({"router_jitter_ms": 40.0}, Status.WARN),
+}
+
+
+@pytest.mark.parametrize(("knobs", "status"), ROUTER_ANSWERS.values(), ids=ROUTER_ANSWERS.keys())
+@pytest.mark.parametrize("hop", FIRST_HOPS)
+def test_no_internet_while_the_router_answers_is_the_providers_side(net, knobs, status, hop):
+    net.internet = False
+    net.gateway = FIRST_HOPS[hop]
+    _turn(net, knobs)
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.status == status
+    assert "lossy" not in router.data
+    assert router.data["private"] is (hop == "private")
+    explanation = "verdict.isp_down.explanation" if hop == "private" else "verdict.isp_down.explanation_first_hop"
+    assert _keys(verdict) == (
+        Side.ISP,
+        "verdict.isp_down.headline",
+        explanation,
+        ["advice.router_power_cycle", "advice.vpn_proxy_off", "advice.call_isp"],
+    )
+    assert decide(_without_router(results)).headline.key == "verdict.no_internet.headline"  # no row: can't tell
+    if hop != "private":
+        _assert_verdict_hides(results, verdict, net.gateway)
+
+
+ROUTER_CANT_TELL_OFFLINE = {
+    "lossy": ({"router_loss_every": 4}, Status.WARN),  # the home network loses packets too: it may be the cause
+    "silent": ({"router_ok": False}, Status.SKIP),
+    "check-crashed": ({"router_error": RuntimeError("bug")}, Status.SKIP),
+}
+
+
+@pytest.mark.parametrize(("knobs", "status"), ROUTER_CANT_TELL_OFFLINE.values(), ids=ROUTER_CANT_TELL_OFFLINE.keys())
+@pytest.mark.parametrize("hop", FIRST_HOPS)
+def test_no_internet_with_a_silent_or_lossy_router_is_still_your_internet(net, knobs, status, hop):
+    net.internet = False
+    net.gateway = FIRST_HOPS[hop]
+    _turn(net, knobs)
+    results, verdict = run(net)
+    assert results["gateway"].status == status
+    assert _keys(verdict) == (
+        Side.YOU,
+        "verdict.no_internet.headline",
+        "verdict.no_internet.explanation",
+        ["advice.router_power_cycle", "advice.wifi_try_cable", "advice.call_isp"],
+    )
+    assert verdict == decide(_without_router(results))  # the old verdict, as without the row
+    if hop != "private":
+        _assert_verdict_hides(results, verdict, net.gateway)
+
+
+# 2-7. The rules before the quality ones don't look at the router.
+
+EARLIER_RULES = {
+    "dns": (lambda net: setattr(net, "dns", False), Side.YOU, "dns"),
+    "certificate": (lambda net: setattr(net, "cert_ok", False), Side.YOU, "cert"),
+    "valve-503": (lambda net: net.http.update({checks.CM_LIST_URL: 503}), Side.VALVE, "valve"),
+    "valve-unreachable": (lambda net: setattr(net, "tcp_ok", False), Side.UNCLEAR, "unreachable"),
+    "login-servers-refused": (lambda net: setattr(net, "refused_hosts", set(CM_HOSTS[:-1])), Side.ISP, "partial"),
+    "relays-silent": (lambda net: setattr(net, "relays_ok", False), Side.ISP, "routing"),
+}
+
+
+@pytest.mark.parametrize(("breaks", "side", "rule"), EARLIER_RULES.values(), ids=EARLIER_RULES.keys())
+@pytest.mark.parametrize("flag", ROUTER_WARNINGS)
+def test_rules_before_the_quality_ones_still_win_over_a_warning_router(net, breaks, side, rule, flag):
+    breaks(net)
+    _turn(net, ROUTER_WARNINGS[flag])
+    results, verdict = run(net)
+    assert results["gateway"].status == Status.WARN
+    assert results["gateway"].data[flag] is True
+    assert (verdict.side, verdict.headline.key) == (side, f"verdict.{rule}.headline")
+    assert verdict == decide(_without_router(results))  # the router changes nothing here
+
+
+# 8a-8d. The relays' quality is bad: the router tells where it starts.
+
+
+@pytest.mark.parametrize("problem", RELAY_PROBLEMS)
+@pytest.mark.parametrize("flag", ROUTER_WARNINGS)  # any warning of the router counts
+def test_relay_trouble_with_a_warning_router_starts_in_the_home_network(net, problem, flag):
+    knobs, params = RELAY_PROBLEMS[problem]
+    _turn(net, knobs, ROUTER_WARNINGS[flag])
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert (router.status, router.data[flag], router.data["private"]) == (Status.WARN, True, True)
+    assert results["relays"].data[problem] is True
+    assert _keys(verdict) == (
+        Side.YOU,
+        "verdict.home_network.headline",
+        "verdict.home_network.explanation",
+        ["advice.wifi_try_cable", "advice.restart_router", "advice.close_downloads_torrents", "advice.vpn_off",
+         "advice.report_if_same_on_cable"],
+    )
+    _assert_problem(results, verdict, problem, params)
+    report_to_isp = verdict.advice[-1].params["report_to_isp"]
+    assert (type(report_to_isp), report_to_isp.key) == (Msg, "advice.report_to_isp")
+
+
+@pytest.mark.parametrize("problem", RELAY_PROBLEMS)
+@pytest.mark.parametrize("flag", ROUTER_WARNINGS)
+@pytest.mark.parametrize("hop", HIDDEN_HOPS)
+def test_relay_trouble_with_a_warning_public_first_hop_is_the_providers_side(net, problem, flag, hop):
+    knobs, params = RELAY_PROBLEMS[problem]
+    net.gateway = HIDDEN_HOPS[hop]
+    _turn(net, knobs, ROUTER_WARNINGS[flag])
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert (router.status, router.data[flag], router.data["private"]) == (Status.WARN, True, False)
+    assert results["relays"].data[problem] is True
+    assert _keys(verdict) == (
+        Side.ISP,
+        "verdict.first_hop.headline",
+        "verdict.first_hop.explanation",
+        ["advice.close_downloads_everywhere", "advice.vpn_off", "advice.check_cable", "advice.hotspot",
+         "advice.report_to_isp"],
+    )
+    _assert_problem(results, verdict, problem, params)
+    _assert_verdict_hides(results, verdict, net.gateway)
+
+
+@pytest.mark.parametrize("problem", RELAY_PROBLEMS)
+@pytest.mark.parametrize("hop", FIRST_HOPS)
+def test_relay_trouble_past_a_clean_router_is_the_providers_side(net, problem, hop):
+    knobs, params = RELAY_PROBLEMS[problem]
+    net.gateway = FIRST_HOPS[hop]
+    _turn(net, knobs)
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert (router.status, router.data["loss"], router.data["private"]) == (Status.OK, 0.0, hop == "private")
+    assert results["relays"].data[problem] is True
+    explanation = "verdict.past_router.explanation" if hop == "private" else "verdict.past_router.explanation_first_hop"
+    assert _keys(verdict) == (Side.ISP, "verdict.past_router.headline", explanation, PAST_ROUTER_ADVICE[problem])
+    _assert_problem(results, verdict, problem, params)
+    if hop != "private":
+        _assert_verdict_hides(results, verdict, net.gateway)
+
+
+@pytest.mark.parametrize(
+    ("rtts", "rule"),
+    [
+        pytest.param([ROUTER_MS] * checks.GATEWAY_PINGS, "past_router", id="every-reply-back"),
+        pytest.param(ONE_LOST_REPLY, "lossy", id="last-reply-lost"),
+        pytest.param([None, *[ROUTER_MS] * 9], "lossy", id="first-reply-lost"),
+    ],
+)
+def test_only_a_router_with_every_reply_back_clears_the_home_network(net, rtts, rule):
+    # 10 pings can hide a few percent of Wi-Fi loss: one lost reply isn't packet loss yet (OK), nor proof of none.
+    net.loss_every = 3  # 30 % at the relays: big enough to have shown at the router (see the test below)
+    net.router_rtts = rtts
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.status == Status.OK
+    assert "lossy" not in router.data
+    assert router.data["loss"] == (0.0 if rule == "past_router" else 10.0)
+    assert verdict.headline.key == f"verdict.{rule}.headline"
+    assert verdict.side == (Side.ISP if rule == "past_router" else Side.YOU)
+
+
+@pytest.mark.parametrize(
+    ("loss_every", "loss", "rule"),
+    [
+        pytest.param(4, 20.0, "lossy", id="20%-can-miss-10-router-pings"),  # 0.8 ** 10 = 11 %: can't tell (8d)
+        pytest.param(3, 30.0, "past_router", id="30%"),  # 0.7 ** 10 = 3 %: the router would have shown it (8c)
+        pytest.param(2, 50.0, "past_router", id="50%"),
+    ],
+)
+def test_relay_loss_past_a_clean_router_must_be_big_enough_to_have_shown_there(net, loss_every, loss, rule):
+    net.loss_every = loss_every
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert (router.status, router.data["loss"]) == (Status.OK, 0.0)
+    assert results["relays"].data["lossy"] is True
+    assert results["relays"].data["loss"] == loss
+    if rule == "lossy":
+        assert _keys(verdict) == (
+            Side.YOU, "verdict.lossy.headline", "verdict.lossy.explanation", QUALITY_ADVICE["lossy"]
+        )
+        assert verdict == decide(_without_router(results))  # the old verdict, as without the row
+    else:
+        assert _keys(verdict) == (
+            Side.ISP, "verdict.past_router.headline", "verdict.past_router.explanation", PAST_ROUTER_ADVICE["lossy"]
+        )
+        _assert_problem(results, verdict, "lossy", {"loss": loss})
+
+
+def test_small_relay_loss_with_a_lossy_router_still_starts_at_home(net):
+    # The size of the loss matters only for clearing the home network: a router that warns points there at any loss.
+    net.loss_every = 4  # 20 %
+    net.router_loss_every = 4
+    results, verdict = run(net)
+    assert results["relays"].data["loss"] == 20.0
+    assert results["gateway"].data["lossy"] is True
+    assert _keys(verdict)[:3] == (Side.YOU, "verdict.home_network.headline", "verdict.home_network.explanation")
+    _assert_problem(results, verdict, "lossy", {"loss": 20.0})
+
+
+ROUTER_CANT_TELL = {
+    "one-lost-reply": ({"router_rtts": ONE_LOST_REPLY}, Status.OK),
+    "no-router": ({"gateway": None}, Status.SKIP),
+    "silent": ({"router_ok": False}, Status.SKIP),
+    "check-crashed": ({"router_error": RuntimeError("bug")}, Status.SKIP),
+}
+
+
+@pytest.mark.parametrize(("knobs", "status"), ROUTER_CANT_TELL.values(), ids=ROUTER_CANT_TELL.keys())
+@pytest.mark.parametrize("problem", RELAY_PROBLEMS)
+def test_relay_trouble_with_a_router_that_cant_tell_keeps_the_old_verdict(net, knobs, status, problem):
+    relay_knobs, params = RELAY_PROBLEMS[problem]
+    _turn(net, relay_knobs, knobs)
+    results, verdict = run(net)
+    assert results["gateway"].status == status
+    assert _keys(verdict) == (
+        Side.YOU, f"verdict.{problem}.headline", f"verdict.{problem}.explanation", QUALITY_ADVICE[problem]
+    )
+    assert verdict.explanation.params == params
+    assert verdict == decide(_without_router(results))  # the same verdict as without the row
+
+
+# 9 and 10. Everything past the router answers.
+
+
+@pytest.mark.parametrize("flag", ROUTER_WARNINGS)
+@pytest.mark.parametrize("hop", FIRST_HOPS)
+def test_warning_router_with_everything_else_fine_is_named_but_the_pc_is_blamed(net, flag, hop):
+    net.gateway = FIRST_HOPS[hop]
+    _turn(net, ROUTER_WARNINGS[flag])
+    results, verdict = run(net)
+    assert results["gateway"].status == Status.WARN
+    assert {r.status for k, r in results.items() if k != "gateway"} == {Status.OK}
+    if hop == "private":
+        assert _keys(verdict) == (
+            Side.PC,
+            "verdict.router_uneven.headline",
+            "verdict.router_uneven.explanation",
+            ["advice.wifi_try_cable", *PC_ADVICE],
+        )
+    else:
+        assert _keys(verdict) == (
+            Side.PC,
+            "verdict.router_uneven.headline_first_hop",
+            "verdict.router_uneven.explanation_first_hop",
+            PC_ADVICE,  # a cable to the provider's own equipment is not the user's Wi-Fi
+        )
+        _assert_verdict_hides(results, verdict, net.gateway)
+    assert decide(_without_router(results)).headline.key == "verdict.pc.headline"
+
+
+PC_EXTRAS = {
+    "icmp-blocked": (lambda net: _turn(net, {"relays_ok": False, "control_ok": False}), [],
+                     ["advice.relays_icmp_blocked"]),
+    "relay-list-empty": (lambda net: net.http.update({checks.SDR_CONFIG_URL: {"pops": {}}}), [],
+                         ["advice.relays_unchecked"]),
+    "gc-unchecked": (lambda net: net.http.update({checks.GC_VERSION_URL: 404}), ["advice.gc_unchecked"], []),
+}
+
+
+@pytest.mark.parametrize(("breaks", "first", "last"), PC_EXTRAS.values(), ids=PC_EXTRAS.keys())
+@pytest.mark.parametrize("hop", FIRST_HOPS)
+def test_warning_router_keeps_the_pc_advice_for_what_wasnt_checked(net, breaks, first, last, hop):
+    net.gateway = FIRST_HOPS[hop]
+    net.router_loss_every = 4
+    breaks(net)
+    results, verdict = run(net)
+    assert results["gateway"].data["lossy"] is True
+    private = hop == "private"
+    assert verdict.side == Side.PC
+    assert verdict.headline.key == ("verdict.router_uneven.headline" if private
+                                    else "verdict.router_uneven.headline_first_hop")
+    cable = ["advice.wifi_try_cable"] if private else []
+    assert [tip.key for tip in verdict.advice] == [*cable, *first, *PC_ADVICE, *last]
+    if not private:
+        _assert_verdict_hides(results, verdict, net.gateway)
+
+
+@pytest.mark.parametrize("knobs", [{}, {"router_rtts": ONE_LOST_REPLY}], ids=["clean", "one-lost-reply"])
+def test_router_without_a_warning_and_everything_fine_is_the_old_pc_verdict(net, knobs):
+    _turn(net, knobs)
+    results, verdict = run(net)
+    assert results["gateway"].status == Status.OK
+    assert _keys(verdict) == (Side.PC, "verdict.pc.headline", "verdict.pc.explanation", PC_ADVICE)
+    assert verdict == decide(_without_router(results))

@@ -1,6 +1,6 @@
 [project]
 name = "wholagged"
-version = "0.6.0"
+version = "0.7.0"
 description = "wholagged: is it your internet, your provider or Valve's servers? A network check for Dota 2."
 readme = "README.md"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -10,7 +10,7 @@ authors = [
 ]
 requires-python = ">=3.15"
 dependencies = [
-    "pyside6-essentials>=6.12.0,<6.13",
+    "pyside6-essentials>=6.12.1,<6.13",
 ]
 
 [project.urls]
@@ -23,7 +23,7 @@ wholagged = "wholagged:main"
 dota-netcheck = "wholagged:main"  # deprecated alias (WL-12), kept so old commands work
 
 [build-system]
-requires = ["uv_build>=0.13.9,<0.14.0"]
+requires = ["uv_build>=0.13.12,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]

@@ -1424,6 +1424,23 @@ RUN_EN = {
     "verdict.jittery.explanation": "Jitter is {jitter}: in a game that feels like rubber-banding.",
     "verdict.pc.headline": "The network is fine, and Valve answers too",
     "verdict.pc.explanation": "Everything answers: if Dota still searches for the GC, look at the PC or the Steam client.",
+    # Where the trouble starts, from the home network check (WL-52). {problem} is a relay verdict's whole explanation.
+    "verdict.not_connected.headline": "Your PC isn't on any network",
+    "verdict.not_connected.explanation": "No router to reach the internet through: no cable, no Wi-Fi, or the dial-up is down.",
+    "verdict.isp_down.headline": "The internet stops at your provider",
+    "verdict.isp_down.explanation": "Your router answers, but nothing past it does: the provider's line is down.",
+    "verdict.isp_down.explanation_first_hop": "The first hop answers, but nothing past it does: the provider or a VPN.",
+    "verdict.home_network.headline": "It starts at home, between the PC and the router",
+    "verdict.home_network.explanation": "{problem} The router answers badly too, so it starts at home: often the Wi-Fi.",
+    "verdict.first_hop.headline": "It starts at the provider's first hop",
+    "verdict.first_hop.explanation": "{problem} The first hop answers badly too: the provider's or a VPN's equipment.",
+    "verdict.past_router.headline": "It's past your home network, at the provider",
+    "verdict.past_router.explanation": "{problem} Your router answers fast and loses nothing, so it starts past it.",
+    "verdict.past_router.explanation_first_hop": "{problem} The first hop answers fast and loses nothing: it's further on.",
+    "verdict.router_uneven.headline": "Valve answers fine; only your router answered unevenly",
+    "verdict.router_uneven.headline_first_hop": "Valve answers fine; only the first hop answered unevenly",
+    "verdict.router_uneven.explanation": "Routers answer pings to themselves last, and nothing past it suffered.",
+    "verdict.router_uneven.explanation_first_hop": "The first hop answered unevenly, but nothing past it suffered.",
     "advice.hotspot": "Hotspot test: connect to your phone's mobile internet and check again",
     "advice.steamstat": "Open steamstat.us and look at the Dota 2 Game Coordinator line",
     "advice.report_to_isp": 'Press "Copy report" and send it to your provider\'s support',
@@ -1460,6 +1477,11 @@ RUN_EN = {
     "advice.gc_unchecked": "The GC couldn't be checked directly: {steamstat}",
     "advice.relays_icmp_blocked": "Relay ping wasn't checked (ICMP is blocked): packet loss unknown",
     "advice.relays_unchecked": "Relay ping wasn't checked: packet loss unknown",
+    "advice.check_connected": "Check that the cable is in, or that the Wi-Fi is on and connected",
+    "advice.reconnect_dialup": "Log in with PPPoE or a USB modem? Connect again",
+    "advice.check_cable": "Check the network cable: firmly in at both ends, not bent",
+    "advice.close_downloads_everywhere": "Close downloads and streams on every device at home",
+    "advice.report_if_same_on_cable": "The same on a cable? {report_to_isp}",
     # Whose side it is (`report.side_label()`), the labels of the report and the --cli output (the code adds ": "),
     # the end of the CLI banner, and main()'s error for a wrong --lang.
     "side.you": "Your internet / connection",
@@ -2119,6 +2141,21 @@ VALVE_EN = [
 ]
 # A nested phrase, by the name of its param in the advice that uses it.
 NESTED = {"steamstat": "advice.steamstat", "hotspot": "advice.hotspot", "report_to_isp": "advice.report_to_isp"}
+WIFI_EN = RUN_EN["advice.wifi_try_cable"]
+VPN_OFF_EN = RUN_EN["advice.vpn_off"]
+CLOSE_EVERYWHERE_EN = RUN_EN["advice.close_downloads_everywhere"]
+POWER_CYCLE_EN = RUN_EN["advice.router_power_cycle"]
+CALL_ISP_EN = RUN_EN["advice.call_isp"]
+# The relays' problems, as their old verdicts explain them; the router's verdicts (WL-52) nest them whole.
+LOSSY_EN = "Packet loss 20% on the way to Valve's relays: that is the lag and the disconnects."  # 20.0, no ".0"
+LOSSY_30_EN = "Packet loss 30% on the way to Valve's relays: that is the lag and the disconnects."
+HIGH_PING_EN = "Ping to Valve's nearest relay is 187 ms: playable, but you'll feel the lag."
+JITTERY_EN = "Jitter is 40 ms: in a game that feels like rubber-banding."
+# FakeNet's router answers cleanly by default, which moves no internet to the provider (isp_down) and the relays'
+# problems past the router (past_router). The old verdicts are what a router that wasn't measured leaves.
+SILENT_ROUTER = _set("router_ok", False)
+LOSSY_ROUTER = _set("router_loss_every", 4)
+PUBLIC_HOP = _set("gateway", "203.0.113.7")  # the provider's or a VPN's first hop: the verdict says "first hop"
 
 
 @dataclass(frozen=True)
@@ -2130,11 +2167,15 @@ class VerdictCase:
     english: list[str]  # headline, explanation and advice, rendered again with RUN_EN
     params: dict[str, object] = field(default_factory=dict)  # the explanation's: loss a raw float, times fmt_ms()
     platform: str = "win32"  # sys.platform while decide() runs; on macOS the cert verdict has one more tip
+    # The relays' problem the explanation nests whole as its `problem` param; `params` are then that Msg's.
+    problem: str | None = None
+    headline: str = "headline"  # the last part of the headline's and the explanation's keys: a first hop has its own
+    explanation: str = "explanation"
 
 
 VERDICT_CASES = {
     "no-internet": VerdictCase(
-        _set("internet", False),
+        _all(_set("internet", False), SILENT_ROUTER),  # a silent router can't tell home from the provider (rule 1c)
         Side.YOU,
         "no_internet",
         ["advice.router_power_cycle", "advice.wifi_try_cable", "advice.call_isp"],
@@ -2213,7 +2254,7 @@ VERDICT_CASES = {
         ],
     ),
     "relays-lossy": VerdictCase(
-        _set("loss_every", 4),
+        _all(_set("loss_every", 4), SILENT_ROUTER),  # can't tell where the loss starts (rule 8d)
         Side.YOU,
         "lossy",
         ["advice.use_cable", "advice.close_downloads_torrents", "advice.restart_router", "advice.report_if_loss_on_cable"],
@@ -2228,7 +2269,7 @@ VERDICT_CASES = {
         params={"loss": 20.0},
     ),
     "relays-high-ping": VerdictCase(
-        _set("relay_extra_ms", 140.0),
+        _all(_set("relay_extra_ms", 140.0), SILENT_ROUTER),
         Side.YOU,
         "high_ping",
         ["advice.nearest_region", "advice.network_hog", "advice.report_to_isp"],
@@ -2242,7 +2283,7 @@ VERDICT_CASES = {
         params={"ms": "187 ms"},
     ),
     "relays-jittery": VerdictCase(
-        _set("relay_jitter_ms", 40.0),
+        _all(_set("relay_jitter_ms", 40.0), SILENT_ROUTER),
         Side.YOU,
         "jittery",
         ["advice.use_cable", "advice.close_downloads", "advice.restart_router"],
@@ -2289,6 +2330,150 @@ VERDICT_CASES = {
             "Relay ping wasn't checked: packet loss unknown",
         ],
     ),
+    # --- the router tells where the trouble starts (WL-52) ---
+    "not-connected": VerdictCase(
+        _all(_set("internet", False), _set("gateway", None)),
+        Side.YOU,
+        "not_connected",
+        ["advice.check_connected", "advice.reconnect_dialup", "advice.vpn_off", "advice.router_power_cycle",
+         "advice.call_isp"],
+        [
+            "Your PC isn't on any network",
+            "No router to reach the internet through: no cable, no Wi-Fi, or the dial-up is down.",
+            "Check that the cable is in, or that the Wi-Fi is on and connected",
+            "Log in with PPPoE or a USB modem? Connect again",
+            VPN_OFF_EN,
+            POWER_CYCLE_EN,
+            CALL_ISP_EN,
+        ],
+    ),
+    "isp-down": VerdictCase(
+        _set("internet", False),  # the router still answers
+        Side.ISP,
+        "isp_down",
+        ["advice.router_power_cycle", "advice.vpn_proxy_off", "advice.call_isp"],
+        [
+            "The internet stops at your provider",
+            "Your router answers, but nothing past it does: the provider's line is down.",
+            POWER_CYCLE_EN,
+            "Turn off the VPN / proxy",
+            CALL_ISP_EN,
+        ],
+    ),
+    "isp-down-first-hop": VerdictCase(
+        _all(_set("internet", False), PUBLIC_HOP),
+        Side.ISP,
+        "isp_down",
+        ["advice.router_power_cycle", "advice.vpn_proxy_off", "advice.call_isp"],
+        [
+            "The internet stops at your provider",
+            "The first hop answers, but nothing past it does: the provider or a VPN.",
+            POWER_CYCLE_EN,
+            "Turn off the VPN / proxy",
+            CALL_ISP_EN,
+        ],
+        explanation="explanation_first_hop",
+    ),
+    "home-network": VerdictCase(
+        _all(_set("loss_every", 4), LOSSY_ROUTER),
+        Side.YOU,
+        "home_network",
+        ["advice.wifi_try_cable", "advice.restart_router", "advice.close_downloads_torrents", "advice.vpn_off",
+         "advice.report_if_same_on_cable"],
+        [
+            "It starts at home, between the PC and the router",
+            f"{LOSSY_EN} The router answers badly too, so it starts at home: often the Wi-Fi.",
+            WIFI_EN,
+            "Restart the router",
+            "Close downloads, torrents and streams",
+            VPN_OFF_EN,
+            f"The same on a cable? {REPORT_EN}",
+        ],
+        params={"loss": 20.0},
+        problem="lossy",
+    ),
+    "first-hop": VerdictCase(
+        _all(_set("relay_jitter_ms", 40.0), LOSSY_ROUTER, PUBLIC_HOP),
+        Side.ISP,
+        "first_hop",
+        ["advice.close_downloads_everywhere", "advice.vpn_off", "advice.check_cable", "advice.hotspot",
+         "advice.report_to_isp"],
+        [
+            "It starts at the provider's first hop",
+            f"{JITTERY_EN} The first hop answers badly too: the provider's or a VPN's equipment.",
+            CLOSE_EVERYWHERE_EN,
+            VPN_OFF_EN,
+            "Check the network cable: firmly in at both ends, not bent",
+            HOTSPOT_EN,
+            REPORT_EN,
+        ],
+        params={"jitter": "40 ms"},
+        problem="jittery",
+    ),
+    "past-router": VerdictCase(
+        # The router answers every ping, and 30 % would have shown there (20 % could slip past 10 pings: rule 8d).
+        _set("loss_every", 3),
+        Side.ISP,
+        "past_router",
+        ["advice.close_downloads_everywhere", "advice.wifi_try_cable", "advice.vpn_off", "advice.hotspot",
+         "advice.report_to_isp"],
+        [
+            "It's past your home network, at the provider",
+            f"{LOSSY_30_EN} Your router answers fast and loses nothing, so it starts past it.",
+            CLOSE_EVERYWHERE_EN,
+            WIFI_EN,
+            VPN_OFF_EN,
+            HOTSPOT_EN,
+            REPORT_EN,
+        ],
+        params={"loss": 30.0},
+        problem="lossy",
+    ),
+    "past-first-hop-high-ping": VerdictCase(
+        _all(_set("relay_extra_ms", 140.0), PUBLIC_HOP),
+        Side.ISP,
+        "past_router",
+        ["advice.close_downloads_everywhere", "advice.nearest_region", "advice.wifi_try_cable", "advice.vpn_off",
+         "advice.hotspot", "advice.report_to_isp"],
+        [
+            "It's past your home network, at the provider",
+            f"{HIGH_PING_EN} The first hop answers fast and loses nothing: it's further on.",
+            CLOSE_EVERYWHERE_EN,
+            "Pick the nearest region in Dota's matchmaking",  # only for a high ping
+            WIFI_EN,
+            VPN_OFF_EN,
+            HOTSPOT_EN,
+            REPORT_EN,
+        ],
+        params={"ms": "187 ms"},
+        problem="high_ping",
+        explanation="explanation_first_hop",
+    ),
+    "router-uneven": VerdictCase(
+        LOSSY_ROUTER,  # and nothing past it suffers
+        Side.PC,
+        "router_uneven",
+        ["advice.wifi_try_cable", *PC_ADVICE],
+        [
+            "Valve answers fine; only your router answered unevenly",
+            "Routers answer pings to themselves last, and nothing past it suffered.",
+            WIFI_EN,
+            *PC_ADVICE_EN,
+        ],
+    ),
+    "router-uneven-first-hop": VerdictCase(
+        _all(LOSSY_ROUTER, PUBLIC_HOP),
+        Side.PC,
+        "router_uneven",
+        PC_ADVICE,
+        [
+            "Valve answers fine; only the first hop answered unevenly",
+            "The first hop answered unevenly, but nothing past it suffered.",
+            *PC_ADVICE_EN,
+        ],
+        headline="headline_first_hop",
+        explanation="explanation_first_hop",
+    ),
 }
 
 
@@ -2311,8 +2496,11 @@ def _verdict_texts(made: models.Verdict) -> list[str]:
 def test_verdict_cases_cover_every_rule_and_every_piece_of_advice():
     hy = _messages("hy")
     rules = {key.split(".")[1] for key in hy if key.startswith("verdict.")}
-    assert len(rules) == 11
+    assert len(rules) == 17  # 11, and the router's six (WL-52)
     assert {case.rule for case in VERDICT_CASES.values()} == rules
+    shown = {f"verdict.{case.rule}.{part}" for case in VERDICT_CASES.values() for part in (case.headline, case.explanation)}
+    assert shown == {key for key in hy if key.startswith("verdict.")}  # the first hop's own wordings too
+    assert {case.problem for case in VERDICT_CASES.values()} - {None} == {"lossy", "high_ping", "jittery"}  # each nested
     given = {key for case in VERDICT_CASES.values() for key in case.advice}
     assert given | set(NESTED.values()) == {key for key in hy if key.startswith("advice.")}
     assert {key for key in hy if key.startswith(("verdict.", "advice."))} <= RUN_EN.keys()  # test English for all
@@ -2325,12 +2513,19 @@ def test_every_verdict_text_is_a_msg_with_the_key_of_its_rule(net, monkeypatch, 
     assert made.side == case.side
     texts = _verdict_texts(made)
     assert [type(text) for text in texts] == [Msg] * len(texts)
-    assert made.headline.key == f"verdict.{case.rule}.headline"
-    assert made.explanation.key == f"verdict.{case.rule}.explanation"
+    assert made.headline.key == f"verdict.{case.rule}.{case.headline}"
+    assert made.explanation.key == f"verdict.{case.rule}.{case.explanation}"
     assert made.headline.params == {}
     assert str(made.headline) == hy[made.headline.key]
-    assert made.explanation.params == case.params
-    for name, value in made.explanation.params.items():  # loss raw for `{loss:.0f}`; times are fmt_ms() text
+    explained = made.explanation
+    if case.problem:  # the relays' problem, nested whole: a Msg kept with its key and params, never flattened
+        assert list(explained.params) == ["problem"]
+        explained = explained.params["problem"]
+        assert type(explained) is Msg
+        assert explained.key == f"verdict.{case.problem}.explanation"
+        assert explained in made.explanation
+    assert explained.params == case.params
+    for name, value in explained.params.items():  # loss raw for `{loss:.0f}`; times are fmt_ms() text
         assert type(value) is (float if name == "loss" else str), name
     assert [tip.key for tip in made.advice] == case.advice
     for tip in made.advice:
@@ -2367,21 +2562,65 @@ def test_verdict_made_after_a_switch_is_in_the_new_language_without_render(net, 
     assert [str(text) for text in _verdict_texts(made)] == case.english
 
 
+@pytest.mark.parametrize("case", VERDICT_CASES.values(), ids=VERDICT_CASES.keys())
+def test_finished_verdict_reads_whole_in_every_real_language(net, monkeypatch, case):
+    # The real catalogues, not the test English: each text, the nested problem and phrases too, is filled in.
+    made = _decide(monkeypatch, case, _run(net, case))
+    texts = _verdict_texts(made)
+    for lang in i18n.LANGUAGES:
+        i18n.set_language(lang)
+        catalogue = _messages(lang)
+        shown = [render(text) for text in texts]
+        for text, line in zip(texts, shown, strict=True):
+            assert catalogue.get(text.key), (lang, text.key)  # its own translation, not English's or the key
+            assert line.strip() and len(line.splitlines()) == 1, (lang, text.key)
+            assert "{" not in line and "}" not in line, (lang, text.key)
+            assert text.key not in line, (lang, text.key)
+        if lang != "hy":
+            assert not ARMENIAN.search("\n".join(shown)), lang
+        if lang == "en":
+            assert not CYRILLIC.search("\n".join(shown))
+        if case.problem:
+            assert render(made.explanation.params["problem"]) in shown[1], lang  # in this language, not the run's
+
+
+PAST_ROUTER = "verdict.past_router.explanation"  # a clean router nests the relays' explanation whole (rule 8c)
+
+
 @pytest.mark.parametrize(
-    ("breaks", "params", "english"),
+    ("breaks", "nested_in", "params", "english", "number"),
     [
-        (_set("loss_every", 4), {"loss": 20.0}, "Packet loss 20% on the way to Valve's relays"),  # `{loss:.0f}`
-        (_set("relay_extra_ms", 140.4), {"ms": "187 ms"}, "Ping to Valve's nearest relay is 187 ms:"),  # 187.4
-        (_set("relay_jitter_ms", 40.6), {"jitter": "41 ms"}, "Jitter is 41 ms:"),  # fmt_ms(40.6)
+        # The relays' explanation itself (rule 8d: the router wasn't measured).
+        pytest.param(_all(_set("loss_every", 4), SILENT_ROUTER), None, {"loss": 20.0},
+                     "Packet loss 20% on the way to Valve's relays", "20", id="loss"),  # `{loss:.0f}`
+        pytest.param(_all(_set("relay_extra_ms", 140.4), SILENT_ROUTER), None, {"ms": "187 ms"},
+                     "Ping to Valve's nearest relay is 187 ms:", "187", id="ping"),  # 187.4
+        pytest.param(_all(_set("relay_jitter_ms", 40.6), SILENT_ROUTER), None, {"jitter": "41 ms"},
+                     "Jitter is 41 ms:", "41", id="jitter"),  # fmt_ms(40.6)
+        # Nested in past_router's: 30 % loss, since 20 % could slip past the router's 10 pings.
+        pytest.param(_set("loss_every", 3), PAST_ROUTER, {"loss": 30.0},
+                     "Packet loss 30% on the way to Valve's relays", "30", id="loss-nested-past-a-clean-router"),
+        pytest.param(_set("relay_extra_ms", 140.4), PAST_ROUTER, {"ms": "187 ms"},
+                     "Ping to Valve's nearest relay is 187 ms:", "187", id="ping-nested-past-a-clean-router"),
+        pytest.param(_set("relay_jitter_ms", 40.6), PAST_ROUTER, {"jitter": "41 ms"},
+                     "Jitter is 41 ms:", "41", id="jitter-nested-past-a-clean-router"),
     ],
-    ids=["loss", "ping", "jitter"],
 )
-def test_verdict_numbers_have_no_decimals_in_any_language(net, monkeypatch, breaks, params, english):
+def test_verdict_numbers_have_no_decimals_in_any_language(net, monkeypatch, breaks, nested_in, params, english, number):
     breaks(net)
     made = verdict.decide(checks.run_checks())
-    assert made.explanation.params == params  # loss raw for the template's `:.0f`; times are fmt_ms() text
-    assert [type(value) for value in made.explanation.params.values()] == [type(value) for value in params.values()]
+    told = made.explanation
+    if nested_in:  # WL-52 nests the relays' explanation whole: its numbers must read the same in there
+        assert (made.explanation.key, list(made.explanation.params)) == (nested_in, ["problem"])
+        told = made.explanation.params["problem"]
+    assert told.params == params  # loss raw for the template's `:.0f`; times are fmt_ms() text
+    assert [type(value) for value in told.params.values()] == [type(value) for value in params.values()]
     assert not re.search(r"\d[.,]\d", made.explanation)
+    for lang in i18n.LANGUAGES:  # the real catalogues
+        i18n.set_language(lang)
+        text = render(made.explanation)
+        assert number in text, lang
+        assert not re.search(r"\d[.,]\d", text), lang
     _use(monkeypatch, "en", RUN_EN)
     text = render(made.explanation)
     assert text.startswith(english)
@@ -2576,15 +2815,16 @@ def test_armenian_report_keeps_its_exact_layout(net, monkeypatch):
             for key in ("dns", "steam_api", "steam_cm", "dota_gc", "relays")
         ],
     ]
+    # The router answers, so the internet stops past it: the provider's side (rule 1b, WL-52; was no_internet).
     verdict_block = [
         "",
-        f"{hy['report.verdict']}: {hy['verdict.no_internet.headline']}",
-        f"{hy['report.side']}: {hy['side.you']}",
-        hy["verdict.no_internet.explanation"],
+        f"{hy['report.verdict']}: {hy['verdict.isp_down.headline']}",
+        f"{hy['report.side']}: {hy['side.isp']}",
+        hy["verdict.isp_down.explanation"],
         "",
         f"{hy['report.advice']}:",
         f"  1. {hy['advice.router_power_cycle']}",
-        f"  2. {hy['advice.wifi_try_cable']}",
+        f"  2. {hy['advice.vpn_proxy_off']}",
         f"  3. {hy['advice.call_isp']}",
     ]
     assert report.build_report(results, made) == "\n".join(header + rows + verdict_block)

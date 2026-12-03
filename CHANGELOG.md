@@ -4,6 +4,27 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.7.0] - 2026-12-03
+
+### Added
+- The verdict now uses the **Home network (router)** check to tell whose side a problem is on. (WL-52)
+  - Lag or packet loss to Valve, and the router shows it too → **your home network** (Wi-Fi, a cable or the
+    router; or the provider's first hop if your computer is plugged straight into the provider's cable).
+  - Lag or packet loss to Valve, but the router answers quickly with no loss → **your provider**. The advice
+    starts with closing downloads at home and a cable test, which look the same. Packet loss is blamed on
+    the provider only from 21% on: less can slip past the router's 10 pings.
+  - The first hop isn't a home router (a public or CGNAT address) and shows the trouble → **your provider**.
+  - No internet: no router found → **check your connection** (cable, Wi-Fi, or a PPPoE / modem / VPN
+    connection); the router answers → **the internet stops on the provider's side**; a silent or lossy
+    router → the same verdict as before.
+  - Only the router row is yellow → still "the network is fine", but the verdict says so (for a home router,
+    its advice starts with the Wi-Fi tip). It no longer reads "the network is fine" under a yellow row
+    without a word.
+  - A router that doesn't answer ping still changes nothing.
+
+### Dependencies
+- PySide6 6.12.1, the uv build backend 0.13.12, and `astral-sh/setup-uv` 10.4.2 in CI. (WL-52)
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
@@ -389,6 +410,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.7.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.3.19...v0.4.0

@@ -43,6 +43,12 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
 - GitHub Actions (when workflows exist): bump each pinned action to its latest release SHA,
   for example `gh api repos/actions/checkout/releases/latest --jq .tag_name` and then
   `gh api repos/actions/checkout/commits/<tag> --jq .sha`. Keep the `# vX.Y.Z` comment next to the SHA.
+- `setup-uv` installs the newest uv in **its own** checksum list (`version: latest-known`), not the newest
+  uv. Its pin must know the uv that set the `uv_build` floor, or CI runs an older uv: `release.yml`'s
+  offline build fails and `uv sync` fetches an unpinned `uv_build`. Check before pinning:
+  `gh api -H "Accept: application/vnd.github.raw" "repos/astral-sh/setup-uv/contents/src/download/checksum/known-checksums.json?ref=<tag>" | grep -cF -- '-<uv version>"'`
+  (its keys read `"x86_64-pc-windows-msvc-0.13.12"`; 0 → wait for the next setup-uv release, or keep the
+  `uv_build` floor at the newest uv it knows).
 
 ## 4. Verify and ship
 `uv run ruff check`, `uv run pytest -q`, and the headless GUI smoke test from `finish-task`. Record

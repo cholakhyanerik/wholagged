@@ -73,8 +73,7 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   or a VPN's and narrows down the user's public IP: `check.gateway.address_hidden`, never the address.
 - The summaries say "the router" only for a private address; otherwise the `check.gateway.first_hop_*`
   keys. Both keys are written out in the code, so the catalogue scan in `test_i18n.py` sees them.
-- WL-52 (verdict): blame "your home network" only for a private next hop. Even a private one can be the
-  provider's (a cable straight from the provider with `10.x` addresses), so word it carefully.
+- The verdict reads it through `private`, `no_gateway`, `lossy`, `loss` and the status (see Verdict below).
 
 ## Blame carefully
 - Only evidence that points one way may decide the side.
@@ -90,11 +89,34 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 ## Verdict (`verdict.py`)
 - `decide()` rules run top to bottom; the first match wins.
 - Keep the numbered rule comments in order and the README "How the verdict is decided" list in sync.
-- Each verdict has a side, a headline, an explanation and 3–5 advice items the user can do now.
+- Each verdict has a side, a headline, an explanation and 3–6 advice items the user can do now (the PC
+  verdicts add up to three notes to their five: the Wi-Fi tip, the GC and the relays).
 - Its texts are `Msg` made in `decide()` (the worker thread), so WL-32 can show a verdict again in another
   language (`add-check` has the key scheme). The phrases used inside other advice (`steamstat`, `hotspot`,
   `report_to_isp`) are built at the top of `decide()`, not at import.
 - Advice is shown as rich text (`gui.py` escapes it with `_html()`): never put Valve's text into advice.
+
+### The router in the verdict
+- The router decides only where the trouble starts. A SKIP router (no reply, a crash) or a missing row leaves
+  every verdict as it was. One exception: `no_gateway` with no internet is "not connected" (the side, YOU,
+  is the same as without the row).
+- No internet: the router answers and isn't `lossy` → ISP (`isp_down`); silent or lossy → the old verdict.
+- Relays' quality problem (`_quality()`): any router warning → the trouble starts at the first hop
+  (private: YOU, `home_network`; public / CGNAT: ISP, `first_hop`). A clean router (OK **and** `loss == 0`)
+  → ISP, `past_router`; for packet loss only when `_router_would_show()` it (≥ ~21 %: 10 clean replies under
+  a 10 % chance). Anything else (one lost reply of 10, a smaller loss) → the old verdict: 10 pings can hide a
+  few percent of Wi-Fi loss.
+- `no_gateway` is also a PC that dials PPPoE / a modem / a built-in VPN itself: its no-internet verdict
+  names every cause, never "not connected" alone (WL-111 would tell them apart).
+- Every ISP verdict past the first hop names a VPN too (the router is found under a WireGuard tunnel), and
+  `first_hop` / `past_router` start with closing downloads (a full line looks the same).
+- "Home network" is said only for a private next hop, and still names the provider's first hop: a cable
+  straight from the provider can have a `10.x` next hop. Telling Wi-Fi from a cable would firm it up (WL-110).
+- The relays' explanation (with its numbers) goes into the new one as the nested `problem` param.
+- Only the router warns → rule 9, still Side.PC (routers often answer ping last), with its own headline so a
+  yellow row never sits under "the network is fine".
+- `past_router` advice starts with closing downloads at home (a full line looks like the provider's fault),
+  then the cable test (10 clean pings can still hide some Wi-Fi loss), then the hotspot and the report.
 
 ## Security of the network code (rule 9)
 - Never disable TLS verification.

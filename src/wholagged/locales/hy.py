@@ -94,6 +94,22 @@ MESSAGES: dict[str, str] = {
     # keep its ":.0f" (no decimals); {ms} and {jitter} are already formatted like "187 ms".
     "verdict.no_internet.headline": "Խնդիրը քո internet-ն է",
     "verdict.no_internet.explanation": "Համակարգիչը չի կարողանում միանալ ոչ մի արտաքին սերվերի, ոչ միայն Valve-ին։",
+    "verdict.not_connected.headline": "Router չկա, internet էլ չկա. ստուգիր քո կապը",
+    "verdict.not_connected.explanation": (
+        "Քո համակարգիչը router չգտավ և ոչ մի սերվերի չի կարողանում հասնել։ Սովորաբար cable-ը միացված չէ, "
+        "կամ Wi-Fi-ն անջատված է կամ ցանցին չի միացել։ Եթե համակարգիչդ internet-ին միանում է ինքը "
+        "(PPPoE, USB modem) կամ VPN-ով, կարող է ընկած լինել այդ կապը կամ դրա հետևում գտնվող provider-ը։"
+    ),
+    "verdict.isp_down.headline": "Internet-ը կտրվում է provider-ի մոտ",
+    "verdict.isp_down.explanation": (
+        "Քո router-ը պատասխանում է, ուրեմն տնային ցանցը մինչև այն աշխատում է։ Բայց դրանից այն կողմ "
+        "ոչ մի սերվեր չի պատասխանում. կապը կտրվում է provider-ի գծում, router-ի և provider-ի միջև "
+        "կամ VPN-ում, եթե այն օգտագործում ես։"
+    ),
+    "verdict.isp_down.explanation_first_hop": (
+        "Առաջին hop-ը (provider-ի կամ VPN-ի սարքավորումը) պատասխանում է, բայց դրանից այն կողմ "
+        "ոչ մի սերվեր չի պատասխանում. կապը կտրվում է provider-ի մոտ կամ VPN-ում։"
+    ),
     "verdict.dns.headline": "Խնդիրը DNS-ն է",
     "verdict.dns.explanation": (
         "Internet-ն աշխատում է, բայց Steam-ի հասցեները չեն լուծվում։ Dota-ն չի գտնում Valve-ի սերվերները։"
@@ -137,9 +153,50 @@ MESSAGES: dict[str, str] = {
     "verdict.jittery.explanation": (
         "Jitter-ը {jitter} է. ping-ը ցատկում է, և խաղում դա զգացվում է որպես rubber-banding։"
     ),
+    # Where a quality problem starts, from the home network check. {problem} is the whole explanation of the relays'
+    # problem (verdict.lossy / high_ping / jittery .explanation): one or two full sentences.
+    "verdict.home_network.headline": "Խնդիրը սկսվում է տանը՝ քո համակարգչի և router-ի միջև",
+    "verdict.home_network.explanation": (
+        "{problem} Ping-ը մինչև router-ը նույնպես վատ է, ուրեմն խնդիրը սկսվում է դեռ տանը. ամենից հաճախ "
+        "պատճառը Wi-Fi-ն է, cable-ը կամ հենց router-ը։ Եթե համակարգիչդ միացված է անմիջապես provider-ի "
+        "cable-ին, առանց քո router-ի, ապա պատճառը provider-ի առաջին hop-ն է։"
+    ),
+    "verdict.first_hop.headline": "Խնդիրը սկսվում է provider-ի առաջին hop-ից",
+    "verdict.first_hop.explanation": (
+        "{problem} Ping-ը մինչև առաջին hop-ը (provider-ի կամ VPN-ի սարքավորումը) նույնպես վատ է, ուրեմն "
+        "խնդիրը սկսվում է հենց այնտեղ, որտեղ համակարգիչդ միանում է provider-ին։ Միակ բացառությունն այն է, "
+        "երբ գիծը տնից է ծանրաբեռնված՝ այս կամ մյուս սարքերի download-ներով, update-ներով կամ stream-ներով։"
+    ),
+    "verdict.past_router.headline": "Խնդիրը provider-ի մոտ է, ոչ թե քո տնային ցանցում",
+    "verdict.past_router.explanation": (
+        "{problem} Քո router-ը պատասխանում է արագ և առանց կորստի, ուրեմն խնդիրը սկսվում է դրանից այն կողմ՝ "
+        "provider-ի գծում, դեպի Valve տանող նրա route-ում կամ VPN-ում, եթե այն օգտագործում ես։ Միակ "
+        "բացառությունն այն է, երբ գիծը տնից է ծանրաբեռնված՝ մյուս սարքերի download-ներով, update-ներով "
+        "կամ stream-ներով։"
+    ),
+    "verdict.past_router.explanation_first_hop": (
+        "{problem} Առաջին hop-ը (provider-ի կամ VPN-ի սարքավորումը) պատասխանում է արագ և առանց կորստի, ուրեմն "
+        "խնդիրը սկսվում է ավելի հեռու՝ դեպի Valve տանող provider-ի route-ում։ Միակ բացառությունն այն է, "
+        "երբ գիծը տնից է ծանրաբեռնված՝ մյուս սարքերի download-ներով, update-ներով կամ stream-ներով։"
+    ),
     "verdict.pc.headline": "Ցանցը կարգին է, Valve-ն էլ պատասխանում է",
     "verdict.pc.explanation": (
         "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են։ Եթե Dota-ն դեռ գրում է "
+        "«Searching for Game Coordinator», խնդիրը հավանաբար համակարգչում կամ Steam client-ում է։"
+    ),
+    # Only the home network check warns; everything past it answers.
+    "verdict.router_uneven.headline": "Valve-ը կարգին է պատասխանում, անկանոն պատասխանեց միայն քո router-ը",
+    "verdict.router_uneven.headline_first_hop": "Valve-ը կարգին է պատասխանում, անկանոն պատասխանեց միայն առաջին hop-ը",
+    "verdict.router_uneven.explanation": (
+        "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են առանց խնդիրների։ Անկանոն էր միայն "
+        "ping-ը մինչև հենց router-ը. շատ router-ներ ping-ին պատասխանում են վերջին հերթին, ուստի ինքնին սա "
+        "կարող է ոչինչ չնշանակել։ Եթե խաղում երբեմն lag ես զգում, առաջինը կասկածիր Wi-Fi-ին. իսկ եթե Dota-ն "
+        "գրում է «Searching for Game Coordinator», խնդիրը հավանաբար համակարգչում կամ Steam client-ում է։"
+    ),
+    "verdict.router_uneven.explanation_first_hop": (
+        "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են առանց խնդիրների։ Անկանոն էր միայն "
+        "ping-ը մինչև հենց առաջին hop-ը (provider-ի կամ VPN-ի սարքավորումը). նման սարքավորումը հաճախ ping-ին "
+        "պատասխանում է վերջին հերթին, ուստի ինքնին սա խնդիր չէ։ Եթե Dota-ն դեռ գրում է "
         "«Searching for Game Coordinator», խնդիրը հավանաբար համակարգչում կամ Steam client-ում է։"
     ),
     # Advice: things the user can do now. One key per piece of advice, shared by the verdicts that give it.
@@ -156,6 +213,10 @@ MESSAGES: dict[str, str] = {
     "advice.router_power_cycle": "Ստուգիր router-ը. անջատիր 30 վայրկյանով և նորից միացրու",
     "advice.wifi_try_cable": "Եթե Wi-Fi ես, փորձիր cable-ով կամ ավելի մոտ router-ին",
     "advice.call_isp": "Եթե router-ը վերագործարկելուց հետո էլ չկա, զանգիր provider-ին",
+    "advice.check_connected": "Ստուգիր, որ ցանցի cable-ը միացված է, կամ Wi-Fi-ը միացված է, և դու միացած ես ցանցին",
+    "advice.reconnect_dialup": (
+        "Եթե համակարգիչդ միանում է login-ով և գաղտնաբառով (PPPoE) կամ USB modem-ով, նորից միացիր"
+    ),
     "advice.dns_change": "Փոխիր DNS-ը 1.1.1.1 և 8.8.8.8 (Windows → Network adapter → IPv4 → DNS)",
     "advice.dns_flush": "Cmd-ում գործարկիր՝ ipconfig /flushdns",
     "advice.dns_vpn_adblock": "Անջատիր VPN-ը կամ ad-blocker DNS-ը (օր.՝ AdGuard, Pi-hole), եթե ունես",
@@ -175,10 +236,15 @@ MESSAGES: dict[str, str] = {
     "advice.vpn_proxy_off": "Անջատիր VPN-ը / proxy-ն",
     "advice.gaming_vpn": "Gaming VPN-ը (route optimizer) երբեմն շրջանցում է վատ route-ը",
     "advice.use_cable": "Wi-Fi-ի փոխարեն միացիր cable-ով",
+    "advice.check_cable": "Ստուգիր ցանցի cable-ը. երկու ծայրում էլ ամուր միացված լինի, ծալված կամ վնասված չլինի",
     "advice.close_downloads_torrents": "Փակիր download-ները, torrent-ները, stream-ները",
     "advice.close_downloads": "Փակիր download-ները և stream-ները",
+    "advice.close_downloads_everywhere": (
+        "Փակիր download-ները, update-ները և stream-ները տան բոլոր սարքերում, հետո նորից ստուգիր"
+    ),
     "advice.restart_router": "Վերագործարկիր router-ը",
     "advice.report_if_loss_on_cable": "Եթե cable-ով էլ է կորուստ, {report_to_isp}",
+    "advice.report_if_same_on_cable": "Եթե cable-ով էլ է նույնը, {report_to_isp}",
     "advice.nearest_region": (
         "Dota-ի matchmaking-ում ընտրիր ամենամոտ region-ը (relay-ների ցուցակը տես «Valve-ի խաղային ցանց» տողում)"
     ),
