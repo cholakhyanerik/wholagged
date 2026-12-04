@@ -76,6 +76,11 @@ paths:
   `entry.py` name rule (loaded with `importlib`, `wholagged.main` replaced), the spec's `wanted()` (read
   with `ast`, without PyInstaller's globals), one folder with two programs, and the `build` group; also
   both programs' `icon=` / `version=`, `version_numbers()` and the icon `datas`.
+- `test_msix.py` loads `packaging/windows/make_msix.py` with `importlib` and needs no Windows SDK: it parses the
+  filled-in manifest (capabilities, entry point, alias, tiles, languages, MinVersion, escaping), checks the logos
+  and `priconfig.xml`, and runs `main()` on a fake build folder with `sdk_tool` / `run` replaced (the layout,
+  strings outside it, the all-or-none identity, `--out` rules, refused files, links and non-x64 programs).
+  Its link test skips where the account may not create symbolic links (Windows without developer mode).
 - `test_net_helpers.py::test_every_system_dll_loads_from_system32_only` reads every package module with
   `ast` (so `gui.py` too, without Qt): no `ctypes.windll` / `cdll` / `oledll` / `pydll`, and every
   `WinDLL` / `CDLL` / `OleDLL` / `PyDLL` / `LoadLibrary` call passes `winmode=…LOAD_LIBRARY_SEARCH_SYSTEM32`.

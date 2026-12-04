@@ -119,6 +119,41 @@ paths:
     showing the box. Test the box with `Start-Process` (ShellExecute: no handles, like Explorer), read it
     with UI Automation, and close it with its OK button.
 
+## MSIX package (WL-82)
+- `packaging/windows/make_msix.py` packs PyInstaller's folder with the Windows SDK's newest `makepri` and
+  `makeappx` (about 33 MB), into a folder outside the repo:
+  `uv run python packaging/windows/make_msix.py --app <dir>/dist/wholagged --out <dir>/msix`
+- `msix/AppxManifest.xml` is a template with `{identity_name}`, `{publisher}`, `{publisher_display_name}`,
+  `{version}`, `{app_name}`, `{cli_program}`. The Store identity comes from Partner Center and is passed as
+  `--identity-name`, `--publisher`, `--publisher-display-name`, never committed: it can name the owner (rule 9).
+  All three or none (then the test identity `wholagged.LocalTest` / `CN=wholagged-local-test`); a missing or
+  empty one stops the build, since an unset CI variable is "". In CI they come from `vars`/`secrets` through
+  `env:`, never written into a workflow (public logs).
+- Values are escaped for a `"…"` attribute (`ATTRIBUTE`): `quoteattr` would switch to `'…'` and leave a `"`
+  raw, and a quoted CN (`CN="Acme, LLC"`) is a normal certificate subject.
+- `--out` must be outside the repo (the guard can't read a package or `resources.pri`, and blocks them by
+  name; `.gitignore` ignores them), must not overlap `--app`, and must be new, empty or marked `.make_msix`
+  by an earlier run: only then are its `layout/` and `strings/` cleared.
+- `--app` ships whole in a public package: only `.exe`, `.dll`, `.pyd`, `.zip` and `.png`, no links or
+  junctions, and `wholagged.exe` must be x64 (its PE `Machine`), as the manifest says. A new kind of file
+  from a new PyInstaller or Qt stops the build until it is reviewed and added to `APP_FILE_TYPES`.
+- makepri writes UTF-16 into a pipe: `decode()` makes its error log readable.
+- Capabilities: `internetClient` and `runFullTrust` (every packaged Win32 program needs it), nothing else.
+  The Start menu entry runs `wholagged.exe`; the app execution alias `wholagged-cli.exe` runs the console
+  program, whose own name makes `entry.py` add `--cli`. `test_msix.py` pins all of it.
+- Version: `msix_version()` = `__version__`'s three numbers and a 0 (the Store keeps the fourth for itself).
+- `resources.pri` (`msix/priconfig.xml`): one index at the project folder's root, with the RESW and folder
+  indexers, as a UWP project has it. Pitfall: separate indexes per folder (`startIndexAt`) dropped the
+  `Assets/` prefix and the strings, and the manifest's `Assets\X.png` names only resolve as
+  `Files/Assets/X.png`. The description is `app.subtitle` from the three catalogues, written as
+  `Strings/<lang>/Resources.resw` beside a copy of the logos, outside the layout, so they aren't packed.
+  Check a build with `makepri dump /if <layout>/resources.pri /dt detailed`.
+- `makeappx pack` validates the manifest against its schema and every `ms-resource:` against the PRI; the
+  script shows the tools' file-by-file log only when they fail.
+- It signs nothing: Partner Center signs the Store's copy. A local install needs the signing certificate
+  trusted machine-wide (admin): with it only in `CurrentUser\TrustedPeople`, `Add-AppxPackage` fails with
+  `0x800B0109`, and an unsigned package with programs needs admin too. Hence WL-115 on a hosted runner.
+
 ## App icon (WL-76)
 - `packaging/icon/wholagged.svg` is the one source: a white "w" (a ping graph) on an accent `#c8402e`
   rounded square. Keep it hand-written: no editor metadata, `<image>` or `href` (`test_icons.py`).

@@ -39,7 +39,8 @@ tests/         offline tests; fakes.py (FakeNet) replaces the network
 alias/dota-netcheck/  the package for the old name: no code, only installs wholagged; release.yml builds both
 packaging/icon/       wholagged.svg, the one source of every icon file; make_icons.py renders them
 packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged.exe + wholagged-cli.exe), entry.py,
-                      wholagged.ico; msix/Assets/ (the Store package's logos)
+                      wholagged.ico; make_msix.py packs it into the Store's MSIX from msix/ (AppxManifest.xml
+                      template, priconfig.xml, Assets/ logos)
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json,
                package.json + package-lock.json (Wrangler, pinned)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
@@ -70,6 +71,7 @@ uv version --bump patch|minor        # then the same __version__ (__init__.py) a
 uv run --no-project python .claude/skills/cleanup/cleanup.py   # remove junk
 uv run python packaging/icon/make_icons.py   # after changing packaging/icon/wholagged.svg; commit what it writes
 uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --clean --distpath <dir>/dist --workpath <dir>/work   # Windows build, <dir> outside the repo
+uv run python packaging/windows/make_msix.py --app <dir>/dist/wholagged --out <dir>/msix   # the MSIX (Windows SDK); Store identity as arguments
 npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as locked; then from web/: node node_modules/wrangler/bin/wrangler.js deploy
 ```
 

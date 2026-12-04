@@ -241,9 +241,12 @@ tests/
   test_parsing.py     разбор ответов API Valve
   test_net_helpers.py обработка ошибок HTTP, команда ping, совпадение версий
   test_gateway.py     поиск адреса роутера на Windows, Linux и macOS
-  test_docs.py        команды установки из README есть в проверенном списке, а ссылки на языки и разделы работают
+  test_docs.py        команды из README и с сайта есть в проверенном списке, а ссылки на языки и разделы работают
+  test_web.py         сайт: заголовки безопасности, никаких скриптов, в политике конфиденциальности указаны все хосты
   test_alias.py       пакет dota-netcheck остаётся пустым алиасом
+  test_packaging.py   зависимости остаются на проверенной версии Qt
   test_windows_build.py сборка для Windows: две её программы, что в неё не входит, группа build
+  test_msix.py        пакет для Microsoft Store: его манифест, разрешения (capabilities) и логотипы
   test_icons.py       файлы иконок: их размеры, форматы и цвет
   test_i18n.py        поиск переводов, плейсхолдеры и запасные языки (fallback)
   test_gui.py         переключатель языка в окне (Windows, на платформе Qt offscreen)
@@ -252,7 +255,9 @@ tests/
 alias/dota-netcheck/  пакет dota-netcheck (старое название): только устанавливает wholagged
 packaging/icon/       иконка приложения: wholagged.svg (источник) и make_icons.py (рисует все размеры)
 packaging/windows/    сборка для Windows (PyInstaller): wholagged.exe и wholagged-cli.exe в одной папке,
-                      их .ico и логотипы для пакета Microsoft Store (msix/Assets/)
+                      их .ico и make_msix.py, который собирает из них пакет для Microsoft Store
+                      (msix/: манифест и логотипы)
+web/                  сайт на Cloudflare: политика конфиденциальности на трёх языках
 ```
 
 Заметки для разработки (на английском):

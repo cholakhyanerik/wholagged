@@ -238,9 +238,12 @@ tests/
   test_parsing.py     parsing of Valve's API responses
   test_net_helpers.py HTTP error handling, the ping command, version sync
   test_gateway.py     finding the router address on Windows, Linux and macOS
-  test_docs.py        README install commands are on a reviewed list; language links and anchors work
+  test_docs.py        README and website commands are on a reviewed list; language links and anchors work
+  test_web.py         the website: security headers, no scripts, the privacy policy names every host
   test_alias.py       the dota-netcheck package stays an empty alias
+  test_packaging.py   dependencies stay on the tested Qt version
   test_windows_build.py the Windows build: its two programs, what it leaves out, the build group
+  test_msix.py        the Microsoft Store package: its manifest, capabilities and logos
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
   test_gui.py         the window's language switcher (Windows, on Qt's offscreen platform)
@@ -249,7 +252,9 @@ tests/
 alias/dota-netcheck/  the dota-netcheck package (the old name): only installs wholagged
 packaging/icon/       the app icon: wholagged.svg (the source) and make_icons.py (renders every size)
 packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagged-cli.exe in one folder,
-                      their .ico, and the logos for the Microsoft Store package (msix/Assets/)
+                      their .ico, and make_msix.py, which packs them for the Microsoft Store (msix/: the
+                      manifest and the logos)
+web/                  the website on Cloudflare: the privacy policy in three languages
 ```
 
 Development notes:

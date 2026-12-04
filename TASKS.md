@@ -35,16 +35,27 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-82 · MSIX package
-`chore` · `P1` · `S` · STORE · depends on: —
-- [ ] manifest with only the `internetClient` capability, visual assets, installs and runs locally
-- [ ] the logos are `packaging/windows/msix/Assets/` (WL-76): their names carry MRT qualifiers (`scale-`,
-      `targetsize-`), so the package gets a `resources.pri` (`makepri`); `BackgroundColor="transparent"`,
-      because the icon has its own plate
-- [ ] packs WL-81's folder (`packaging/windows/wholagged.spec`): the Start menu entry runs `wholagged.exe`,
-      and an app execution alias makes `wholagged-cli` work in a terminal
-- [ ] installed on a Windows account that never had Python or uv: window, `wholagged-cli`, the `--lang`
-      message box
+### WL-83 · Release workflow
+`ci` · `P1` · `S` · STORE · depends on: —
+- [ ] builds the MSIX on `release: published` or `workflow_dispatch` only (not on every tag);
+      artifact `retention-days: 3`
+- [ ] after the PyInstaller build, fails when `opengl32sw.dll`, Qt's `translations/`, Qt's `plugins/tls/`
+      or an app-local UCRT came back, or the folder grows past its budget (about 80 MB): `tests/test_windows_build.py` pins only
+      the spec, not what a new PyInstaller or Qt actually ships
+- [ ] packs it with `make_msix.py` (its file-type check already stops anything new); the Store identity comes
+      from repository `vars`/`secrets` through `env:`, never written into the workflow (public logs)
+
+### WL-115 · Install the MSIX on a clean Windows and run it
+`test` · `P1` · `S` · STORE · depends on: WL-83
+Split from WL-82: installing a package needs its certificate trusted machine-wide (admin), and a PC that never
+had Python. A hosted Windows runner is both admin and throwaway.
+- [ ] a `workflow_dispatch`-only job (`.claude/rules/ci.md` budget): signs WL-83's MSIX with a throwaway
+      self-signed certificate made inside the job (publisher `CN=wholagged-local-test`, `make_msix.py`'s test
+      identity; its `.pfx` is never uploaded), trusts it in `LocalMachine\TrustedPeople`, `Add-AppxPackage`
+- [ ] with Python and uv off `PATH`: `wholagged-cli --lang en` through the app execution alias prints the
+      checks and a verdict in the calling terminal (no new console window) and its exit code comes through;
+      `wholagged.exe` from the Start menu entry (`shell:AppsFolder`) shows its window; a wrong `--lang` shows
+      the message box (UI Automation, then OK)
 
 ---
 
@@ -208,14 +219,6 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
 printed.
 - [ ] when the console belongs to this process alone (`GetConsoleProcessList` returns 1), wait for Enter
       after the verdict, with a translated prompt; never from a terminal or with redirected output
-
-### WL-83 · Release workflow
-`ci` · `P1` · `S` · STORE · depends on: WL-82, WL-2
-- [ ] builds the MSIX on `release: published` or `workflow_dispatch` only (not on every tag);
-      artifact `retention-days: 3`
-- [ ] after the PyInstaller build, fails when `opengl32sw.dll`, Qt's `translations/`, Qt's `plugins/tls/`
-      or an app-local UCRT came back, or the folder grows past its budget (about 80 MB): `tests/test_windows_build.py` pins only
-      the spec, not what a new PyInstaller or Qt actually ships
 
 ### WL-85 · Store listing texts and screenshots in AM/RU/EN
 `docs` · `P1` · `S` · STORE · depends on: —

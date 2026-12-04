@@ -238,9 +238,12 @@ tests/
   test_parsing.py     Valve-ի API պատասխանների parsing
   test_net_helpers.py HTTP սխալների մշակում, ping հրամանը, version-ի համաժամեցում
   test_gateway.py     router-ի հասցեի որոնում Windows-ում, Linux-ում և macOS-ում
-  test_docs.py        ստուգում է, որ README-ների տեղադրման հրամանները հաստատված ցուցակում են, իսկ լեզուների և բաժինների հղումները աշխատում են
+  test_docs.py        ստուգում է, որ README-ների և կայքի հրամանները հաստատված ցուցակում են, իսկ լեզուների և բաժինների հղումները աշխատում են
+  test_web.py         կայքը՝ security header-ներ, ոչ մի script, գաղտնիության քաղաքականությունը նշում է բոլոր host-երը
   test_alias.py       ստուգում է, որ dota-netcheck package-ը մնում է դատարկ alias
+  test_packaging.py   dependency-ները մնում են Qt-ի ստուգված տարբերակի վրա
   test_windows_build.py Windows build-ը՝ նրա երկու ծրագրերը, ինչ է դուրս թողնում, build խումբը
+  test_msix.py        Microsoft Store-ի package-ը՝ նրա manifest-ը, capability-ները և logo-ները
   test_icons.py       icon-ի ֆայլերը՝ նրանց չափերը, ձևաչափերը և գույնը
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ
   test_gui.py         պատուհանում լեզուն փոխելու կոճակները (Windows-ում, Qt-ի offscreen պլատֆորմով)
@@ -249,7 +252,9 @@ tests/
 alias/dota-netcheck/  dota-netcheck package-ը (հին անունը) միայն տեղադրում է wholagged-ը
 packaging/icon/       app-ի icon-ը՝ wholagged.svg (աղբյուրը) և make_icons.py (ստեղծում է բոլոր չափերը)
 packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagged-cli.exe մեկ թղթապանակում,
-                      նրանց .ico ֆայլը և Microsoft Store-ի package-ի logo-ները (msix/Assets/)
+                      նրանց .ico ֆայլը և make_msix.py-ը, որը դրանք փաթեթավորում է Microsoft Store-ի համար
+                      (msix/-ում՝ manifest-ը և logo-ները)
+web/                  կայքը Cloudflare-ում՝ գաղտնիության քաղաքականությունը երեք լեզվով
 ```
 
 Մշակման նշումներ (անգլերեն).

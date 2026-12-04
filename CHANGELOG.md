@@ -4,6 +4,19 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.3] - 2026-12-04
+
+### Added
+- For contributors: the Windows build can now be packed into an MSIX for the Microsoft Store. (WL-82)
+  - `packaging/windows/make_msix.py` packs the build folder with the Windows SDK. The package is set up so the
+    Start menu entry opens the window and `wholagged-cli` runs in any terminal through an app execution alias;
+    installing it on a clean Windows is tested next (WL-115).
+  - It refuses to pack anything that isn't part of the build, so nothing else can slip into the public
+    package.
+  - The package asks only for internet access (and the full-trust permission every desktop program needs),
+    shows the app's own icon on a transparent tile, and describes itself in English, Armenian and Russian.
+  - The Store identity from Partner Center is given when packing and never stored in the repository.
+
 ## [0.9.2] - 2026-12-04
 
 ### Added
@@ -490,6 +503,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.8.0...v0.9.0

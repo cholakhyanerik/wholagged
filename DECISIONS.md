@@ -5,6 +5,29 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-04
 
+- **WL-82 is split: the package is built and validated here, installing it is WL-115 (WL-82).** Installing
+  an MSIX needs its signing certificate trusted machine-wide, and an unsigned package with programs needs
+  admin too; this session has neither admin rights nor a Python-free account. A throwaway certificate in
+  `CurrentUser\TrustedPeople` was tried and refused (`0x800B0109`), then removed. A hosted Windows runner is
+  admin and throwaway, so the install test runs there after WL-83 builds the package in CI.
+- **The manifest asks for `runFullTrust` as well as `internetClient` (WL-82).** The card said "only
+  internetClient", but every packaged Win32 program (`EntryPoint="Windows.FullTrustApplication"`) must declare
+  `runFullTrust`; the Store accepts it for desktop apps. Nothing else is asked for, and `test_msix.py` pins it.
+  Running the app in an AppContainer instead (Win32 app isolation) would cut off `IcmpSendEcho` and the
+  routing table, which the checks need.
+- **The Store identity is passed when packing, never committed (WL-82).** Partner Center assigns the package
+  name and publisher, and the publisher display name is the account's name, which can be the owner's (rule 9).
+  Without them `make_msix.py` uses a test identity that can never collide with the Store's.
+- **The package's description is `app.subtitle`, in the three languages (WL-82).** The window already shows
+  that sentence and it is translated; reusing it keeps rule 14 without new strings. It reaches the package
+  through per-language `.resw` files in `resources.pri`.
+- **MinVersion is Windows 10 1809 (10.0.17763.0) (WL-82).** Qt 6 (PySide6 6.12) supports Windows 10 1809 and
+  later, and 1809 is the first version with full MSIX support, so an older Windows couldn't run the app anyway.
+  (The manifest's alias and transparent tiles alone would work from 1607.)
+- **`make_msix.py` refuses rather than guesses (WL-82 review and audit).** A half-given Store identity, an
+  `--out` inside the repo or overlapping `--app`, a non-empty `--out` it didn't make, a link or an unexpected
+  file type in the build folder, or a non-x64 program each stop the build with a message. Each would otherwise
+  fail late (at Partner Center, at launch) or ship something it shouldn't in a public package.
 - **The website deploys with Wrangler, pinned in `web/package.json`, not with `cf` (WL-84).** Cloudflare
   recommends its newer `cf` CLI for new projects, but `cf` is still in beta, keeps its own login and can't sign
   in from an unattended session, while Wrangler already has the owner's saved login and refreshes it by

@@ -42,3 +42,13 @@ htmlcov/
 # The website's tools (web/): installed by `npm ci`, and Wrangler's local state
 node_modules/
 .wrangler/
+
+# Store packages and resource indexes: build output, and a Store build carries the Partner Center identity in
+# forms the commit guard can't read (packaging/windows/make_msix.py refuses an --out inside the repo too)
+*.msix
+*.msixbundle
+*.msixupload
+*.appx
+*.appxbundle
+*.appxupload
+*.pri

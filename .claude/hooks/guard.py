@@ -65,6 +65,9 @@ SECRET_FILE_RE = re.compile(
     r"|\.(pem|key|pfx|p12|keystore|jks)$"
 )
 DOCUMENT_RE = re.compile(r"(?i)\.(pdf|docx?|xlsx?|xlsm|ods|odt|rtf|csv)$")
+# Store packages and resource indexes (WL-82): build output, and a Store build holds the Partner Center identity
+# compressed or in UTF-16, where the text scan can't see it.
+PACKAGE_RE = re.compile(r"(?i)\.(msix|msixbundle|msixupload|appx|appxbundle|appxupload|pri)$")
 
 PY_TOOLS = re.compile(r"^(pip|pip3|pip3\.\d+|pipx|pipenv|poetry|virtualenv|conda|mamba)$")
 PY_INTERPRETERS = re.compile(r"^(python|python3|python3\.\d+|pythonw|py)$")
@@ -176,6 +179,11 @@ def check_file_names(names: list[str], where: str) -> None:
             continue
         if SECRET_FILE_RE.search(name):
             raise Blocked(f"{where}: `{name}` looks like a secrets file and must not be committed. Add it to .gitignore.")
+        if PACKAGE_RE.search(name):
+            raise Blocked(
+                f"{where}: `{name}` is a Store package or resource index: build output that can carry the Partner "
+                "Center identity where the guard can't read it. Build into a folder outside the repo."
+            )
         if DOCUMENT_RE.search(name) and name not in allowed:
             raise Blocked(
                 f"{where}: `{name}` is a document or spreadsheet. These often hold private data, so they are not "

@@ -205,6 +205,10 @@ def test_secret_and_document_file_names():
     with pytest.raises(guard.Blocked):
         guard.check_file_names(["docs/invoice.pdf"], "test")
     guard.check_file_names(["docs/guide.md"], "test")
+    for name in ("msix/wholagged-0.9.3.0-x64.msix", "out/layout/resources.pri", "x.MsixUpload", "a.appxbundle"):
+        with pytest.raises(guard.Blocked, match="Store package"):
+            guard.check_file_names([name], "test")
+    guard.check_file_names(["packaging/windows/msix/priconfig.xml", "packaging/windows/msix/AppxManifest.xml"], "test")
 
 
 def test_push_scans_the_commits_it_publishes(monkeypatch):
