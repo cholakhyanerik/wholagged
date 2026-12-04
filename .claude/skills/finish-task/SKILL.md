@@ -29,7 +29,7 @@ translated READMEs).
 6. **README.md** (English) for any user-visible change: features, checks table, verdict rules, commands,
    known issues, platform table, project structure. Write short lists, not long paragraphs, and leave
    history ("since v0.x") to the CHANGELOG. Then have the `translator` subagent mirror the changes into
-   `README.hy.md` (and `README.ru.md` when it exists).
+   `README.hy.md` and `README.ru.md`.
 7. **CLAUDE.md and `.claude/rules/`** (rule 17). Record what this task taught, and remove anything that
    became false.
    - A new convention, feature detail or pitfall goes into the matching `.claude/rules/*.md` file. If none

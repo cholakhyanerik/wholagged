@@ -1,4 +1,4 @@
-**English** · [Հայերեն](README.hy.md)
+**English** · [Հայերեն](https://github.com/cholakhyanerik/wholagged/blob/main/README.hy.md) · [Русский](https://github.com/cholakhyanerik/wholagged/blob/main/README.ru.md)
 
 # wholagged
 
@@ -37,7 +37,7 @@ It runs on Windows; macOS and Linux support is in progress.
   - Armenian if Armenian is your Windows display language, your regional format, or one of the languages
     in Settings → Language (for example, because you type with the Armenian keyboard);
   - otherwise your system's display language decides: Russian for Russian, Belarusian, Kazakh and Kyrgyz,
-    English for everything else.
+    English for everything else;
   - the ՀԱՅ / РУС / ENG buttons at the top of the window switch it at any time, even during a check: the
     results, the verdict and the copied report follow;
   - `--lang hy`, `--lang ru` or `--lang en` picks it at start, for the window and for `--cli`.
@@ -236,7 +236,7 @@ tests/
   test_parsing.py     parsing of Valve's API responses
   test_net_helpers.py HTTP error handling, the ping command, version sync
   test_gateway.py     finding the router address on Windows, Linux and macOS
-  test_docs.py        README install commands are on a reviewed list
+  test_docs.py        README install commands are on a reviewed list; language links and anchors work
   test_alias.py       the dota-netcheck package stays an empty alias
   test_windows_build.py the Windows build: its two programs, what it leaves out, the build group
   test_icons.py       the icon files: their sizes, formats and colour

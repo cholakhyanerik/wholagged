@@ -10,8 +10,14 @@ paths:
 # Docs
 
 ## Languages
-- `README.md` (English) is the source. `README.hy.md` (and `README.ru.md`, WL-35) mirror it in every
+- `README.md` (English) is the source. `README.hy.md` and `README.ru.md` mirror it in every
   change (the `translator` subagent).
+- Line 1 of each is the language bar `English · Հայերեն · Русский`: its own language in bold, the others as
+  links. `README.md` links to GitHub's full URLs (it is also the PyPI page, where relative links lead
+  nowhere); the translations link relatively.
+- An in-page link uses the translated heading's GitHub anchor (lower case, punctuation dropped, spaces as
+  `-`): renaming a heading breaks the links to it. Keep headings plain text (no inline Markdown, links or
+  emoji), as the check models only those. `tests/test_docs.py` checks the bar and the anchors.
 - `alias/dota-netcheck/README.md` (its PyPI page) holds en, hy and ru in one file: change all three
   together (the `translator` subagent). PyPI renders no heading anchors, so no in-page language links.
 - `CLAUDE.md`, `CHANGELOG.md`, `TASKS.md`, `DECISIONS.md` and everything in `.claude/` are English only.

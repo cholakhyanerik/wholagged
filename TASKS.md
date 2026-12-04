@@ -35,10 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-35 · Russian README and language links in all READMEs
-`docs` · `P1` · `S` · I18N · depends on: WL-27
-- [ ] `README.ru.md` mirrors README.md; the language bar in all three files lists English · Հայերեն · Русский
-
 ### WL-84 · Privacy policy page on Cloudflare
 `docs` · `P1` · `S` · STORE · depends on: —
 - [ ] static page in AM/RU/EN ("the app collects no data") on Cloudflare (Workers static assets),
@@ -84,7 +80,7 @@ approval, and SHA pinning is a convention, not enforced.
 - [ ] settings listed in CLAUDE.md rule 9 and `.claude/rules/ci.md`
 
 ### WL-33 · Remember the chosen language
-`ux` · `P2` · `XS` · I18N · depends on: WL-32
+`ux` · `P2` · `XS` · I18N · depends on: —
 - [ ] stored with `QSettings`; an explicit `--lang` wins over the stored value
 
 ### WL-108 · Translated `--help`
@@ -228,7 +224,7 @@ printed.
       the spec, not what a new PyInstaller or Qt actually ships
 
 ### WL-85 · Store listing texts and screenshots in AM/RU/EN
-`docs` · `P1` · `S` · STORE · depends on: WL-35, WL-32
+`docs` · `P1` · `S` · STORE · depends on: —
 - [ ] any Store-listing logo Partner Center asks for (1:1 box art) rendered from `packaging/icon/wholagged.svg`
       by `make_icons.py`, not drawn again
 
@@ -271,7 +267,7 @@ is never executed by any test.
 `chore` · `P3` · `XS` · QUALITY · depends on: —
 README changes are mirrored by hand (the `translator` subagent); nothing catches a missed section or list.
 Found in WL-96.
-- [ ] a test compares `README.md` with `README.hy.md` (and `README.ru.md` once it exists): the same
+- [ ] a test compares `README.md` with `README.hy.md` and `README.ru.md`: the same
       number of `##` / `###` headings, table rows, code blocks and links, and identical code blocks
 - [ ] passes on the current files
 

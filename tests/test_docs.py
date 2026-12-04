@@ -133,9 +133,54 @@ def _used(markdown: str) -> set[str]:
     return {command for _, code, _ in _code(markdown) for command in _commands(code)}
 
 
-def test_both_readmes_are_checked():
+def test_every_readme_is_checked():
     checked = {readme.relative_to(ROOT).as_posix() for readme in READMES}
-    assert {"README.md", "README.hy.md", "alias/dota-netcheck/README.md"} <= checked
+    assert {"README.md", "README.hy.md", "README.ru.md", "alias/dota-netcheck/README.md"} <= checked
+
+
+# The repo's READMEs in the order of their language bar: (file, the language's own name).
+LANGUAGES = [("README.md", "English"), ("README.hy.md", "Հայերեն"), ("README.ru.md", "Русский")]
+# README.md is also the PyPI page, where a relative link leads nowhere: its bar links to GitHub.
+GITHUB_FILES = "https://github.com/cholakhyanerik/wholagged/blob/main/"
+
+
+@pytest.mark.parametrize("name", [name for name, _ in LANGUAGES])
+def test_language_bar_links_every_readme(name):
+    """Line 1 lists all three languages in one order: its own in bold, the others as links."""
+    base = GITHUB_FILES if name == "README.md" else ""
+    bar = " · ".join(f"**{own}**" if file == name else f"[{own}]({base}{file})" for file, own in LANGUAGES)
+    assert (ROOT / name).read_text(encoding="utf-8").split("\n", 1)[0] == bar
+
+
+def _anchors(markdown: str) -> set[str]:
+    """GitHub's heading ids for plain ATX headings (`## Title`, our READMEs' only kind): lower case, punctuation
+    dropped, spaces as `-`; a repeated id gets `-1`, `-2`… (github-slugger). Fenced code is skipped."""
+    text = re.sub(r"(?ms)^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1", "", markdown)
+    seen: dict[str, int] = {}
+    for heading in re.findall(r"^ {0,3}#{1,6} +(.+?) *#* *$", text, re.MULTILINE):
+        slug = base = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+        while slug in seen:
+            seen[base] += 1
+            slug = f"{base}-{seen[base]}"
+        seen[slug] = 0
+    return set(seen)
+
+
+@pytest.mark.parametrize("name", [name for name, _ in LANGUAGES])
+def test_in_page_links_point_at_a_heading(name):
+    """A translated heading changes its anchor: a link left on the English one goes nowhere."""
+    text = (ROOT / name).read_text(encoding="utf-8")
+    links = set(re.findall(r"\]\(#([^)\s]+)\)", text))
+    assert links, "no in-page link found"
+    assert not links - _anchors(text)
+
+
+def test_anchors_follow_github():
+    assert _anchors("## Known issues (fixes planned)\n## Պահանջներ\n## Поддержи проект!\n## A\n## A\n") == {
+        "known-issues-fixes-planned", "պահանջներ", "поддержи-проект", "a", "a-1",
+    }
+    assert _anchors("## A\n## A-1\n## A\n") == {"a", "a-1", "a-2"}  # as GitHub numbers them
+    assert _anchors("```text\n# not a heading\n```\n~~~~\n# nor this\n~~~~\n") == set()
 
 
 @pytest.mark.parametrize("pyproject", ["pyproject.toml", "alias/dota-netcheck/pyproject.toml"])

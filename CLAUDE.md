@@ -42,7 +42,7 @@ packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged
                       wholagged.ico; msix/Assets/ (the Store package's logos)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
 .github/       workflows/ci.yml (lint + tests), release.yml (PyPI, Trusted Publishing, on release: published)
-TASKS.md · CHANGELOG.md · DECISIONS.md · README.md + README.hy.md (README.ru.md planned)
+TASKS.md · CHANGELOG.md · DECISIONS.md · README.md + README.hy.md + README.ru.md
 ```
 
 - `run_checks()` runs `CHECKS` in order and returns `{key: CheckResult}`; checks with several targets

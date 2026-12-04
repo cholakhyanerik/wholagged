@@ -4,6 +4,16 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.1] - 2026-12-04
+
+### Added
+- The README is now in Russian too (`README.ru.md`), and the top of every README links to all three
+  languages: English · Հայերեն · Русский. (WL-35)
+
+### Fixed
+- The English README's language links work on PyPI too: they point at GitHub instead of a file PyPI doesn't
+  have. (WL-35)
+
 ## [0.9.0] - 2026-12-03
 
 ### Added
@@ -458,6 +468,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.7.0...v0.7.1

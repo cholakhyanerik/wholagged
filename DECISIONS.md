@@ -3,6 +3,22 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-04
+
+- **`README.md`'s language bar links to GitHub's full URLs; the translations link relatively (WL-35).**
+  `README.md` is also wholagged's PyPI page, where `README.hy.md` / `README.ru.md` are not files, so a relative
+  link there was a 404 for exactly the reader looking for another language. The full URL works on both sites.
+  The other relative links in `README.md` (LICENSE, TASKS.md, `verdict.py`) stay as they are: they are for
+  contributors, who read the README on GitHub.
+- **The anchor check models GitHub's slugs, not every Markdown form (WL-35).** `_anchors()` in
+  `tests/test_docs.py` reads plain ATX headings and skips fenced code, which is all the READMEs use; its
+  results were checked against GitHub's Markdown API for Armenian, Cyrillic, punctuation and repeated
+  headings. A heading with inline Markdown or an emoji would need more; the rule in `docs.md` keeps headings
+  plain.
+- **`README.ru.md` follows the Russian UI's words** (the `translator` subagent): «Копировать отчёт»,
+  «Пропущено», «вывод» for the verdict, «файрвол» as the general word and «брандмауэр Windows» for Windows'
+  own, informal «ты» like the app.
+
 ## 2026-12-03
 
 - **The window shows every result and the verdict through `render()`, always (WL-32).** This revisits the

@@ -14,7 +14,7 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
    `uv lock --upgrade --python X.Y` on a scratch copy of the tree, or check that PyPI has wheels
    (PySide6 / shiboken6 are the usual blockers).
 3. If supported: `uv python pin X.Y`, set `requires-python = ">=X.Y"` in `pyproject.toml` and `alias/dota-netcheck/pyproject.toml`, `uv lock`,
-   `uv sync`, then update the Python badge and text in `README.md`, `README.hy.md` (and `README.ru.md`),
+   `uv sync`, then update the Python badge and text in `README.md`, `README.hy.md`, `README.ru.md`,
    and the Python version in `.github/workflows/*` if it is set there. ruff takes its target version from
    `requires-python`, so nothing else to change there.
 4. If not supported yet: keep the current pin, log it in `DECISIONS.md`, and add a `TASKS.md` card

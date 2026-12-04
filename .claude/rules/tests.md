@@ -62,6 +62,9 @@ paths:
   Markdown reader. Lookalikes use a typo (`dota-netchek`): the old name itself is allowed through uvx.
   A program keeps its path (a network share runs a remote file), and `# comment` is cut only after the
   line is split at `;` / `&` / `|` (cmd.exe and zsh don't read `#` as a comment).
+  It also checks each README's language bar (`LANGUAGES`, in the bar's order) and that every `](#anchor)`
+  link matches a heading's GitHub anchor (`_anchors()`: plain ATX headings, fenced code skipped, repeats
+  numbered like GitHub). A new language is one more `LANGUAGES` entry.
 - `test_alias.py` keeps `alias/dota-netcheck/` a no-code package at wholagged's version, with the same
   metadata, `[build-system]` and `LICENSE`.
 - `test_windows_build.py` pins the Windows build's inputs without building (`packaging/windows/`): the
