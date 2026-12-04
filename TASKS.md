@@ -298,3 +298,6 @@ Epics that get split into cards when they are pulled into a milestone.
 - **IPv6** checks next to IPv4.
 - **Light theme** that follows the OS.
 - **Cancel** button for a running check.
+- **Custom domain** for the website (Cloudflare Registrar), when the owner decides to buy one: point the
+  site at it, redirect the `workers.dev` address there, update the privacy-policy links in the READMEs and
+  the Store listing, and revisit HSTS `preload`.

@@ -5,6 +5,10 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-04
 
+- **The website stays on its free `workers.dev` address; a custom domain comes later (the owner's
+  decision).** The owner confirmed it after WL-84: the Store listing and the READMEs use
+  `https://wholagged.cholakhyanerik.workers.dev/privacy/`. A domain is a "Later" item on the board, and
+  moving to it is a DNS change plus a redirect.
 - **WL-82 is split: the package is built and validated here, installing it is WL-115 (WL-82).** Installing
   an MSIX needs its signing certificate trusted machine-wide, and an unsigned package with programs needs
   admin too; this session has neither admin rights nor a Python-free account. A throwaway certificate in
