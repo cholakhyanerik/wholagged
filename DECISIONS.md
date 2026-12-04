@@ -3,6 +3,21 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-05
+
+- **All three Store identity values are repository secrets, not `vars` (WL-116).** The publisher `CN=…` alone
+  would be harmless as a variable, but the package name and the display name carry the account's name, and
+  one kind of storage keeps WL-83's workflow simple. Secrets are masked in the public logs. The names are
+  `STORE_IDENTITY_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_DISPLAY_NAME`, after `make_msix.py`'s options.
+- **The Store product is an *MSIX or PWA app*, not a game (WL-116).** wholagged is a network utility; Partner
+  Center's game types add Xbox and game-rating steps it doesn't need. The owner reserved it that way.
+- **The values were checked before storing (WL-116).** `make_msix.py`'s `manifest()` rendered them into a
+  manifest that parses, with a valid package name; packing with makeappx is WL-83's job.
+- **No release for WL-116 (WL-116).** Nothing in the package changed; 0.9.4 is tagged in git like other
+  doc-only tasks (WL-106), and the next code release uploads it.
+- **The first Store submission is its own card, WL-117.** Reserving the name was the owner's part; pricing,
+  the age rating, the package and the listings come after WL-83, WL-85 and WL-115.
+
 ## 2026-12-04
 
 - **The website stays on its free `workers.dev` address; a custom domain comes later (the owner's

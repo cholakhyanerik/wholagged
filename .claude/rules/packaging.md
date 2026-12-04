@@ -127,8 +127,12 @@ paths:
   `{version}`, `{app_name}`, `{cli_program}`. The Store identity comes from Partner Center and is passed as
   `--identity-name`, `--publisher`, `--publisher-display-name`, never committed: it can name the owner (rule 9).
   All three or none (then the test identity `wholagged.LocalTest` / `CN=wholagged-local-test`); a missing or
-  empty one stops the build, since an unset CI variable is "". In CI they come from `vars`/`secrets` through
-  `env:`, never written into a workflow (public logs).
+  empty one stops the build, since an unset CI variable is "". In CI they come from the repository secrets
+  `STORE_IDENTITY_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_DISPLAY_NAME` through `env:`, never written
+  into a workflow (public logs).
+- The Store product is `wholagged`, an *MSIX or PWA app* (not a game) in Partner Center, Store ID
+  `9PLC0R4HZM6S`. Its *Product management* → *Product identity* page shows the three values; if they ever
+  change, set the secrets again with `gh secret set`.
 - Values are escaped for a `"…"` attribute (`ATTRIBUTE`): `quoteattr` would switch to `'…'` and leave a `"`
   raw, and a quoted CN (`CN="Acme, LLC"`) is a normal certificate subject.
 - `--out` must be outside the repo (the guard can't read a package or `resources.pri`, and blocks them by

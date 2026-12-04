@@ -16,7 +16,7 @@ or lags: *is it your internet, your provider, or Valve's servers?*
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.3.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **Status:** v0.9.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
 

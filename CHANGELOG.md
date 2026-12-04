@@ -4,6 +4,13 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.4] - 2026-12-05
+
+### Added
+- The name **wholagged** is reserved on the Microsoft Store. (WL-116)
+  - For contributors: the package identity Partner Center assigned is kept as repository secrets, ready for
+    the release workflow that builds the Store package (WL-83); it is still never written into the repository.
+
 ## [0.9.3] - 2026-12-04
 
 ### Added
@@ -503,6 +510,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.0...v0.9.1

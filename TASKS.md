@@ -43,7 +43,8 @@ _Nothing in progress._
       or an app-local UCRT came back, or the folder grows past its budget (about 80 MB): `tests/test_windows_build.py` pins only
       the spec, not what a new PyInstaller or Qt actually ships
 - [ ] packs it with `make_msix.py` (its file-type check already stops anything new); the Store identity comes
-      from repository `vars`/`secrets` through `env:`, never written into the workflow (public logs)
+      from the repository secrets `STORE_IDENTITY_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_DISPLAY_NAME`
+      through `env:`, never written into the workflow (public logs)
 
 ### WL-115 · Install the MSIX on a clean Windows and run it
 `test` · `P1` · `S` · STORE · depends on: WL-83
@@ -56,17 +57,6 @@ had Python. A hosted Windows runner is both admin and throwaway.
       checks and a verdict in the calling terminal (no new console window) and its exit code comes through;
       `wholagged.exe` from the Start menu entry (`shell:AppsFolder`) shows its window; a wrong `--lang` shows
       the message box (UI Automation, then OK)
-
-### WL-116 · Store identity from Partner Center
-`chore` · `P1` · `XS` · STORE · depends on: the owner's Partner Center account
-The package must carry the exact identity Partner Center gives the reserved name, or the Store refuses it.
-Only the owner can open the account (free; ID check), so the owner sends the three values in a session.
-- [ ] the owner: a developer account at developer.microsoft.com/store/register, the name `wholagged` reserved
-      (*Apps and games* → *New product* → *MSIX or PWA app*)
-- [ ] the owner sends `Package/Identity/Name`, `Package/Identity/Publisher` and
-      `Package/Properties/PublisherDisplayName` from *Product management* → *Product identity*
-- [ ] stored as GitHub Actions secrets with `gh secret set` (masked in the public logs; the display name can
-      be the owner's name), never in a repo file; WL-83's workflow reads them through `env:`
 
 ---
 
@@ -235,6 +225,18 @@ printed.
 `docs` · `P1` · `S` · STORE · depends on: —
 - [ ] any Store-listing logo Partner Center asks for (1:1 box art) rendered from `packaging/icon/wholagged.svg`
       by `make_icons.py`, not drawn again
+
+### WL-117 · First Store submission
+`chore` · `P1` · `S` · STORE · depends on: WL-83, WL-85, WL-115
+The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
+draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
+guides and fills in the texts.
+- [ ] *Pricing and availability*: free, all markets; *Properties*: category Utilities & tools, the privacy
+      URL `https://wholagged.cholakhyanerik.workers.dev/privacy/`
+- [ ] *Age ratings*: the IARC questionnaire (no user content, no purchases, no data shared)
+- [ ] *Packages*: WL-83's Store MSIX; *Submission options*: why the app needs `runFullTrust` (a restricted
+      capability): a desktop program that pings and reads the routing table
+- [ ] *Store listings* in en, hy and ru from WL-85, then submit for certification
 
 ### WL-86 · `--version` command-line option
 `feature` · `P3` · `XS` · STORE · depends on: —
