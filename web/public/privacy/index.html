@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · wholagged</title>
+<meta name="description" content="wholagged collects no personal data. What the app does on your network, and what stays on your computer.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/privacy/"><img src="/favicon.svg" alt="" width="36" height="36">wholagged</a>
+  <nav class="lang" aria-label="Language">
+    <a href="/privacy/" lang="en" hreflang="en" aria-current="page">English</a>
+    <a href="/hy/privacy/" lang="hy" hreflang="hy">Հայերեն</a>
+    <a href="/ru/privacy/" lang="ru" hreflang="ru">Русский</a>
+  </nav>
+</header>
+<main>
+<h1>Privacy policy</h1>
+<p class="updated">Last updated: 4 December 2026</p>
+<p class="lead"><strong>wholagged collects no personal data.</strong> It has no accounts, no analytics and no ads,
+and it sends nothing about you to its author or to anyone else.</p>
+
+<h2>What the app does when it runs a check</h2>
+<p>To find out where a problem is, each check sends a few small network requests:</p>
+<ul>
+  <li><strong>Your router:</strong> pings to the first device your connection passes through (normally your router),
+    which the app finds in your computer's routing table.</li>
+  <li><strong>Public internet services:</strong> a connection test to port 443 of 1.1.1.1 (Cloudflare), 8.8.8.8 (Google)
+    and 9.9.9.9 (Quad9), and pings to 1.1.1.1 and 8.8.8.8. The app only checks that these connections open: it sends
+    nothing over them.</li>
+  <li><strong>Your DNS:</strong> through the DNS server your computer already uses (often your provider's), lookups of
+    api.steampowered.com, steamcommunity.com and google.com, and of the Valve servers the app connects to.</li>
+  <li><strong>Valve:</strong> requests to Valve's public Steam Web API (api.steampowered.com), connection tests to Steam's
+    login servers (or, when their list can't be fetched, to store.steampowered.com, steamcommunity.com and
+    api.steampowered.com), and pings to Valve's game relays.</li>
+</ul>
+<p>These requests carry nothing about you: the web requests name only the app and its version, and the pings carry
+only fixed filler data (on Windows, the app's name). As with any connection, the servers see your IP address; what they do with it is covered by their own privacy
+policies (Valve, Cloudflare, Google, Quad9).</p>
+
+<h2>What stays on your computer</h2>
+<ul>
+  <li>The results and the verdict are shown in the window (or in the terminal). They are not saved to a file and not
+    sent anywhere, and the app keeps no history of earlier checks.</li>
+  <li>The report is made only when you click <em>Copy report</em>, which puts it on your clipboard. Where you paste it,
+    for example in a message to your provider, is up to you.</li>
+  <li>The report holds the check results (they name the Valve servers nearest to you, so they hint at your region),
+    the date and time with your time zone, your system's name and version (for
+    example, Windows 11) and the app's version. Your router's address is in it only when it is a private one (like
+    192.168.1.1); a public address would point to you, so it is never shown.</li>
+  <li>To pick its language, the app reads your computer's language settings. They never leave your computer.</li>
+</ul>
+
+<h2>What the app does not do</h2>
+<ul>
+  <li>no accounts and no sign-in; it never asks for your Steam login;</li>
+  <li>no analytics, telemetry or crash reports;</li>
+  <li>no ads and no tracking;</li>
+  <li>it doesn't read your files, your Steam account or other programs;</li>
+  <li>it doesn't need administrator rights;</li>
+  <li>it doesn't check for updates or update itself.</li>
+</ul>
+
+<h2>Links in the app</h2>
+<p>The steamstat.us and <em>Outage reports</em> (isdown.app) buttons open those sites in your browser, only when you
+click them. Their own privacy policies apply there.</p>
+
+<h2>Where you get the app</h2>
+<p>Wherever you download wholagged from (the Microsoft Store, PyPI or GitHub), that service handles the download under
+its own privacy policy; the app itself sends it nothing.</p>
+
+<h2>This website</h2>
+<p>This is a static page hosted on Cloudflare. It sets no cookies and runs no scripts or analytics. To deliver and
+protect the page, Cloudflare processes the technical data of each request, such as your IP address, under
+<a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</p>
+
+<h2>Children</h2>
+<p>The app collects no data from anyone, children included.</p>
+
+<h2>Changes to this policy</h2>
+<p>If the app ever starts to handle data differently, this page will change before the release that does so, with a
+new date at the top. Every earlier version is in the
+<a href="https://github.com/cholakhyanerik/wholagged/commits/main/web/public">project's history on GitHub</a>.</p>
+
+<h2>Contact</h2>
+<p>Questions about this policy: <a href="https://github.com/cholakhyanerik/wholagged/issues">open an issue on GitHub</a>.
+Issues are public, so don't put personal details in them.</p>
+</main>
+<footer>
+  <p><a href="https://github.com/cholakhyanerik/wholagged">wholagged on GitHub</a> · free for noncommercial use</p>
+</footer>
+</body>
+</html>

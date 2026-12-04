@@ -47,10 +47,14 @@ SECRET_PATTERNS = [
     (re.compile(r"\b[sr]k_live_[A-Za-z0-9]{20,}"), "Stripe live key"),
     (re.compile(r"\bpypi-AgE[A-Za-z0-9_-]{50,}"), "PyPI token"),
     (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Google API key"),
+    (re.compile(r"\bnpm_[A-Za-z0-9]{36}\b"), "npm token"),
+    (re.compile(r"(?i)\b(?:CLOUDFLARE|CF)_API_(?:TOKEN|KEY)\s*[:=]\s*['\"]?[A-Za-z0-9_-]{20,}"), "Cloudflare API token"),
     (
         re.compile(
-            r"(?i)\b(?:api[_-]?key|secret[_-]?key|client[_-]?secret|access[_-]?token|auth[_-]?token|password|passwd)"
-            r"\b\s*[:=]\s*['\"][^'\"\s]{12,}['\"]"
+            # `o?auth` and `refresh` without a leading \b: Wrangler's login file says `oauth_token = "…"`.
+            r"(?i)(?:\b(?:api[_-]?key|secret[_-]?key|client[_-]?secret|access[_-]?token|password|passwd)"
+            r"|(?:o?auth|refresh)[_-]?token)"
+            r"\b['\"]?\s*[:=]\s*['\"][^'\"\s]{12,}['\"]"  # `['\"]?`: a JSON key, `"authToken": "…"`
         ),
         "hard-coded credential",
     ),

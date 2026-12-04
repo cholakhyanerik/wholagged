@@ -4,6 +4,28 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.2] - 2026-12-04
+
+### Added
+- A privacy policy page, in English, Armenian and Russian: wholagged collects no personal data, and the page
+  lists exactly what the app contacts during a check and what stays on your computer. It is ready for the
+  Microsoft Store listing. (WL-84)
+  - English: https://wholagged.cholakhyanerik.workers.dev/privacy/
+  - Հայերեն: https://wholagged.cholakhyanerik.workers.dev/hy/privacy/
+  - Русский: https://wholagged.cholakhyanerik.workers.dev/ru/privacy/
+- The README links to the privacy policy, in each of its three languages. (WL-84)
+- For contributors: the website lives in `web/` (static files on Cloudflare, deployed with a pinned
+  Wrangler). (WL-84)
+  - Tests check its security headers, that its pages run no script and load nothing from elsewhere, that the
+    privacy policy names every host the app contacts, and that every command shown on it is on the same
+    reviewed list as the READMEs'.
+  - The cleanup script leaves `node_modules` alone; the session check reports a newer Wrangler; Claude Code's
+    guard also stops Wrangler, npm and Cloudflare tokens.
+
+### Changed
+- For contributors: the README command check reads a program written with `.exe` anywhere in inline code,
+  not only at its start, and the session check runs its probes at the same time. (WL-84)
+
 ## [0.9.1] - 2026-12-04
 
 ### Added
@@ -468,6 +490,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.7.1...v0.8.0

@@ -12,8 +12,10 @@ Prose and indented code blocks aren't read: show commands only as fenced or inli
 
 from __future__ import annotations
 
+import html
 import re
 import tomllib
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -21,6 +23,8 @@ import pytest
 ROOT = Path(__file__).parents[1]
 # The repo's READMEs, and the dota-netcheck package's, which is its PyPI page (WL-102).
 READMES = sorted(ROOT.glob("README*.md")) + sorted(ROOT.glob("alias/*/README*.md"))
+# The website's pages (web/public, WL-84): what a player may copy there is checked the same way.
+SITE_PAGES = sorted((ROOT / "web" / "public").rglob("*.html"))
 
 # Commands that install or download something. Lower case, one space between words, no comment.
 ALLOWED = frozenset({
@@ -59,7 +63,7 @@ KNOWN = ALLOWED | HARMLESS
 FETCHES = re.compile(
     r"(?<![\w.-])(?:uvw?x?|pipx?|pip3|git|gh|winget|choco|scoop|brew|apt(?:-get|itude)?|dnf|yum|zypper|pacman"
     r"|yay|paru|snap|flatpak|npx|npm|docker|msiexec|irm|iwr|iex|curl|wget|certutil|bitsadmin|new-object"
-    r"|start-bitstransfer|invoke-\w+|install-\w+)(?![\w.-])"
+    r"|start-bitstransfer|invoke-\w+|install-\w+)(?:\.exe)?(?![\w.-])"  # `uvx.exe` mid-text too
     r"|(?:uv|pip)_\w*(?:index|find_links)|--(?:default-|extra-)?index|--find-links"
     r"|(?:^|\s)(?:\\\\|//)\S"
 )
@@ -124,13 +128,77 @@ def _commands(code: str) -> list[str]:
     return [re.sub(r"^(\S+?)(?:\.exe)?(?= |$)", r"\1", part) for part in parts if part]
 
 
-def _unknown(markdown: str) -> list[tuple[int, str]]:
-    return [(number, command) for number, code, strict in _code(markdown) for command in _commands(code)
+class _HtmlCode(HTMLParser):
+    """The code on a web page, like `_code()`: each line of a `<pre>` (or `<xmp>`…) is strict (a command
+    block), and each other monospace element (`<code>`, `<kbd>`, `<samp>`…) is read like inline code, with
+    `<br>` as a line break. Entities are decoded first, so `uvx&#32;dota-netchek` is read as the browser
+    shows it. Prose isn't read, as in the READMEs: commands are shown only in code.
+
+    Sloppy markup can't hide a command: `<code/>` opens like `<code>`, as in a browser; a close tag lower in
+    the stack closes everything above it; a stray close tag is ignored (the element stays open); an element
+    still open at the end of the page is reported (strict, like a lone backtick), with its text. Every
+    element reports its own text, and its parent's text gets it too, between line breaks, so `x` + `uvx …`
+    never runs together as `xuvx …`.
+    """
+
+    CODE = frozenset({"pre", "code", "kbd", "samp", "tt", "var", "xmp", "listing", "plaintext"})  # shown monospace
+    STRICT = frozenset({"pre", "xmp", "listing", "plaintext"})  # blocks: a line each, like a command block
+
+    def __init__(self, page: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self.found: list[tuple[int, str, bool]] = []
+        self._open: list[tuple[str, int, list[str]]] = []  # (tag, line, text so far) of each open element
+        self.feed(page)
+        self.close()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in self.CODE:
+            self._open.append((tag, self.getpos()[0], []))
+        elif tag == "br":
+            self.handle_data("\n")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # A browser ignores the `/` of `<code/>`: the element opens like any other and stays open.
+        self.handle_starttag(tag, attrs)
+
+    def handle_data(self, data: str) -> None:
+        if self._open:
+            self._open[-1][2].append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        depth = next((i for i in reversed(range(len(self._open))) if self._open[i][0] == tag), None)
+        while depth is not None and len(self._open) > depth:
+            self._pop()
+
+    def close(self) -> None:
+        super().close()
+        while self._open:
+            tag, line, _ = self._open[-1]
+            self.found.append((line, f"unclosed <{tag}> (close every code element)", True))
+            self._pop()
+
+    def _pop(self) -> None:
+        tag, line, parts = self._open.pop()
+        text = "".join(parts)
+        if tag in self.STRICT:
+            self.found.extend((line + i, code, True) for i, code in enumerate(text.split("\n")) if code.strip())
+        else:
+            self.found.append((line, text, False))
+        if self._open:
+            self._open[-1][2].extend(("\n", text, "\n"))
+
+
+def _found(text: str, *, page: bool = False) -> list[tuple[int, str, bool]]:
+    return _HtmlCode(text).found if page else _code(text)
+
+
+def _unknown(text: str, *, page: bool = False) -> list[tuple[int, str]]:
+    return [(number, command) for number, code, strict in _found(text, page=page) for command in _commands(code)
             if command not in KNOWN and (strict or FETCHES.search(command))]
 
 
-def _used(markdown: str) -> set[str]:
-    return {command for _, code, _ in _code(markdown) for command in _commands(code)}
+def _used(text: str, *, page: bool = False) -> set[str]:
+    return {command for _, code, _ in _found(text, page=page) for command in _commands(code)}
 
 
 def test_every_readme_is_checked():
@@ -201,9 +269,21 @@ def test_readme_commands_are_on_the_reviewed_list(readme):
 
 
 def test_every_listed_command_is_still_used():
-    """A list entry no README needs any more would stay allowed silently."""
-    used = set().union(*(_used(readme.read_text(encoding="utf-8")) for readme in READMES))
+    """A list entry no README or web page needs any more would stay allowed silently."""
+    used = set().union(*(_used(readme.read_text(encoding="utf-8")) for readme in READMES),
+                       *(_used(page.read_text(encoding="utf-8"), page=True) for page in SITE_PAGES))
     assert not KNOWN - used
+
+
+@pytest.mark.parametrize("page", SITE_PAGES, ids=lambda page: page.relative_to(ROOT).as_posix())
+def test_site_commands_are_on_the_reviewed_list(page):
+    name = page.relative_to(ROOT).as_posix()
+    bad = [f"{name}:{number}: {command}" for number, command in _unknown(page.read_text(encoding="utf-8"), page=True)]
+    assert not bad, "Commands on the website that aren't in ALLOWED or HARMLESS (check what each fetches):\n" + "\n".join(bad)
+
+
+def test_the_website_is_checked():
+    assert any(page.name == "index.html" and page.parent.name == "privacy" for page in SITE_PAGES)
 
 
 BAD = [
@@ -261,6 +341,28 @@ def test_guard_flags_commands_that_fetch_other_code(markdown, command):
     assert _unknown(markdown.format(command)), command
 
 
+@pytest.mark.parametrize("command", BAD)
+@pytest.mark.parametrize(
+    "page",
+    ["<pre>{}</pre>", "<pre><code class=\"language-powershell\">{}</code></pre>", "<p>Run <code>{}</code> now.</p>",
+     "<p>Press <kbd>{}</kbd></p>", "<p><samp><b>{}</b></samp></p>",
+     # sloppy markup a browser still shows as code
+     "<p>Run <code>{}</p>", "<pre>{}", "<code>{}</kbd>", "<p><code>x</p><p><code>{}</code></p>", "<kbd><kbd>x</kbd> {}</kbd>",
+     "<kbd><kbd>Win</kbd>{}</kbd>", "<code/>{}</code>", "<pre/>{}</pre>", "<div><pre>{}</div>",
+     "<code>echo hi<br>{}</code>", "<p><tt>{}</tt></p>", "<xmp>{}</xmp>"],
+    ids=["pre", "pre code", "code", "kbd", "samp", "unclosed code", "unclosed pre", "wrong close", "code in code",
+         "kbd in kbd", "keys then command", "self-closed code", "self-closed pre", "pre closed by div",
+         "br in code", "tt", "xmp"],
+)
+def test_guard_flags_commands_on_a_web_page(page, command):
+    assert _unknown(page.format(html.escape(command, quote=False)), page=True), command
+
+
+def test_web_page_entities_are_decoded_before_the_check():
+    assert _unknown("<p><code>uvx&#32;dota&#x2d;netchek</code></p>", page=True) == [(1, "uvx dota-netchek")]
+    assert _unknown("<pre>\nuvx wholagged\nuvx dota-netchek\n</pre>", page=True) == [(3, "uvx dota-netchek")]
+
+
 @pytest.mark.parametrize(
     "command",
     [
@@ -276,6 +378,7 @@ def test_guard_flags_commands_that_fetch_other_code(markdown, command):
 def test_guard_accepts_listed_commands(command):
     assert _unknown(f"```powershell\n{command}\n```") == []
     assert _unknown(f"Run `{command}` now.") == []
+    assert _unknown(f"<pre>{command}</pre><p><code>{command}</code></p>", page=True) == []
 
 
 @pytest.mark.parametrize("code", ["uv.lock", "pyproject.toml", ".python-version", "steam.exe", "ipconfig /flushdns"])
@@ -311,3 +414,8 @@ def test_fences_close_like_commonmark():
     assert (3, "uvx dota-netchek") in _unknown(not_closed)
     other_mark = "~~~\n```\n~~~\nuvx wholagged\n"
     assert _unknown(other_mark) == [(2, "```")]  # a ``` line inside a ~~~ block is code, not its end
+
+
+def test_a_program_with_exe_is_caught_mid_text():
+    """Inline code needn't start with the program: `uvx.exe` later in the text is a fetch too."""
+    assert _unknown(r"Run `x C:\tools\uvx.exe dota-netchek` now.") == [(1, r"x c:\tools\uvx.exe dota-netchek")]

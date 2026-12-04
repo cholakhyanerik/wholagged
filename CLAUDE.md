@@ -40,6 +40,8 @@ alias/dota-netcheck/  the package for the old name: no code, only installs whola
 packaging/icon/       wholagged.svg, the one source of every icon file; make_icons.py renders them
 packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged.exe + wholagged-cli.exe), entry.py,
                       wholagged.ico; msix/Assets/ (the Store package's logos)
+web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json,
+               package.json + package-lock.json (Wrangler, pinned)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
 .github/       workflows/ci.yml (lint + tests), release.yml (PyPI, Trusted Publishing, on release: published)
 TASKS.md · CHANGELOG.md · DECISIONS.md · README.md + README.hy.md + README.ru.md
@@ -68,6 +70,7 @@ uv version --bump patch|minor        # then the same __version__ (__init__.py) a
 uv run --no-project python .claude/skills/cleanup/cleanup.py   # remove junk
 uv run python packaging/icon/make_icons.py   # after changing packaging/icon/wholagged.svg; commit what it writes
 uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --clean --distpath <dir>/dist --workpath <dir>/work   # Windows build, <dir> outside the repo
+npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as locked; then from web/: node node_modules/wrangler/bin/wrangler.js deploy
 ```
 
 ## The owner's rules (always follow)
@@ -125,7 +128,7 @@ uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --
     cards. *Why:* one consistent look. Details: `.claude/rules/gui.md`.
 16. **Web means Cloudflare.** Any web part (site, download page, privacy policy, API, update feed, licence
     server) is hosted on Cloudflare (Workers with static assets, D1/KV/R2, DNS, Registrar for domains).
-    *Why:* one provider for hosting, data and domains.
+    *Why:* one provider for hosting, data and domains. Details: `.claude/rules/web.md`.
 17. **CLAUDE.md stays short:** about 200 lines, 400 at most.
     *Why:* it loads into every session in full; a long file eats context and its rules are followed worse.
     - Here: only these rules with the same numbers (what and why), the architecture and pointers.
@@ -161,6 +164,7 @@ uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --
 | `ci.md` | `.github/**` | what CI runs, budget, security |
 | `claude-tooling.md` | `.claude/**`, `CLAUDE.md`, hook tests | hooks, agents, rules-file format |
 | `docs.md` | READMEs, CHANGELOG, TASKS, DECISIONS | doc languages and style |
+| `web.md` | `web/**`, `test_web.py` | the Cloudflare site: Wrangler, deploy, headers, pages, keeping the privacy policy true |
 
 ## Claude Code tooling in `.claude/`
 
@@ -178,4 +182,4 @@ uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --
 | hook | `session_start.py` | SessionStart: Python, deps, uv_build, leftovers, last CI run, CLAUDE.md size, next tasks |
 | hook | `guard.py` | PreToolUse: blocks non-uv Python tooling, lost-work git commands, force pushes, dangerous deletes, running downloads, secrets and private data; asks before private data goes to an external tool |
 | hook | `post_edit_lint.py` | PostToolUse: ruff on every edited `.py` file |
-| hook | `stop_check.py` | Stop: tests + ruff if code, CLAUDE.md, rules or a README changed; reminds to ship unshipped work |
+| hook | `stop_check.py` | Stop: tests + ruff if code, CLAUDE.md, rules, a README, packaging or the website changed; reminds to ship unshipped work |

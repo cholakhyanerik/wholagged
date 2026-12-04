@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="hy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Գաղտնիության քաղաքականություն · wholagged</title>
+<meta name="description" content="wholagged-ը ոչ մի անձնական տվյալ չի հավաքում։ Ինչ է անում app-ը քո ցանցում, և ինչ է մնում քո համակարգչում։">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/hy/privacy/"><img src="/favicon.svg" alt="" width="36" height="36">wholagged</a>
+  <nav class="lang" aria-label="Լեզու">
+    <a href="/privacy/" lang="en" hreflang="en">English</a>
+    <a href="/hy/privacy/" lang="hy" hreflang="hy" aria-current="page">Հայերեն</a>
+    <a href="/ru/privacy/" lang="ru" hreflang="ru">Русский</a>
+  </nav>
+</header>
+<main>
+<h1>Գաղտնիության քաղաքականություն</h1>
+<p class="updated">Վերջին թարմացում՝ 2026 թ. դեկտեմբերի 4</p>
+<p class="lead"><strong>wholagged-ը ոչ մի անձնական տվյալ չի հավաքում։</strong> Այն չունի account-ներ, analytics կամ գովազդ
+և քո մասին ոչինչ չի ուղարկում ո՛չ իր հեղինակին, ո՛չ էլ որևէ ուրիշի։</p>
+
+<h2>Ինչ է անում app-ը ստուգման ժամանակ</h2>
+<p>Խնդրի տեղը գտնելու համար ամեն ստուգում ուղարկում է մի քանի փոքր ցանցային հարցում.</p>
+<ul>
+  <li><strong>Քո router-ը.</strong> ping դեպի առաջին սարքը, որով անցնում է քո կապը (սովորաբար դա քո router-ն է).
+    app-ն այն գտնում է քո համակարգչի routing table-ում։</li>
+  <li><strong>Հանրային internet ծառայություններ.</strong> կապի ստուգում 443 port-ով դեպի 1.1.1.1 (Cloudflare), 8.8.8.8 (Google)
+    և 9.9.9.9 (Quad9), և ping դեպի 1.1.1.1 ու 8.8.8.8։ App-ը միայն ստուգում է, որ այդ կապերը բացվում են. դրանցով
+    ոչինչ չի ուղարկում։</li>
+  <li><strong>Քո DNS-ը.</strong> այն DNS սերվերով, որը քո համակարգիչն արդեն օգտագործում է (հաճախ՝ provider-ինը),
+    api.steampowered.com, steamcommunity.com և google.com հասցեների, ինչպես նաև Valve-ի այն սերվերների հասցեների
+    լուծում, որոնց միանում է app-ը։</li>
+  <li><strong>Valve.</strong> հարցումներ Valve-ի հանրային Steam Web API-ին (api.steampowered.com), կապի ստուգում դեպի Steam-ի
+    login սերվերները (կամ, եթե դրանց ցուցակը չի ստացվում, դեպի store.steampowered.com, steamcommunity.com և
+    api.steampowered.com) և ping դեպի Valve-ի խաղային relay-ները։</li>
+</ul>
+<p>Այս հարցումները քո մասին ոչինչ չեն պարունակում. web հարցումներում նշված են միայն app-ի անունը և տարբերակը, իսկ
+ping-ում՝ միայն անփոփոխ լրացնող տվյալներ (Windows-ում՝ app-ի անունը)։ Ինչպես
+ցանկացած կապի դեպքում, սերվերները տեսնում են քո IP հասցեն. թե ինչ են նրանք անում դրա հետ, կարգավորվում է նրանց
+սեփական գաղտնիության քաղաքականություններով (Valve, Cloudflare, Google, Quad9)։</p>
+
+<h2>Ինչ է մնում քո համակարգչում</h2>
+<ul>
+  <li>Արդյունքները և եզրակացությունը ցույց են տրվում պատուհանում (կամ terminal-ում)։ Դրանք ֆայլում չեն պահվում և
+    ոչ մի տեղ չեն ուղարկվում, իսկ նախորդ ստուգումների պատմություն app-ը չի պահում։</li>
+  <li>Report-ը ստեղծվում է միայն այն ժամանակ, երբ սեղմում ես <em>Պատճենել report-ը</em> կոճակը, որն այն պատճենում է
+    քո clipboard-ում։ Թե որտեղ այն կտեղադրես, օրինակ՝ provider-ին գրած հաղորդագրության մեջ, որոշում ես դու։</li>
+  <li>Report-ը պարունակում է ստուգումների արդյունքները (դրանցում նշված են Valve-ի՝ քեզ ամենամոտ սերվերները, ուստի
+    դրանցից կարելի է կռահել քո տարածաշրջանը), ամսաթիվը, ժամը և քո ժամային գոտին, քո համակարգի անունն ու
+    տարբերակը (օրինակ՝ Windows 11) և app-ի տարբերակը։ Քո router-ի հասցեն դրանում հայտնվում է միայն այն դեպքում, երբ
+    այն private է (օրինակ՝ 192.168.1.1)։ Public հասցեն քեզ կմատներ, դրա համար այն երբեք ցույց չի տրվում։</li>
+  <li>Իր լեզուն ընտրելու համար app-ը կարդում է քո համակարգչի լեզվի կարգավորումները։ Դրանք երբեք դուրս չեն գալիս քո
+    համակարգչից։</li>
+</ul>
+
+<h2>Ինչ app-ը չի անում</h2>
+<ul>
+  <li>account-ներ և login չկան, և app-ը երբեք չի խնդրում քո Steam login-ը.</li>
+  <li>analytics, telemetry կամ crash report-ներ չկան.</li>
+  <li>գովազդ և հետագծում չկան.</li>
+  <li>այն չի կարդում քո ֆայլերը, քո Steam account-ը կամ այլ ծրագրեր.</li>
+  <li>դրան admin իրավունք պետք չէ.</li>
+  <li>այն չի ստուգում update-ներ և ինքն իրեն չի թարմացնում։</li>
+</ul>
+
+<h2>Հղումներ app-ում</h2>
+<p>steamstat.us և <em>Ուրիշների բողոքները</em> (isdown.app) կոճակներն այդ կայքերը բացում են քո browser-ում, միայն
+երբ սեղմում ես դրանք։ Այնտեղ գործում են նրանց սեփական գաղտնիության քաղաքականությունները։</p>
+
+<h2>Որտեղից ես ստանում app-ը</h2>
+<p>Որտեղից էլ ներբեռնես wholagged-ը (Microsoft Store, PyPI կամ GitHub), այդ ծառայությունը ներբեռնումը մշակում է իր
+գաղտնիության քաղաքականության համաձայն, իսկ app-ն ինքը նրան ոչինչ չի ուղարկում։</p>
+
+<h2>Այս կայքը</h2>
+<p>Սա ստատիկ էջ է՝ տեղակայված Cloudflare-ում։ Այն cookie-ներ չի տեղադրում և script-ներ կամ analytics չի գործարկում։ Էջը
+մատուցելու և պաշտպանելու համար Cloudflare-ը մշակում է ամեն հարցման տեխնիկական տվյալները, օրինակ՝ քո IP հասցեն,
+<a href="https://www.cloudflare.com/privacypolicy/">Cloudflare-ի գաղտնիության քաղաքականության</a> համաձայն։</p>
+
+<h2>Երեխաներ</h2>
+<p>App-ը ոչ մեկից տվյալներ չի հավաքում, այդ թվում՝ երեխաներից։</p>
+
+<h2>Այս քաղաքականության փոփոխությունները</h2>
+<p>Եթե app-ը երբևէ սկսի տվյալներն այլ կերպ մշակել, այս էջը կփոխվի մինչև այդ փոփոխությունը բերող թողարկումը, և վերևում
+կլինի նոր ամսաթիվ։ Ամեն նախորդ տարբերակ կա
+<a href="https://github.com/cholakhyanerik/wholagged/commits/main/web/public">GitHub-ում՝ նախագծի պատմության մեջ</a>։</p>
+
+<h2>Կապ</h2>
+<p>Այս քաղաքականության մասին հարցերի համար <a href="https://github.com/cholakhyanerik/wholagged/issues">բաց արա issue GitHub-ում</a>։
+Issue-ները public են, դրա համար դրանցում անձնական տվյալներ մի գրիր։</p>
+</main>
+<footer>
+  <p><a href="https://github.com/cholakhyanerik/wholagged">wholagged-ը GitHub-ում</a> · ոչ commercial օգտագործումն անվճար է</p>
+</footer>
+</body>
+</html>

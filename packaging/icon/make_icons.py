@@ -5,7 +5,8 @@
 It writes, and commits nothing itself:
 - `src/wholagged/icons/wholagged-<px>.png`: the window's and the taskbar's icon (`gui.app_icon()`);
 - `packaging/windows/wholagged.ico`: the icon of both programs of the Windows build (`wholagged.spec`);
-- `packaging/windows/msix/Assets/`: the MSIX logos for the Start menu, the taskbar and the Store (WL-82).
+- `packaging/windows/msix/Assets/`: the MSIX logos for the Start menu, the taskbar and the Store (WL-82);
+- `web/public/favicon.svg` (a copy of the source) and `favicon-32.png`: the website's icon (WL-84).
 
 The same SVG always gives the same bytes, so running it again without a change leaves git clean.
 """
@@ -45,6 +46,11 @@ STORE_ASSETS = {
     "Square150x150Logo.scale-100.png": (150, 0.66),
     "Square150x150Logo.scale-200.png": (300, 0.66),
 }
+
+WEB = ROOT / "web" / "public"
+# The website's favicon: the SVG itself, and a PNG for browsers without SVG icons.
+WEB_SVG = WEB / "favicon.svg"
+WEB_PNG = WEB / "favicon-32.png"
 
 
 def render(svg: QSvgRenderer, size: int, share: float = 1.0) -> QImage:
@@ -123,6 +129,8 @@ def main() -> int:
     write(ICO, ico([render(svg, px) for px in ICO_SIZES]))
     for name, (px, share) in STORE_ASSETS.items():
         write(STORE / name, png(render(svg, px, share)))
+    write(WEB_SVG, SOURCE.read_bytes())
+    write(WEB_PNG, png(render(svg, 32)))
     return 0
 
 

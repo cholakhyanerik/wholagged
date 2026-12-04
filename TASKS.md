@@ -35,14 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-84 · Privacy policy page on Cloudflare
-`docs` · `P1` · `S` · STORE · depends on: —
-- [ ] static page in AM/RU/EN ("the app collects no data") on Cloudflare (Workers static assets),
-      security headers set; URL ready for the Store listing
-- [ ] any install command on the site's pages goes through the same reviewed list as the READMEs
-      (`tests/test_docs.py`, WL-103 audit)
-- [ ] the app icon as the favicon (`packaging/icon/wholagged.svg`, plus a PNG fallback)
-
 ### WL-82 · MSIX package
 `chore` · `P1` · `S` · STORE · depends on: —
 - [ ] manifest with only the `internetClient` capability, visual assets, installs and runs locally
@@ -82,6 +74,8 @@ approval, and SHA pinning is a convention, not enforced.
 ### WL-33 · Remember the chosen language
 `ux` · `P2` · `XS` · I18N · depends on: —
 - [ ] stored with `QSettings`; an explicit `--lang` wins over the stored value
+- [ ] the privacy policy (`web/public/`, three languages, new date) says the language is stored on the computer
+      only; redeploy the site
 
 ### WL-108 · Translated `--help`
 `ux` · `P3` · `XS` · I18N · depends on: WL-31
@@ -270,6 +264,13 @@ Found in WL-96.
 - [ ] a test compares `README.md` with `README.hy.md` and `README.ru.md`: the same
       number of `##` / `###` headings, table rows, code blocks and links, and identical code blocks
 - [ ] passes on the current files
+
+### WL-114 · The guard stops npm and npx runs that could execute unreviewed code
+`security` · `P2` · `XS` · QUALITY · depends on: —
+Found in the WL-84 audit: the website's Wrangler runs with the owner's Cloudflare login, and `npx` falls back
+to a global, cached or `C:\node_modules` copy; npm install scripts run by default.
+- [ ] `guard.py` blocks `npx` (the rules use `node node_modules/wrangler/bin/wrangler.js`) and
+      `npm i|install|ci|add|update` without `--ignore-scripts`, also nested in `bash -c` / `powershell`; tests
 
 ### WL-93 · SECURITY.md
 `security` · `P2` · `XS` · QUALITY · depends on: —

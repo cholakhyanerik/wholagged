@@ -129,6 +129,8 @@ paths:
   - `packaging/windows/wholagged.ico`: 8 sizes, 32-bit bitmaps with an AND mask below 256 px, PNG at 256.
     Qt's own ICO writer saves one image per file, so `ico()` / `dib()` write the container.
   - `packaging/windows/msix/Assets/`: the MSIX logos, named with MRT qualifiers (WL-82 needs `makepri`).
+  - `web/public/favicon.svg` (a byte copy of the source) and `favicon-32.png` (the same bytes as the window's
+    32 px PNG): the website's icon (`.claude/rules/web.md`).
 - It deletes PNGs of sizes it no longer makes. The same SVG gives the same bytes (git stays clean); a Qt
   upgrade may change them, which is fine to commit.
 - PNGs hold only `IHDR`, `pHYs`, `IDAT`, `IEND`: no text chunk with a name or a path (public repo).

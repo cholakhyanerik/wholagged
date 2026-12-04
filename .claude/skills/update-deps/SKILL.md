@@ -41,6 +41,10 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
    (WL-82), Python's, OpenSSL's and Qt's security fixes reach players only through a rebuild and a release.
 
 ## 3. Build backend and tools
+- The website's Wrangler (`web/`, `.claude/rules/web.md`): `npm outdated --prefix web`; to update, in `web/`
+  run `npm install --save-dev --save-exact --ignore-scripts wrangler@<version>`, then `npm audit --prefix web`
+  (no known vulnerabilities), `npm audit signatures --prefix web` (valid registry signatures) and, from `web/`,
+  `node node_modules/wrangler/bin/wrangler.js deploy --dry-run`.
 - `uv --version`. `[build-system] requires` must be `uv_build>=<uv version>,<next minor>`
   (for example uv 0.13.9 → `uv_build>=0.13.9,<0.14.0`). This is the one table that is edited by hand, in
   `pyproject.toml` and in `alias/dota-netcheck/pyproject.toml` alike (`tests/test_alias.py`).

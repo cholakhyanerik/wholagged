@@ -1,7 +1,7 @@
 """SessionStart hook: what needs attention before work starts (CLAUDE.md rules 1, 2, 5, 8, 11, 17).
 
 Prints a short plain-text status that Claude Code adds to the session context:
-system Python vs the project pin, outdated dependencies, the uv build backend
+system Python vs the project pin, outdated dependencies (the website's Wrangler too), the uv build backend
 range, leftovers from the last session, the last CI run, the size of CLAUDE.md
 and the next tasks.
 It never fails the session: every probe has a timeout and degrades to a note.
@@ -15,6 +15,9 @@ import re
 import subprocess
 import sys
 import tomllib
+import urllib.request
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,6 +70,27 @@ def deps_status() -> str:
     if outdated:
         return "ACTION (rule 2): outdated dependencies: " + "; ".join(outdated) + ". Run /update-deps."
     return "Dependencies: up to date"
+
+
+WRANGLER_LATEST_URL = "https://registry.npmjs.org/wrangler/latest"
+
+
+def web_deps_status() -> str:
+    """The website's one tool: `web/package.json` pins Wrangler exactly; npm's newest is one small JSON."""
+    package = ROOT / "web" / "package.json"
+    if not package.exists():
+        return ""
+    pinned = json.loads(package.read_text(encoding="utf-8")).get("devDependencies", {}).get("wrangler", "")
+    if not re.fullmatch(r"\d+\.\d+\.\d+", pinned):
+        return f"ACTION (rule 2): web/package.json should pin wrangler exactly, not {pinned!r}. Run /update-deps."
+    try:
+        with urllib.request.urlopen(WRANGLER_LATEST_URL, timeout=10) as resp:
+            latest = str(json.loads(resp.read(1_000_000)).get("version", ""))  # a few kB; never read unbounded
+    except (OSError, ValueError, AttributeError):
+        return "Web dependencies: could not check (offline?)"
+    if re.fullmatch(r"\d+\.\d+\.\d+", latest) and ver(latest) > ver(pinned):
+        return f"ACTION (rule 2): the website's wrangler {pinned} is behind {latest} (web/). Run /update-deps."
+    return ""
 
 
 def build_backend_status() -> str:
@@ -150,17 +174,21 @@ def tasks_status() -> str:
     return "Tasks: " + ("; ".join(parts) if parts else "board is empty, plan the next milestone")
 
 
+def safe(probe: Callable[[], str]) -> str:
+    try:
+        return probe()
+    except Exception as exc:  # noqa: BLE001 - a broken probe must not break the session
+        return f"{probe.__name__}: failed ({type(exc).__name__})"
+
+
 def main() -> int:
     lines = ["[wholagged session check - .claude/hooks/session_start.py]"]
-    probes = (python_status, deps_status, build_backend_status, git_status, ci_status, private_guard_status, claude_md_status,
-              tasks_status)
-    for probe in probes:
-        try:
-            line = probe()
-        except Exception as exc:  # noqa: BLE001 - a broken probe must not break the session
-            line = f"{probe.__name__}: failed ({type(exc).__name__})"
-        if line:
-            lines.append("- " + line)
+    probes = (python_status, deps_status, web_deps_status, build_backend_status, git_status, ci_status,
+              private_guard_status, claude_md_status, tasks_status)
+    # All at once: the network probes wait on uv, npm and GitHub, and one after another their timeouts could
+    # add up past the hook's own limit, which would lose the whole status. The lines keep their order.
+    with ThreadPoolExecutor(max_workers=len(probes)) as pool:
+        lines += ["- " + line for line in pool.map(safe, probes) if line]
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 

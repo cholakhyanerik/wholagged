@@ -16,6 +16,7 @@ SVG = (ROOT / "packaging" / "icon" / "wholagged.svg").read_text(encoding="utf-8"
 ICO = (ROOT / "packaging" / "windows" / "wholagged.ico").read_bytes()
 WINDOW_ICONS = ROOT / "src" / "wholagged" / "icons"
 STORE = ROOT / "packaging" / "windows" / "msix" / "Assets"
+WEB = ROOT / "web" / "public"  # the website's favicons (WL-84)
 GUI = (ROOT / "src" / "wholagged" / "gui.py").read_text(encoding="utf-8")
 ACCENT = re.search(r'^ACCENT = "(#[0-9a-f]{6})"', GUI, re.MULTILINE)[1]
 
@@ -125,7 +126,7 @@ def png_chunks(data: bytes) -> list[bytes]:
 
 
 def all_pngs() -> list[tuple[str, bytes]]:
-    files = [*WINDOW_ICONS.glob("*.png"), *STORE.glob("*.png")]
+    files = [*WINDOW_ICONS.glob("*.png"), *STORE.glob("*.png"), WEB / "favicon-32.png"]
     return [(path.name, path.read_bytes()) for path in files] + [("wholagged.ico 256 px", ico_images()[256])]
 
 
@@ -153,3 +154,9 @@ def test_every_file_comes_from_one_run_of_the_generator():
     for px, data in window.items():
         assert (STORE / f"Square44x44Logo.targetsize-{px}.png").read_bytes() == data
         assert (STORE / f"Square44x44Logo.altform-unplated_targetsize-{px}.png").read_bytes() == data
+
+
+def test_the_website_favicons_are_the_app_icon():
+    """The SVG is the source itself; the PNG is the window's 32 px icon, from the same run."""
+    assert (WEB / "favicon.svg").read_text(encoding="utf-8") == SVG
+    assert (WEB / "favicon-32.png").read_bytes() == (WINDOW_ICONS / "wholagged-32.png").read_bytes()

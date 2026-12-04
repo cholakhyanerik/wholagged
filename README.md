@@ -43,6 +43,8 @@ It runs on Windows; macOS and Linux support is in progress.
   - `--lang hy`, `--lang ru` or `--lang en` picks it at start, for the window and for `--cli`.
 - **Quick links** to [steamstat.us](https://steamstat.us/) and [isdown.app](https://isdown.app/status/dota-2),
   to compare with what other players are seeing.
+- **No data collected.** The app sends nothing about you anywhere and keeps no history of checks: see the
+  [privacy policy](https://wholagged.cholakhyanerik.workers.dev/privacy/).
 
 ## Requirements
 

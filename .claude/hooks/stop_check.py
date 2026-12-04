@@ -1,6 +1,6 @@
 """Stop hook: don't end a turn with broken code or unshipped work (CLAUDE.md rules 4, 7, 8, 17).
 
-1. If Python code, pyproject.toml, uv.lock, CLAUDE.md, .claude/rules/, a README, alias/, LICENSE or packaging/
+1. If Python code, pyproject.toml, uv.lock, CLAUDE.md, .claude/rules/, a README, alias/, LICENSE, packaging/ or web/
    changed, or a file was deleted or renamed (a rules-file glob may now match nothing): run the tests and ruff.
    tests/test_claude_md.py checks CLAUDE.md and .claude/rules/; tests/test_docs.py the READMEs' commands;
    tests/test_alias.py the dota-netcheck package; tests/test_windows_build.py the Windows build's spec.
@@ -20,8 +20,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CODE_FILES = (".py", "pyproject.toml", "uv.lock")
 # rule 17 limits; README install commands; the dota-netcheck package (tests/test_alias.py, its README) and
-# the LICENSE it ships a copy of; the Windows build's spec (tests/test_windows_build.py)
-TESTED_DOCS = ("CLAUDE.md", ".claude/rules/", "README", "alias/", "LICENSE", "packaging/")
+# the LICENSE it ships a copy of; the Windows build's spec (tests/test_windows_build.py); the website
+# (tests/test_web.py and the site part of tests/test_docs.py)
+TESTED_DOCS = ("CLAUDE.md", ".claude/rules/", "README", "alias/", "LICENSE", "packaging/", "web/")
 
 
 def run(*args: str, timeout: float = 300) -> tuple[int, str]:

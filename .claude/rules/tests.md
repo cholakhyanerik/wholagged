@@ -65,6 +65,11 @@ paths:
   It also checks each README's language bar (`LANGUAGES`, in the bar's order) and that every `](#anchor)`
   link matches a heading's GitHub anchor (`_anchors()`: plain ATX headings, fenced code skipped, repeats
   numbered like GitHub). A new language is one more `LANGUAGES` entry.
+  The website's pages (`web/public/**/*.html`) go through the same lists: `_HtmlCode` reads each `<pre>` line
+  as a command block and `<code>` / `<kbd>` / `<samp>` as inline code, entities decoded first (`page=True`).
+- `test_web.py` checks the website offline: `_headers` (CSP `default-src 'none'` and the rest), that pages have
+  no script, inline style, form or outside resource, that site links lead to files, that hy/ru keep the English
+  page's tags in order, and that Wrangler is pinned and locked to registry.npmjs.org with sha512 hashes.
 - `test_alias.py` keeps `alias/dota-netcheck/` a no-code package at wholagged's version, with the same
   metadata, `[build-system]` and `LICENSE`.
 - `test_windows_build.py` pins the Windows build's inputs without building (`packaging/windows/`): the

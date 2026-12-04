@@ -1,7 +1,7 @@
 """Delete build/test leftovers and temp files from the repo (CLAUDE.md rule 10).
 
 Only removes known junk patterns that git does not track, and never touches
-.git or .venv. Untracked files that don't match a junk pattern are listed, not
+.git, .venv or node_modules. Untracked files that don't match a junk pattern are listed, not
 deleted: they may be new work. Stops without deleting anything if git fails.
 
     uv run --no-project python .claude/skills/cleanup/cleanup.py [--dry-run]
@@ -16,8 +16,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-KEEP = {".git", ".venv"}
-JUNK_DIRS = {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", "build", "dist", "htmlcov", "wheels"}
+# Never walked into: git, the venv, and the website's npm packages (`npm ci`), whose own `dist/` and `build/`
+# folders are code, not junk.
+KEEP = {".git", ".venv", "node_modules"}
+JUNK_DIRS = {
+    "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", "build", "dist", "htmlcov", "wheels",
+    ".wrangler",  # Wrangler's local state and temp files (web/)
+}
 JUNK_DIR_SUFFIXES = (".egg-info",)
 JUNK_FILES = {".coverage", "nul", "Thumbs.db", ".DS_Store"}
 JUNK_SUFFIXES = (".pyc", ".pyo", ".tmp", ".temp", ".bak", ".orig", ".rej", ".log", "~")

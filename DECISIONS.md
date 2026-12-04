@@ -5,6 +5,41 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-04
 
+- **The website deploys with Wrangler, pinned in `web/package.json`, not with `cf` (WL-84).** Cloudflare
+  recommends its newer `cf` CLI for new projects, but `cf` is still in beta, keeps its own login and can't sign
+  in from an unattended session, while Wrangler already has the owner's saved login and refreshes it by
+  itself. Wrangler is pinned exactly with a lockfile, installed with `npm ci --ignore-scripts` (a static
+  deploy needs no install scripts), and sends no telemetry from this project (`send_metrics: false`).
+  Revisit when `cf` is stable and an API token is set up for it.
+- **A static-assets-only Worker on its `workers.dev` address, for now (WL-84).** No Worker script means
+  `_headers` covers every response and there is no code to secure; no custom domain exists yet, and buying one
+  is the owner's call (a cost). The Store listing needs a URL that works, which `workers.dev` gives. Moving to
+  a custom domain later is a DNS change plus a redirect.
+- **URLs: `/privacy/` in English, `/hy/privacy/` and `/ru/privacy/` (WL-84).** Partner Center takes one
+  privacy URL for the app, so it gets the English page, and every page has the language bar. The language
+  prefix leaves room for later pages (a download page) in all three languages. `/`, `/hy` and `/ru` redirect
+  with 302 (not 301), so a later home page doesn't fight browsers' cached redirects.
+- **The CSP is `default-src 'none'` with only `style-src 'self'` and `img-src 'self'` (WL-84).** The pages need
+  nothing else; no script can run even if one were injected, and `test_web.py` keeps pages free of inline
+  styles, scripts and other origins so the policy never needs loosening.
+- **The privacy policy describes the code as it is, and changes before the code does (WL-84).** It names each
+  host the app contacts, what the report holds (date, time zone, OS) and that nothing is stored. The
+  `translator` subagent checked the draft against `checks.py`, `report.py` and `gui.py` and found the gaps
+  (a fallback Steam host, the report's time zone, a claim about stored settings that WL-33 hasn't made true
+  yet); the English was fixed first. WL-33's card now includes updating the policy.
+- **The website deploys with `node node_modules/wrangler/bin/wrangler.js deploy`, never `npx` (WL-84 audit).**
+  `npx --no-install` still falls back to a global, cached or `C:\node_modules` Wrangler, which would run with
+  the owner's Cloudflare login; the path runs only the locked file. `package.json` has no `npm run` scripts, so
+  there is one way to deploy. Making the guard enforce it is WL-114.
+- **Web pages are checked by allow-lists, and their prose isn't read for commands (WL-84 review and audit).**
+  `test_web.py` lists the tags a page may use and the outside sites it may link to, so a new tag or site is a
+  reviewed change. Commands go only in code elements, which `test_docs.py` reads (fail-closed on unclosed or
+  sloppy markup); prose isn't read, as in the READMEs, where reading it would flag words like "git" in text.
+- **HSTS keeps `includeSubDomains`, without `preload` (WL-84 audit).** On the `workers.dev` address it covers
+  only subdomains that don't exist. Revisit with a custom domain.
+- **The policy's contact is GitHub issues, with a warning that they are public (WL-84).** Rule 9 keeps the
+  owner's email and other details out of the repo; GitHub is the project's public channel already.
+
 - **`README.md`'s language bar links to GitHub's full URLs; the translations link relatively (WL-35).**
   `README.md` is also wholagged's PyPI page, where `README.hy.md` / `README.ru.md` are not files, so a relative
   link there was a 404 for exactly the reader looking for another language. The full URL works on both sites.
