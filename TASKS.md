@@ -57,6 +57,17 @@ had Python. A hosted Windows runner is both admin and throwaway.
       `wholagged.exe` from the Start menu entry (`shell:AppsFolder`) shows its window; a wrong `--lang` shows
       the message box (UI Automation, then OK)
 
+### WL-116 · Store identity from Partner Center
+`chore` · `P1` · `XS` · STORE · depends on: the owner's Partner Center account
+The package must carry the exact identity Partner Center gives the reserved name, or the Store refuses it.
+Only the owner can open the account (free; ID check), so the owner sends the three values in a session.
+- [ ] the owner: a developer account at developer.microsoft.com/store/register, the name `wholagged` reserved
+      (*Apps and games* → *New product* → *MSIX or PWA app*)
+- [ ] the owner sends `Package/Identity/Name`, `Package/Identity/Publisher` and
+      `Package/Properties/PublisherDisplayName` from *Product management* → *Product identity*
+- [ ] stored as GitHub Actions secrets with `gh secret set` (masked in the public logs; the display name can
+      be the owner's name), never in a repo file; WL-83's workflow reads them through `env:`
+
 ---
 
 ## Backlog (v1.0)
