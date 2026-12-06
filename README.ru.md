@@ -247,6 +247,7 @@ tests/
   test_packaging.py   зависимости остаются на проверенной версии Qt
   test_windows_build.py сборка для Windows: две её программы, что в неё не входит, группа build
   test_msix.py        пакет для Microsoft Store: его манифест, разрешения (capabilities) и логотипы
+  test_store_listing.py описание приложения в Microsoft Store: ограничения и правила магазина, одна и та же структура на всех языках
   test_workflows.py   workflow-файлы GitHub Actions: закреплённые версии actions, никаких секретов в скриптах
   test_icons.py       файлы иконок: их размеры, форматы и цвет
   test_i18n.py        поиск переводов, плейсхолдеры и запасные языки (fallback)
@@ -259,6 +260,7 @@ packaging/windows/    сборка для Windows (PyInstaller): wholagged.exe �
                       их .ico и make_msix.py, который собирает из них пакет для Microsoft Store
                       (msix/: манифест и логотипы); install_test.ps1 устанавливает пакет на машину CI и
                       запускает его
+packaging/store/      описание приложения в Microsoft Store на английском, армянском и русском
 web/                  сайт на Cloudflare: политика конфиденциальности на трёх языках
 ```
 

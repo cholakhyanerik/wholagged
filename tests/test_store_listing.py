@@ -1,0 +1,209 @@
+"""The Microsoft Store listing (WL-119): `packaging/store/<language>.md`, one per language the MSIX manifest declares,
+pasted into Partner Center field by field. Checked offline against Partner Center's limits and the Store policies."""
+
+from __future__ import annotations
+
+import importlib
+import re
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+import wholagged
+from wholagged.checks import CHECKS
+
+ROOT = Path(__file__).parents[1]
+STORE = ROOT / "packaging" / "store"
+MANIFEST = ROOT / "packaging" / "windows" / "msix" / "AppxManifest.xml"
+LICENSE = ROOT / "LICENSE"
+
+# Partner Center's Store listing fields, in the order of its page; each file has them in this order.
+FIELDS = (
+    "Description",
+    "Short description",
+    "Product features",
+    "Search terms",
+    "Copyright and trademark info",
+    "Additional license terms",
+)
+DESCRIPTION_MAX = 10_000
+SHORT_DESCRIPTION_SHOWN = 270  # the field takes 1000, but some Store views cut it at 270
+FEATURES_MAX, FEATURE_MAX = 20, 200
+# Store policy 10.1.3 allows seven terms; the per-term and word limits are Partner Center's older documented ones,
+# kept because they are the stricter reading.
+SEARCH_TERMS_MAX, SEARCH_TERM_MAX, SEARCH_WORDS_MAX = 7, 30, 21
+COPYRIGHT_MAX = 200
+LICENSE_TERMS_MAX = 10_000
+BULLET = "• "
+# Store policy 10.1.3: search terms name no other product (unless it is ours) and no price, in any of the scripts.
+OTHER_PRODUCTS = re.compile(
+    r"dota|steam|valve|counter-strike|\bcs\W?(?:2|go)\b|deadlock|windows"
+    r"|\bдот[аеуы]|\bстим(?!ул)|\bвалв|\bкс\s?(?:2|го)\b"  # not a bare "кс": it starts ordinary words
+    r"|դոտա|ստիմ|վալվ",
+    re.IGNORECASE,
+)
+# Whole English words ("freeze" is fine), Russian and Armenian stems, currency signs.
+PRICE_WORDS = re.compile(
+    r"\b(?:free|price|cheap|sale|discount)\b"
+    r"|\bбесплат|\bцен[аеуыо]?\b|\bскидк|\bдеш[её]в|\bруб"  # "цена", not "центр"
+    r"|անվճար|\bգին|զեղչ|էժան|դրամ"
+    r"|[$€£₽֏]",
+    re.IGNORECASE,
+)
+# Partner Center takes plain text: no URL (the description rules say so), no HTML and no Markdown.
+NOT_PLAIN = re.compile(
+    r"://|www\.|<[a-z/!]|[*_`]|\[[^]]*\]\("
+    r"|\b[\w-]+\.[^\W\d_]{2,}\b"  # a domain (steamstat.us, discord.gg) or a file name
+    r"|^(?:#{1,6} |[-+] )",  # a Markdown heading or list (the description's own bullets are "• ")
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _languages() -> list[str]:
+    root = ET.parse(MANIFEST).getroot()  # noqa: S314 - our own template
+    return [r.get("Language") for r in root.iter("{http://schemas.microsoft.com/appx/manifest/foundation/windows10}Resource")]
+
+
+LANGUAGES = _languages()
+
+
+def _fields(language: str) -> dict[str, str]:
+    """Each `## Field` heading and the one ```text block under it (the text to paste)."""
+    text = (STORE / f"{language}.md").read_text(encoding="utf-8")
+    parts = re.split(r"^## (.+)\n", text, flags=re.MULTILINE)
+    fields = {}
+    for heading, body in zip(parts[1::2], parts[2::2], strict=True):
+        blocks = re.findall(r"^```text\n(.*?)\n```$", body, flags=re.MULTILINE | re.DOTALL)
+        assert len(blocks) == 1, f"{language}.md: '{heading}' needs exactly one text block"
+        fields[heading] = blocks[0]
+    return fields
+
+
+def _lines(text: str) -> list[str]:
+    return text.split("\n")
+
+
+def _messages(language: str) -> dict[str, str]:
+    return importlib.import_module(f"wholagged.locales.{language.split('-')[0]}").MESSAGES
+
+
+def _shape(description: str) -> list[str]:
+    """The description's layout: a bullet, a blank line or a plain line, line by line."""
+    return ["bullet" if line.startswith(BULLET) else "blank" if not line else "text" for line in _lines(description)]
+
+
+def test_one_listing_for_each_language_of_the_package():
+    """Partner Center asks for a listing in every language the package declares, and only those."""
+    assert LANGUAGES == ["en-us", "hy-am", "ru-ru"]
+    assert sorted(path.stem for path in STORE.glob("*.md")) == sorted(LANGUAGES)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_listing_has_partner_centers_fields_in_order(language):
+    assert tuple(_fields(language)) == FIELDS
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_texts_fit_partner_centers_limits(language):
+    fields = _fields(language)
+    assert 0 < len(fields["Description"]) <= DESCRIPTION_MAX
+    assert 0 < len(fields["Short description"]) <= SHORT_DESCRIPTION_SHOWN
+    assert "\n" not in fields["Short description"]
+    features = _lines(fields["Product features"])
+    assert 0 < len(features) <= FEATURES_MAX
+    for feature in features:
+        assert 0 < len(feature) <= FEATURE_MAX, feature
+        assert feature == feature.strip() and not feature.startswith(("•", "-", "*")), feature  # the Store adds bullets
+    terms = _lines(fields["Search terms"])
+    assert 0 < len(terms) <= SEARCH_TERMS_MAX
+    assert all(0 < len(term) <= SEARCH_TERM_MAX and term == term.strip() for term in terms), terms
+    assert sum(len(term.split()) for term in terms) <= SEARCH_WORDS_MAX
+    assert len({term.casefold() for term in terms}) == len(terms)
+    assert 0 < len(fields["Copyright and trademark info"]) <= COPYRIGHT_MAX
+    assert 0 < len(fields["Additional license terms"]) <= LICENSE_TERMS_MAX
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_texts_are_plain_text_without_links(language):
+    for field, text in _fields(language).items():
+        assert not NOT_PLAIN.search(text), f"{language}.md, {field}: {NOT_PLAIN.search(text).group()!r}"
+        assert text == text.strip() and all(line == line.rstrip() for line in _lines(text)), field
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_search_terms_name_no_other_product_and_no_price(language):
+    for term in _lines(_fields(language)["Search terms"]):
+        assert not OTHER_PRODUCTS.search(term) and not PRICE_WORDS.search(term), term
+
+
+@pytest.mark.parametrize("term", ["Dota 2 lag", "дота лаги", "доту", "стим не работает", "դոտա 2", "ստիմ",
+                                  "csgo", "cs:go", "CS2 ping", "кс 2", "Windows ping"])
+def test_other_products_are_caught_in_every_script(term):
+    assert OTHER_PRODUCTS.search(term)
+
+
+@pytest.mark.parametrize("term", ["free ping test", "бесплатно", "цена", "дешёвый", "100 руб", "անվճար", "էժան", "$5"])
+def test_prices_are_caught_in_every_script(term):
+    assert PRICE_WORDS.search(term)
+
+
+@pytest.mark.parametrize("term", ["game freeze", "дата-центр", "стимул", "команда", "թիմ", "ping test"])
+def test_ordinary_words_pass(term):
+    assert not OTHER_PRODUCTS.search(term) and not PRICE_WORDS.search(term)
+
+
+@pytest.mark.parametrize("text", ["see discord.gg/x", "steamstat.us", "https://x", "<b>x</b>", "**x**", "*x*", "_x_",
+                                  "`x`", "[x](y)", "# Title", "- item"])
+def test_links_and_markup_are_caught(text):
+    assert NOT_PLAIN.search(text)
+
+
+@pytest.mark.parametrize("text", ["License 1.0.0", "Wi-Fi", "Տնային ցանց. ping", "т. е. пинг", "• bullet", "10–20"])
+def test_plain_text_passes(text):
+    assert not NOT_PLAIN.search(text)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_description_has_a_line_for_every_check(language):
+    """The first bullet list walks through the checks: a new check needs its line in every language."""
+    shape = _shape(_fields(language)["Description"])
+    assert "bullet" in shape, language
+    first = shape.index("bullet")
+    end = shape.index("blank", first) if "blank" in shape[first:] else len(shape)
+    assert shape[first:end] == ["bullet"] * len(CHECKS)
+
+
+def test_the_translations_keep_the_english_layout():
+    """The same paragraphs, bullets and features in every language, so no line is lost in translation."""
+    english = _fields("en-us")
+    for language in LANGUAGES:
+        fields = _fields(language)
+        assert _shape(fields["Description"]) == _shape(english["Description"]), language
+        assert len(_lines(fields["Product features"])) == len(_lines(english["Product features"])), language
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_listing_names_the_app_as_it_is(language):
+    """The app's name, the terminal program's command and the copy button's label as the app shows them."""
+    description = _fields(language)["Description"]
+    assert wholagged.APP_NAME in description
+    assert wholagged.CLI_PROGRAM.removesuffix(".exe") in description
+    assert _messages(language)["gui.copy_report"] in description
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_legal_lines_match_the_license(language):
+    """The copyright notice is the LICENSE's Required Notice; the license terms name the LICENSE itself and the
+    licenses of what the Windows build bundles (Python, Qt and PySide6, and OpenSSL among the libraries they bring),
+    which keep their own terms."""
+    text = LICENSE.read_text(encoding="utf-8")
+    notice = re.search(r"^Required Notice: (Copyright \(c\) \d{4} .+?) \(https://", text, flags=re.MULTILINE)
+    name = re.search(r"^# (PolyForm .+)$", text, flags=re.MULTILINE)
+    assert notice and name
+    fields = _fields(language)
+    assert fields["Copyright and trademark info"].startswith(f"{notice.group(1)}. ")
+    terms = fields["Additional license terms"]
+    assert name.group(1) in terms
+    bundled = ("Python", "PSF License", "Qt", "PySide6", "GNU LGPL", "OpenSSL", "Apache License 2.0")
+    assert all(part in terms for part in bundled), terms

@@ -41,6 +41,7 @@ packaging/icon/       wholagged.svg, the one source of every icon file; make_ico
 packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged.exe + wholagged-cli.exe), entry.py,
                       wholagged.ico; make_msix.py packs it into the Store's MSIX from msix/ (AppxManifest.xml
                       template, priconfig.xml, Assets/ logos); install_test.ps1 installs and runs it (CI runner only)
+packaging/store/      the Store listing pasted into Partner Center: en-us.md (source), hy-am.md, ru-ru.md
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json,
                package.json + package-lock.json (Wrangler, pinned)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
@@ -162,7 +163,7 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
 | `gui.md` | `gui.py` | threads, design tokens, UX principles, smoke test |
 | `i18n.md` | `src/wholagged/**/*.py`, `test_i18n.py` | `t()`, adding keys, tone and terms |
 | `python.md` | `**/*.py`, `pyproject.toml` | Python 3.15 style, ruff |
-| `packaging.md` | `pyproject.toml`, `uv.lock`, `.python-version`, `__init__.py`, `alias/**`, `packaging/**` | version, names, PyPI, the alias package, the Windows build, uv pitfalls |
+| `packaging.md` | `pyproject.toml`, `uv.lock`, `.python-version`, `__init__.py`, `alias/**`, `packaging/**` | version, names, PyPI, the alias package, the Windows build, the Store listing, uv pitfalls |
 | `tests.md` | `tests/**` | FakeNet, scenarios, pytest pitfalls |
 | `ci.md` | `.github/**` | what CI runs, budget, security |
 | `claude-tooling.md` | `.claude/**`, `CLAUDE.md`, hook tests | hooks, agents, rules-file format |

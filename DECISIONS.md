@@ -5,6 +5,30 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-06
 
+- **WL-85 is split into WL-119 (texts), WL-120 (screenshots) and WL-121 (the Store logo).** Texts in three
+  languages with a test, a screenshot script and a logo are more than one `S` card.
+- **The Store logo is a 300 × 300 app tile icon, not box art (WL-119).** The card asked for "1:1 box art", but
+  Microsoft Learn's *Screenshots and images* page says box art and poster art are for games and "do not apply to
+  apps"; for an app it "strongly recommends" the 1:1 app tile icon, which replaces the package's icon on Store pages.
+- **The listing is one Markdown file per manifest language, not Partner Center's CSV import (WL-119).** The import
+  needs a template exported from Partner Center, whose rows and ids aren't documented, and in WL-117 the owner is
+  in Partner Center anyway. A ```` ```text ```` block per field keeps the exact text and gives GitHub's copy
+  button; file names are the manifest's `<Resource Language>` codes, the languages Partner Center asks for.
+- **No Dota 2, Steam or Valve in the search terms (WL-119).** Store policy 10.1.3 forbids other products' titles
+  there. The description names them for what the app checks, with the trademark line, as the README does.
+- **The stricter limits where the current docs give none (WL-119).** Search terms 30 characters and 21 words in
+  all, copyright 200 characters: Partner Center's older documentation; the current pages state only "seven terms".
+  Staying under the stricter reading costs nothing.
+- **"What's new" and "Developed by" stay empty (WL-119).** Microsoft Learn says to leave "What's new" blank on the
+  first submission, and "Published by" shows the publisher display name anyway. The copyright line is the
+  LICENSE's Required Notice, which is already public; no other personal detail goes into the listing.
+- **The license terms carry LICENSE's "as is" clause and name the bundled licenses (WL-119 audit).** Partner
+  Center's field may be the only license text a Store customer sees, and the Windows build bundles Python (PSF)
+  and Qt / PySide6 (LGPL v3). No URL to the license: the field is plain text like the rest, and the package itself
+  is to carry the texts (the next fix in this session).
+- **No release for WL-119.** Nothing in the package changed; 0.9.7 is tagged in git like other doc-only tasks
+  (WL-116). The license texts the package must carry (WL-119 audit) change the package, so that fix gets its own
+  version and release, and WL-117 submits a package that has them.
 - **The install test runs on every Store run, releases included, not only by hand (WL-115).** The card said
   `workflow_dispatch` only, for the budget, but it measured about 20 s (3 s to pack, 17 s to install and run).
   On every release, each Store package that ships comes from a build that was installed and started, instead

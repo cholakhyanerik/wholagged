@@ -76,6 +76,9 @@ paths:
   `entry.py` name rule (loaded with `importlib`, `wholagged.main` replaced), the spec's `wanted()` (read
   with `ast`, without PyInstaller's globals), one folder with two programs, and the `build` group; also
   both programs' `icon=` / `version=`, `version_numbers()` and the icon `datas`.
+- `test_store_listing.py` reads `packaging/store/<language>.md` (the languages from the manifest template): each
+  `## Field` heading's one ```` ```text ```` block, against Partner Center's limits and the Store policy
+  (`.claude/rules/packaging.md`).
 - `test_msix.py` loads `packaging/windows/make_msix.py` with `importlib` and needs no Windows SDK: it parses the
   filled-in manifest (capabilities, entry point, alias, tiles, languages, MinVersion, escaping), checks the logos
   and `priconfig.xml`, and runs `main()` on a fake build folder with `sdk_tool` / `run` replaced (the layout,

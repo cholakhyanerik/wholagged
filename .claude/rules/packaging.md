@@ -200,6 +200,32 @@ paths:
   `Test-MessageBox (Start-Process <dist>\wholagged.exe -ArgumentList '--lang','xx' -PassThru)`.
 - Not covered: a PC without the Visual C++ runtime (every runner image has it).
 
+## Store listing (WL-119)
+- `packaging/store/<language>.md`: what Partner Center's *Store listings* page takes, one file per
+  `<Resource Language>` of the manifest (Partner Center asks for exactly those). `en-us.md` is the source;
+  `hy-am.md` and `ru-ru.md` mirror it (the `translator` subagent).
+- Each `## Field` heading names a Partner Center field; its one ```` ```text ```` block is pasted as it is
+  (GitHub's copy button). Headings and notes stay English, like Partner Center's own labels.
+- Plain text: no URL (Partner Center's rule for the description), HTML or Markdown in a block. The privacy
+  policy's URL goes into *Properties* (WL-117), never into the listing.
+- Store policy 10.1.3: at most 7 search terms, relevant, no price and no other product's title, so never
+  Dota 2, Steam or Valve there (the description may name them, with the trademark line).
+- Limits: description 10,000; short description 270 (the field takes 1,000, some views cut at 270); 20 features
+  of 200 (the Store adds the bullets); search terms 30 characters, 21 words in all (the older docs' stricter
+  reading); copyright 200. "What's new in this version" stays empty on the first submission.
+- Keep it true: the description repeats the privacy policy (no ads, no analytics, nothing sent about you) and
+  the LICENSE (noncommercial). Change them together.
+- The license terms are the only license a Store customer sees: the PolyForm grant, LICENSE's "as is" clause,
+  and what the Windows build bundles under its own license (Python: PSF; Qt and PySide6: LGPL v3; the libraries
+  they bring, such as OpenSSL: Apache 2.0). A new bundled library under another license is named there too.
+- Name a limitation where a claim depends on it: the Game Coordinator line says "checked indirectly", the
+  Wi-Fi-or-provider feature says "when your router answers ping" (Store policy 10.1).
+- `tests/test_store_listing.py` checks the fields and their order, the limits, the layout across languages, a
+  description bullet per check in `CHECKS`, `APP_NAME`, the alias and `gui.copy_report`'s label, and the legal
+  lines against `LICENSE`. A new check, a renamed button or a new UI language updates the listings too.
+- Partner Center's box art (1:1) and poster art (2:3) are for games only; an app's Store logo is the 300 × 300
+  app tile icon (WL-121).
+
 ## App icon (WL-76)
 - `packaging/icon/wholagged.svg` is the one source: a white "w" (a ping graph) on an accent `#c8402e`
   rounded square. Keep it hand-written: no editor metadata, `<image>` or `href` (`test_icons.py`).

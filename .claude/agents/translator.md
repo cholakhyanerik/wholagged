@@ -23,6 +23,13 @@ and English (`en`). Read `CLAUDE.md`, `.claude/rules/i18n.md` and `.claude/rules
   in the same short-list style. `alias/dota-netcheck/README.md` (the old name's PyPI page) has its English,
   Armenian and Russian parts in one file; keep them in step, with identical code blocks.
   CHANGELOG, CLAUDE.md, TASKS.md and DECISIONS.md are English only; never translate them.
+- Store listing: `packaging/store/en-us.md` is the source; `hy-am.md` and `ru-ru.md` mirror it. Translate only
+  the ```` ```text ```` blocks (what is pasted into Partner Center); the title's language name aside, headings
+  and notes stay English. Same description lines and bullets, same number of features; the copy button's label
+  as `gui.copy_report` has it. In the license terms, license and library names stay verbatim in Latin script
+  ("PolyForm Noncommercial License 1.0.0", "Python", "PSF License", "Qt", "PySide6", "GNU LGPL", "OpenSSL",
+  "Apache License 2.0"). `tests/test_store_listing.py` checks those names, the limits, the Store policy (search
+  terms: no other product's title in any script, no price) and the layout.
 
 ## Style
 - Address the user informally and directly, like the existing Armenian text (`դու`: «ստուգիր», «քո»);

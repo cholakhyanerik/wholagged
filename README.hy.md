@@ -244,6 +244,7 @@ tests/
   test_packaging.py   dependency-ները մնում են Qt-ի ստուգված տարբերակի վրա
   test_windows_build.py Windows build-ը՝ նրա երկու ծրագրերը, ինչ է դուրս թողնում, build խումբը
   test_msix.py        Microsoft Store-ի package-ը՝ նրա manifest-ը, capability-ները և logo-ները
+  test_store_listing.py Microsoft Store-ի listing-ը՝ Store-ի սահմանափակումներն ու կանոնները, նույն կառուցվածքը բոլոր լեզուներով
   test_workflows.py   GitHub Actions-ի workflow-ները՝ ամրագրված տարբերակով action-ներ, ոչ մի secret script-ում
   test_icons.py       icon-ի ֆայլերը՝ նրանց չափերը, ձևաչափերը և գույնը
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ
@@ -256,6 +257,7 @@ packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagge
                       նրանց .ico ֆայլը և make_msix.py-ը, որը դրանք փաթեթավորում է Microsoft Store-ի համար
                       (msix/-ում՝ manifest-ը և logo-ները); install_test.ps1-ը տեղադրում է package-ը
                       CI-ի մեքենայում և գործարկում այն
+packaging/store/      Microsoft Store-ի listing-ը՝ անգլերենով, հայերենով և ռուսերենով
 web/                  կայքը Cloudflare-ում՝ գաղտնիության քաղաքականությունը երեք լեզվով
 ```
 

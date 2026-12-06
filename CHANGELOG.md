@@ -4,6 +4,20 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.7] - 2026-12-06
+
+### Added
+- The Microsoft Store listing in English, Armenian and Russian: the description, a short description, the
+  product features, search terms, and the copyright and license lines, ready for Partner Center. (WL-119)
+  - It says only what the app does and what the privacy policy and the license already say: no ads, no
+    analytics, nothing sent about you, free for noncommercial use. It names its limits too: the Game Coordinator
+    is checked indirectly, and Wi-Fi is told apart from the provider only when the router answers ping.
+  - The license terms add the license's "as is" clause and name what the Windows app bundles under its own
+    license: Python, Qt and Qt for Python, and libraries such as OpenSSL.
+- For contributors: a test keeps the listing within the Store's limits and rules: plain text without links,
+  no other product's name or a price in the search terms, the same lines in every language, and a line for
+  each check. (WL-119)
+
 ## [0.9.6] - 2026-12-06
 
 ### Added
@@ -542,6 +556,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.7]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.3...v0.9.4

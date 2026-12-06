@@ -35,13 +35,25 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-85 · Store listing texts and screenshots in AM/RU/EN
+### WL-120 · Store screenshots in en, hy and ru
 `docs` · `P1` · `S` · STORE · depends on: —
-- [ ] any Store-listing logo Partner Center asks for (1:1 box art) rendered from `packaging/icon/wholagged.svg`
-      by `make_icons.py`, not drawn again
+Split from WL-85. A listing needs at least one desktop screenshot: PNG, 1366 × 768 or larger, up to 10, a
+caption of up to 200 characters each, no added logos or marketing text (Partner Center's rules); critical
+content in the top two thirds.
+- [ ] a script renders the real window offscreen with FakeNet scenarios (a provider verdict, a home network
+      verdict, all fine, Valve's side) in each language into `packaging/store/screenshots/<lang>/`
+- [ ] a `## Screenshot captions` field in each `packaging/store/<lang>.md` (one per image, in order);
+      `test_store_listing.py` checks the sizes and that every caption has its image
+
+### WL-121 · Store app tile icon (300 × 300) from the icon source
+`docs` · `P1` · `XS` · STORE · depends on: —
+Split from WL-85. For an app (not a game) Partner Center's Store logos are a 1:1 app tile icon, 300 × 300,
+"strongly recommended" (it replaces the package's icon on Store pages); box art and poster art are for games.
+- [ ] `make_icons.py` writes `packaging/store/AppTileIcon-300.png` from `packaging/icon/wholagged.svg`;
+      `test_icons.py` pins its size and that it comes from the same run
 
 ### WL-117 · First Store submission
-`chore` · `P1` · `S` · STORE · depends on: WL-85
+`chore` · `P1` · `S` · STORE · depends on: WL-119, WL-120, WL-121
 The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
 draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
 guides and fills in the texts.
@@ -51,7 +63,7 @@ guides and fills in the texts.
 - [ ] *Packages*: the MSIX from `store.yml`'s run for the release (artifact `msix`, 3 days; its install test
       green); *Submission options*: why the app needs `runFullTrust` (a restricted capability): a desktop
       program that pings and reads the routing table
-- [ ] *Store listings* in en, hy and ru from WL-85, then submit for certification
+- [ ] *Store listings* in en, hy and ru from `packaging/store/` (WL-119 to WL-121), then submit for certification
 
 ### WL-118 · Store secrets in a `store` environment that only `v*` tags may use
 `security` · `P2` · `XS` · STORE · depends on: —
@@ -222,6 +234,13 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
 ### WL-75 · About dialog
 `ux` · `P2` · `XS` · UX · depends on: WL-10
 - [ ] version, license (noncommercial), GitHub and Sponsors links
+
+### WL-122 · Store hero image (16:9) from the icon source
+`ux` · `P3` · `XS` · STORE · depends on: WL-121
+Partner Center recommends a 16:9 "super hero art" (1920 × 1080 PNG) for every app: the main image at the top of
+the listing on Windows 10. It must not hold the product's name or other text (Microsoft Learn, WL-119).
+- [ ] `make_icons.py` renders it from `packaging/icon/wholagged.svg` on the accent colour (no text), into
+      `packaging/store/`; `test_icons.py` pins its size
 
 ### WL-112 · Keep the terminal program's window open when it was double-clicked
 `ux` · `P3` · `XS` · STORE · depends on: —

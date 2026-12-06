@@ -244,6 +244,7 @@ tests/
   test_packaging.py   dependencies stay on the tested Qt version
   test_windows_build.py the Windows build: its two programs, what it leaves out, the build group
   test_msix.py        the Microsoft Store package: its manifest, capabilities and logos
+  test_store_listing.py the Microsoft Store listing: the Store's limits and rules, the same layout in every language
   test_workflows.py   the GitHub Actions workflows: pinned actions, no secret in a script
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
@@ -256,6 +257,7 @@ packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagg
                       their .ico, and make_msix.py, which packs them for the Microsoft Store (msix/: the
                       manifest and the logos); install_test.ps1 installs the package on a CI machine and
                       runs it
+packaging/store/      the Microsoft Store listing in English, Armenian and Russian
 web/                  the website on Cloudflare: the privacy policy in three languages
 ```
 
