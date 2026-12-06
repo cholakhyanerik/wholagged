@@ -204,10 +204,32 @@ paths:
     PyInstaller). Those must be plain numbers (`VERSION`: a `Version:` header is free text), and PySide6 must be
     the shipped Qt's version or a fourth-number release of it (6.12.1.1, never 6.12.10). libffi's DLL has none:
     "the version Python X ships". Pack with `--group build`, or PyInstaller's version is missing.
-  - ASCII, CRLF, wrapped at 110 columns and never at a hyphen (`wrap()`). The LGPL §4(a) notice comes first. The
+  - UTF-8 without a BOM (copyright lines keep their names' letters: Michaël; the other texts are BOM-less UTF-8
+    too), CRLF, wrapped at 110 characters and never at a hyphen (`wrap()`). The LGPL §4(a) notice comes first. The
     relink paragraph gives both ways: replace the DLLs and `.pyd` files in a copy of the program folder (a copied
     layout folder runs), and rebuild the programs from source for PySide6's and Shiboken's Python modules, which
     PyInstaller puts inside them.
+- Third-party code built into a part's files (WL-126) is a `Library` in the part's `inside`, printed in its block
+  before `Files:`: the files that hold it (by name; a name the build doesn't hold as that part's stops the packer,
+  `check_inside()`), the license, the texts and the makers' copyright lines verbatim.
+  - Qt's (`QT_INSIDE`) comes from the `qt_attribution.json` files of Qt's modules at `QT_TEXTS_RELEASE` (6.12.1;
+    `gh api repos/qt/<module>/git/trees/v<version>?recursive=1` finds them): their names, license labels and
+    copyright lines (the UCD's label from its `LicenseId`, `Unicode-3.0`: the JSON's still says the 2016 agreement),
+    in the order of Qt's "Third-Party Code Used in Qt" page, which lists the same. Kept: what the shipped DLL holds (its strings or constants, or behaviour:
+    BLAKE2 through `QCryptographicHash`); left out: forkfd (Unix), the macOS event dispatcher, tl::expected
+    (Android only). Today Qt Core's 17; Qt GUI's and the Windows plugins' are WL-127, the image plugins' and Qt
+    Network's WL-128.
+  - Texts from code.qt.io (`QT_TEXT_SOURCES`; the GitHub mirror has the same bytes): the library's own license file
+    where `qt_attribution.json` names one holding its license alone, as `Qt-<library>.txt`; a license several share
+    under its SPDX id from the module's REUSE folder (`LICENSES/`: `CC0-1.0.txt`, also for BLAKE2's and Keccak's
+    own CC0 files; `Unicode-3.0.txt`), and Apache 2.0 as apache.org's `Apache-2.0.txt`. Public-domain and CC0 code
+    names a text too: every library does (a test). Pinned in `VERBATIM` like the rest.
+  - Any other Qt release, a patch too, stops the packer and fails `test_the_qt_list_is_the_installed_qts_release`
+    (a PySide-only 6.12.1.1 ships Qt 6.12.1 and passes). Unlike Python's minor gate this never stops a release by
+    surprise: `uv.lock` pins Qt and `store.yml` syncs `--locked`, so only `update-deps` moves it (WL-126 audit).
+- Since NOTICES.txt is UTF-8, `check_app` refuses a build path that isn't printable ASCII (`PLAIN_NAME`; a bidi
+  control in a file name would show another name than the list holds), and `notices()` runs `not_text()` on the
+  finished text (WL-126 audit).
   - The source URLs were checked with `curl` for the versions of 2026-12-06; a wrong version gives 404 (GitHub) or
     a tag page without a tagger (code.qt.io). Check them again when a part changes how it tags releases.
   - It is English only, like the license texts it points to (DECISIONS 2026-12-06).

@@ -4,8 +4,10 @@ resource config and `packaging/windows/make_msix.py`'s helpers. Packing itself n
 from __future__ import annotations
 
 import ast
+import dataclasses
 import fnmatch
 import hashlib
+import importlib.metadata
 import importlib.util
 import platform
 import re
@@ -238,10 +240,10 @@ def test_the_package_carries_every_license_text(tmp_path, sdk):
     app, out = _fake_app(tmp_path / "app"), tmp_path / "out"
     assert make_msix.main(["--app", str(app), "--out", str(out)]) == 0
     licenses = out / "layout" / "licenses"
-    assert sorted((p.name for p in licenses.iterdir()), key=str.lower) == [
-        "Apache-2.0.txt", "expat.txt", "GPL-3.0.txt", "HACL.txt", "LGPL-3.0.txt", "NOTICES.txt",
-        "Python-incorporated.txt", "Python-Windows.txt", "Python.txt", "wholagged.txt",
-    ]
+    names = {p.name for p in licenses.iterdir()}
+    assert names >= {"Apache-2.0.txt", "expat.txt", "GPL-3.0.txt", "HACL.txt", "LGPL-3.0.txt", "NOTICES.txt",
+                     "Python-incorporated.txt", "Python-Windows.txt", "Python.txt", "wholagged.txt"}
+    assert names == {*COMMITTED_TEXTS, "NOTICES.txt", "Python.txt", f"{wholagged.APP_NAME}.txt"}
     for name in COMMITTED_TEXTS:
         assert (licenses / name).read_bytes() == (ROOT / "packaging" / "windows" / "licenses" / name).read_bytes()
     assert (licenses / f"{wholagged.APP_NAME}.txt").read_bytes() == (ROOT / "LICENSE").read_bytes()
@@ -273,6 +275,33 @@ COMMITTED_TEXTS = {
     ),
     "HACL.txt": ("/* MIT License", "998ce04fb8ad9dedb0bc1b44938f8c3dcf1089780fa105ce1c8c30fb5554d78c"),
     "Apache-2.0.txt": ("Apache License", "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
+    # Qt's third-party code (WL-126), from code.qt.io at v6.12.1 (make_msix.QT_TEXT_SOURCES)
+    "CC0-1.0.txt": ("Creative Commons Legal Code", "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"),
+    "Unicode-3.0.txt": ("UNICODE LICENSE V3", "80bb6294022d8764adb36a9d65ebb6bd94efb1865918a71e31e6c247607d7634"),
+    "Qt-double-conversion.txt": (
+        "Copyright 2006-2011, the V8 project authors.",
+        "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+    ),
+    "Qt-easing.txt": (
+        "Copyright (c) 2001 Robert Penner", "92fac99458f1754b73edf50f9c9983e0efaa06ad96e2afd5e538c79f45b4b191",
+    ),
+    "Qt-PCRE2.txt": ("PCRE2 Licence", "197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811"),
+    "Qt-SLJIT.txt": ("/*\n *    Stack-less Just-In-Time compiler",
+                     "5f216505c0f6ea3273caec89e766eef93cdeb7bbb0c429f9360116d7c938feeb"),
+    "Qt-SHA1.txt": (
+        "100% free public domain implementation of the SHA-1 algorithm",
+        "65d86b8ec6b1cd8b8f6e64fd8710274ba00d6a3c520e00dfdcd1c3d2071f3305",
+    ),
+    "Qt-brg_endian.txt": (
+        "Copyright (c) 1998-2013, Brian Gladman", "2fed6f252ca4a7e813811de3cd3cd08183edd4138bdee909410ef6eee394e82c",
+    ),
+    "Qt-RFC6234.txt": (
+        "Copyright (c) 2011 IETF Trust", "7ccebd514aaabc86192f957d773cebf06577c12fe9f25ecd419c6cac5da7a14c",
+    ),
+    "Qt-TinyCBOR.txt": ("MIT License", "3c6ba0b5bfa7830505301ffb336a17b0748e0d61c4d34216e9dc98f10e40395e"),
+    "Qt-zlib.txt": (
+        "This software is provided 'as-is'", "d7e3139972874dc8abdbbfce27ec1e6f942b28279dd7d27453630a8b4610e080",
+    ),
 }
 
 
@@ -482,8 +511,9 @@ def test_notices_name_every_part_with_its_version_license_source_and_files(tmp_p
     app, out = _fake_app(tmp_path / "app"), tmp_path / "out"
     assert make_msix.main(["--app", str(app), "--out", str(out)]) == 0
     data = (out / "layout" / "licenses" / "NOTICES.txt").read_bytes()
-    assert data.isascii() and data.count(b"\n") == data.count(b"\r\n")  # CRLF only, Windows' own line ends
-    text = data.decode()
+    assert data.count(b"\n") == data.count(b"\r\n")  # CRLF only, Windows' own line ends
+    text = data.decode("utf-8")  # UTF-8: copyright lines keep their names' letters (WL-126)
+    assert not make_msix.not_text(text) and not text.startswith(chr(0xFEFF)) and "Michaël Peeters" in text
     lines = text.splitlines()
     assert lines[0] == f"wholagged {wholagged.__version__} for Windows: the parts inside it and their licenses"
     assert max(map(len, lines)) <= make_msix.NOTICES_WIDTH
@@ -511,6 +541,18 @@ def test_notices_name_every_part_with_its_version_license_source_and_files(tmp_p
         for line in part.copyright:
             assert f"  {line}" in lines, line
     assert "License text: Python.txt, Python-incorporated.txt, expat.txt, HACL.txt, Python-Windows.txt" in flat
+    # WL-126: the third-party code inside Qt's files, in Qt's block before its files, each with its license, texts
+    # and Qt's copyright lines
+    qt = next(block for block in text.split("\r\n\r\n") if block.startswith("Qt 6.12.1\r\n"))
+    inside = qt.split("\r\n  Third-party code built into its files, each under its own license:\r\n")[1]
+    inside = " ".join(inside.split("\r\n  Files:\r\n")[0].split())
+    for library in make_msix.QT_INSIDE:
+        assert (f"{library.name} (in {', '.join(library.files)}) License: {library.license} "
+                f"License text: {', '.join(library.texts)} {' '.join(library.copyright)}") in inside, library.name
+    assert inside.startswith("Apache Tika MimeType Definitions (in Qt6Core.dll) License: Apache License 2.0 ")
+    assert "Data Compression Library (zlib) (in Qt6Core.dll) License: zlib License License text: Qt-zlib.txt (C) " \
+           "1995-2026 Jean-loup Gailly and Mark Adler" in inside
+    assert text.count("Third-party code built into its files") == 1  # only Qt names any yet
     relink = " ".join(text.split("GNU LGPL v3, section 4)")[1].split())  # LGPL v3 §4(d): both ways to change them
     assert "replace those files there (the ones listed above, other than the two programs)" in relink
     assert f"start {wholagged.APP_NAME}.exe from it" in relink
@@ -522,9 +564,13 @@ def test_notices_name_every_part_with_its_version_license_source_and_files(tmp_p
 def test_every_part_names_a_text_that_ships_and_every_text_has_a_part():
     """WL-124: each part's license travels with it (the MSVC runtime's conditions too); no text ships for nobody."""
     shipped = {*make_msix.LICENSES, make_msix.PYTHON_LICENSE}
+    libraries = [library for part in make_msix.COMPONENTS.values() for library in part.inside]
     for part in make_msix.COMPONENTS.values():
         assert part.texts and set(part.texts) <= shipped, part.name
-    assert {text for part in make_msix.COMPONENTS.values() for text in part.texts} == shipped
+    for library in libraries:  # WL-126: the code built into a part's files names its own
+        assert library.texts and set(library.texts) <= shipped and library.copyright, library.name
+    owned = {text for owner in [*make_msix.COMPONENTS.values(), *libraries] for text in owner.texts}
+    assert owned == shipped
     assert {key for key, part in make_msix.COMPONENTS.items() if part.license == make_msix.LGPL} == {
         "qt", "pyside6", "shiboken6",
     }
@@ -532,6 +578,86 @@ def test_every_part_names_a_text_that_ships_and_every_text_has_a_part():
     assert apache == {"openssl", "pyinstaller"}
     assert all("Apache-2.0.txt" in make_msix.COMPONENTS[key].texts and make_msix.COMPONENTS[key].copyright
                for key in apache)  # Apache 2.0 names no holder: the copyright line comes with it
+
+
+def test_qt_names_the_third_party_code_in_qt_core():
+    """WL-126: qtbase's qt_attribution.json files at v6.12.1 list these for Qt Core; a Windows build has all but
+    forkfd (Unix), the macOS event dispatcher and tl::expected (Android only)."""
+    inside = make_msix.COMPONENTS["qt"].inside
+    assert inside is make_msix.QT_INSIDE and len(inside) == len({library.name for library in inside}) == 17
+    assert [library.name for library in inside if library.name.startswith(("PCRE2", "Unicode"))] == [
+        "PCRE2 - Stack-less Just-In-Time Compiler", "PCRE2", "Unicode Character Database (UCD)",
+        "Unicode Common Locale Data Repository (CLDR)",
+    ]
+    assert not {"forkfd", "tl::expected", "QEventDispatcher on macOS"} & {library.name for library in inside}
+    patterns = make_msix.COMPONENTS["qt"].files
+    qt_files = {PurePosixPath(name).name for name in BUILD_FILES
+                if any(PurePosixPath(name).full_match(pattern, case_sensitive=False) for pattern in patterns)}
+    for library in inside:
+        assert set(library.files) <= qt_files, library.name  # files that ship as Qt's
+        assert all(line.strip() == line and line for line in library.copyright), library.name
+    # Every Qt text names where it came from, and only Apache 2.0 (apache.org's copy) is shared with another part.
+    qt_texts = {text for library in inside for text in library.texts}
+    assert make_msix.QT_TEXT_SOURCES.keys() == qt_texts - {"Apache-2.0.txt"}
+    assert make_msix.QT_TEXT_SOURCES.keys() <= make_msix.VERBATIM.keys()
+    assert all(re.fullmatch(r"qtbase/[\w./-]+", path) for path in make_msix.QT_TEXT_SOURCES.values())
+
+
+def test_the_qt_list_is_the_installed_qts_release():
+    """A Qt upgrade, a patch too, fails here first: take its qt_attribution.json files again (QT_TEXTS_RELEASE).
+    uv.lock pins Qt, so the gate never stops a release that update-deps didn't start (WL-126 audit)."""
+    installed, release = importlib.metadata.version("pyside6-essentials"), make_msix.QT_TEXTS_RELEASE
+    assert installed == release or installed.startswith(release + ".")  # a PySide-only 6.12.1.1 ships Qt 6.12.1
+    assert make_msix.VERSION.fullmatch(release) and release.count(".") == 2
+
+
+@pytest.mark.parametrize("qt", [(6, 13, 0), (6, 12, 2)])
+def test_another_qt_release_stops_the_build(tmp_path, sdk, monkeypatch, qt):
+    app = _fake_app(tmp_path / "app")
+    (app / "_internal" / "PySide6" / "Qt6Core.dll").write_bytes(_version_resource(*qt, 0))
+    version = ".".join(map(str, qt))
+    monkeypatch.setattr(make_msix, "package_version", {**PACKAGES, "pyside6-essentials": version,
+                                                        "shiboken6": version}.__getitem__)
+    with pytest.raises(SystemExit, match=rf"Qt {re.escape(version)} is in the build, but the third-party code .* is "
+                                         r"Qt 6\.12\.1's"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [f"_internal/PySide6/plugins/imageformats/q{chr(0x202E)}gnp.dll",  # a bidi override: Notepad shows "qpng.dll"
+     f"_internal/PySide6/plugins/imageformats/q{chr(0x200B)}svg.dll", "_internal/qé.dll"],
+)
+def test_a_build_file_whose_name_isnt_plain_ascii_is_refused(tmp_path, sdk, name):
+    """NOTICES.txt lists every path of the build folder, and it is UTF-8 since WL-126 (the audit planted these)."""
+    app = _fake_app(tmp_path / "app")
+    (app / name).parent.mkdir(parents=True, exist_ok=True)
+    (app / name).write_bytes(b"MZ")
+    with pytest.raises(SystemExit, match="isn't named in plain ASCII"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("code", [0x202E, 0x200B, 0x1B])
+def test_notices_with_a_control_or_invisible_character_are_refused(tmp_path, sdk, monkeypatch, code):
+    """Whatever brings it (a copyright line here), NOTICES.txt never shows one thing and holds another."""
+    odd = make_msix.Library("libodd", "MIT License", ("Qt6Core.dll",), ("Qt-TinyCBOR.txt",), (f"Copy{chr(code)}right",))
+    qt = make_msix.COMPONENTS["qt"]
+    monkeypatch.setitem(make_msix.COMPONENTS, "qt", dataclasses.replace(qt, inside=(*qt.inside, odd)))
+    with pytest.raises(SystemExit, match="NOTICES.txt would hold a control or invisible character"):
+        make_msix.main(["--app", str(_fake_app(tmp_path / "app")), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
+
+
+def test_code_built_into_a_file_that_doesnt_ship_stops_the_build(tmp_path, sdk, monkeypatch):
+    """A Qt without a plugin would otherwise keep a notice for code the package no longer holds."""
+    gone = make_msix.Library("libgone", "MIT License", ("qgone.dll",), ("Qt-TinyCBOR.txt",), ("Copyright gone",))
+    qt = make_msix.COMPONENTS["qt"]
+    monkeypatch.setitem(make_msix.COMPONENTS, "qt", dataclasses.replace(qt, inside=(*qt.inside, gone)))
+    with pytest.raises(SystemExit, match=r"libgone is built into qgone\.dll, which the build doesn't hold as Qt's"):
+        make_msix.main(["--app", str(_fake_app(tmp_path / "app")), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
 
 
 @pytest.mark.parametrize(
@@ -593,7 +719,7 @@ def test_pyside_versions_match_the_shipped_qt_exactly(tmp_path, sdk, monkeypatch
                                                         "shiboken6": "6.12.1.1"}.__getitem__)
     assert make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")]) == 0
     assert "Qt for Python (PySide6) 6.12.1.1" in (tmp_path / "out" / "layout" / "licenses" / "NOTICES.txt").read_text(
-        encoding="ascii").splitlines()
+        encoding="utf-8").splitlines()
 
 
 @pytest.mark.parametrize("odd", ["6.22.3 C:/Users/someone/secret", "6.22.3\r\nInjected: line", "", "6.x"])

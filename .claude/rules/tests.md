@@ -86,9 +86,11 @@ paths:
   the files the spec leaves out, read from the spec with `ast`, and the size budget), and the `licenses/` folder
   (`COMMITTED_TEXTS`: every committed text's SHA-256 and first line, an edited copy refused, what the Python texts
   hold, the Python minor they belong to, a build from another Python, a missing or odd Python license, links, the
-  names the packer adds, every part naming a shipped text), and `NOTICES.txt` (every part's heading, version,
-  texts, copyright lines and source, the files listed, the relink paragraph, `BUILD_FILES` and `UV_BUILD_FILES`
-  attributed, unclaimed files and empty parts, unreadable or odd versions, versions from another environment,
+  names the packer adds, every part and library naming a shipped text), and `NOTICES.txt` (UTF-8 and CRLF, every
+  part's heading, version, texts, copyright lines and source, Qt's third-party code with its texts and copyright
+  lines, the files listed, the relink paragraph, `BUILD_FILES` and `UV_BUILD_FILES` attributed, unclaimed files and
+  empty parts, a library whose file is gone, non-ASCII build paths, control characters, unreadable or odd versions,
+  versions from another environment, another Qt release, the installed Qt against `QT_TEXTS_RELEASE`,
   `file_version()`). Every `main()` run
   needs the `sdk` fixture, which pulls in `python_home` (a fake Python whose DLL matches `_fake_app`'s, with
   `DLLs/_ssl.pyd`) and replaces `package_version` with `PACKAGES` (PyInstaller isn't in the test environment). `_fake_app` holds one file of every part (`FAKE_FILES`, version resources from

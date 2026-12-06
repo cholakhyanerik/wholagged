@@ -5,6 +5,37 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-06
 
+- **WL-126 is split by file into three cards.** qtbase's and qtimageformats' `qt_attribution.json` files at v6.12.1
+  list about 35 libraries a Windows build can hold, each with its own text; together far more than an `S` card. Qt
+  Core's 17 come first with the mechanism (`Library`, `Component.inside`); Qt GUI and the Windows plugins are WL-127,
+  the image plugins and Qt Network WL-128.
+- **NOTICES.txt is UTF-8 now, without a BOM (WL-126).** Copyright lines are copied verbatim, and Qt's carry
+  non-ASCII names (Keccak's "Michaël Peeters"; FreeType's and HarfBuzz's in WL-127 have more). The packaged texts
+  are BOM-less UTF-8 already (`Unicode-3.0.txt` has a "©"), and Notepad opens valid BOM-less UTF-8 as UTF-8; a
+  transliterated name would no longer be the notice its authors wrote.
+- **Every library names a text, public-domain and CC0 code too (WL-126).** MD4 and MD5 point at `CC0-1.0.txt`
+  (Qt's `LicenseId`), SHA-1 at Qt's own public-domain note. One uniform rule a test holds is worth 7 KB.
+- **Qt's copyright lines are printed even where the library's license file has its own (WL-126).** Qt's
+  `Copyright` field sums up every source file it ships (TinyCBOR's file says 2017, Qt 2015-2026), and zlib's file
+  has no copyright line at all.
+- **No versions for the libraries inside Qt (WL-126).** Nothing reads them from the binaries, some are commit
+  hashes, and every Qt patch would change them; Qt's own source link (`v6.12.1`) names the exact code.
+- **Apache Tika's MIME types ship with the Apache text and Qt's copyright line only (WL-126).** Qt takes only
+  `tika-mimetypes.xml` and carries no Tika `NOTICE` file with it, so there is no NOTICE text to pass on.
+- **Qt's list is gated by the exact Qt release, not by the minor (WL-126 audit).** Python's texts are gated by
+  minor because `store.yml` takes uv's newest Python patch, and a patch gate would stop releases. Qt is pinned in
+  `uv.lock` and synced `--locked`, so only `update-deps` moves it: an exact gate never stops a release by surprise
+  and turns its manual patch comparison into a hard stop.
+- **Build paths must be printable ASCII (WL-126 audit).** NOTICES.txt lists every path of the build folder, and
+  since it is UTF-8 a bidi control in a planted file name would reach it. All 68 real paths are ASCII, so
+  `check_app` refuses any other, and the finished text goes through `not_text()` too.
+- **Shared licenses ship once, by SPDX id (WL-126).** BLAKE2's own `COPYING` (CC0 and Apache together) and Keccak's
+  `CC0_LICENSE` say what `CC0-1.0.txt` and `Apache-2.0.txt` say, so those two are named instead; Apache 2.0 stays
+  apache.org's copy (with its appendix), which already ships. The UCD's license is printed by its SPDX id
+  (`Unicode-3.0`, the text shipped), not Qt's older label "Unicode License Agreement - Data Files and Software
+  (2016)".
+- **Three Qt Core entries are left out (WL-126):** forkfd (Unix only), QEventDispatcher on macOS, and tl::expected,
+  a private header that only Qt's Android and HarmonyOS code uses (GitHub code search of qt/qtbase).
 - **WL-124 is split: Python's and PyInstaller's texts now, Qt's third-party code as WL-126.** The PySide6 wheels'
   SBOMs cover PySide6 only and point at Qt's own (qtbase, qtsvg…), which aren't shipped, so Qt's list and texts
   need their own research in Qt's source; both together are more than an `S` card.

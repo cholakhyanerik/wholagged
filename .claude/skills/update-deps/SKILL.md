@@ -47,6 +47,15 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
    `dist/LICENSE.txt` at the revision the tag's `Modules/_hacl/refresh.sh` pins, and the tail of the new python.org
    `LICENSE.txt` from "Additional Conditions for this Windows binary build" (LF line ends), against the pinned
    hashes; take any that changed, and move `PYTHON_TEXTS_RELEASE` to the new release.
+   Qt is gated by its exact release (WL-126): any new Qt, a patch too, fails
+   `test_the_qt_list_is_the_installed_qts_release` and stops the packer until `QT_INSIDE` is taken again. List
+   the attribution and license files at both tags and diff the two lists (never `compare`: it returns at most
+   300 files and missed zlib's, PCRE2's and TinyCBOR's changes in 6.12.0...6.12.1), for qtbase and qtimageformats:
+   `gh api "repos/qt/qtbase/git/trees/v<tag>?recursive=1" --jq '.truncated, (.tree[] | select(.path | test("qt_attribution[.]json$|LICEN[CS]E|COPYING")) | "\(.sha) \(.path)")'`
+   (gh's jq refuses `\.` in a string, hence `[.]`; check `truncated` is false). Retake every changed
+   `qt_attribution.json` entry (a library a Windows build holds, its license and copyright lines) and license file
+   (`QT_TEXT_SOURCES`' paths, hashes in `VERBATIM` and `COMMITTED_TEXTS`), add new ones, then move
+   `QT_TEXTS_RELEASE`.
 
 ## 3. Build backend and tools
 - The website's Wrangler (`web/`, `.claude/rules/web.md`): `npm outdated --prefix web`; to update, in `web/`

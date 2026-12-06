@@ -4,6 +4,28 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.11] - 2026-12-06
+
+### Added
+- The Microsoft Store package's `NOTICES.txt` now names the third-party code built into Qt Core
+  (`Qt6Core.dll`), with the license, the license text and the copyright lines of each, as Qt itself lists them.
+  (WL-126)
+  - The code: zlib, PCRE2 and its JIT compiler, double-conversion, the easing curves, the hash functions (BLAKE2,
+    MD4, MD5, SHA-1, SHA-3, SHA-384/512), SipHash, TinyCBOR, Apache Tika's MIME types, and Unicode's character
+    and locale data.
+  - Their license texts are in the `licenses` folder, word for word from Qt's source: `Qt-zlib.txt`,
+    `Qt-PCRE2.txt`, `Qt-SLJIT.txt`, `Qt-double-conversion.txt`, `Qt-easing.txt`, `Qt-RFC6234.txt`,
+    `Qt-SHA1.txt`, `Qt-brg_endian.txt`, `Qt-TinyCBOR.txt`, `CC0-1.0.txt` and `Unicode-3.0.txt`.
+- For contributors: the package is not made in any of these cases (WL-126):
+  - the build has a Qt release other than the one this list was taken from (a test fails too, until the list
+    is taken again);
+  - the list names code in a file the build no longer has;
+  - a file in the build folder isn't named in plain ASCII;
+  - `NOTICES.txt` would hold a control or invisible character.
+
+### Changed
+- `NOTICES.txt` is UTF-8 now, so names in copyright lines keep their letters. (WL-126)
+
 ## [0.9.10] - 2026-12-06
 
 ### Added
@@ -608,6 +630,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.11]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.7...v0.9.8

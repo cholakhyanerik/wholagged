@@ -309,7 +309,8 @@ The code is public, but it is not open source in the OSI sense.
   anything based on it, offering it as a paid service, and using it inside a business (for example, a computer club or an office).
 - 📦 **The Windows app bundles parts under their own licenses:** Python (PSF License), and Qt and Qt for Python
   (GNU LGPL v3). Their license texts come with it, in the `licenses` folder where it is installed, with
-  `NOTICES.txt`, which lists every part with its version, license and source.
+  `NOTICES.txt`, which lists every part with its version, license and source, and the third-party code inside
+  Qt (such as zlib and PCRE2), each with its own license.
 
 For a commercial license, [open an issue](https://github.com/cholakhyanerik/wholagged/issues) or contact the author on GitHub.
 

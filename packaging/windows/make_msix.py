@@ -6,10 +6,10 @@ the environment it built from (NOTICES.txt names PyInstaller's version):
 It builds `<out>/layout`: PyInstaller's folder (`wholagged.spec`), the logos (`msix/Assets/`, from
 `packaging/icon/make_icons.py`), the manifest (`msix/AppxManifest.xml`, filled in) and `licenses/`: wholagged's
 own license, the bundled Python's, the texts committed under `packaging/windows/licenses/` (the GNU LGPL and GPL
-for Qt, PySide6 and Shiboken, WL-123; what Python incorporates, Apache 2.0, WL-124), each pinned in `VERBATIM`,
-and NOTICES.txt, which names every part with its version, license, texts, source and files (WL-125). It indexes
-the logos and the description in the three languages into
-`resources.pri` (makepri), then packs `<out>/wholagged-<version>-x64.msix` (makeappx), with the newest Windows
+for Qt, PySide6 and Shiboken, WL-123; what Python incorporates, Apache 2.0, WL-124; the third-party code inside
+Qt's files, WL-126), each pinned in `VERBATIM`, and NOTICES.txt, which names every part with its version, license,
+texts, source and files (WL-125), and the third-party code built into them. It indexes the logos and the
+description in the three languages into `resources.pri` (makepri), then packs `<out>/wholagged-<version>-x64.msix` (makeappx), with the newest Windows
 SDK's tools. It signs nothing: Partner Center signs the Store's copy, and the install test signs its own
 throwaway copy (WL-115).
 
@@ -72,7 +72,9 @@ MARKER = ".make_msix"  # written into --out, so a later run knows the folder is 
 #                                 dist/LICENSE.txt, the revision v3.15.2's Modules/_hacl/refresh.sh pins: HACL*
 #                                 (hashlib's SHA-2/3, BLAKE2, MD5 in python3XX.dll), which license.rst leaves out
 #   Apache-2.0.txt                https://www.apache.org/licenses/LICENSE-2.0.txt (OpenSSL, PyInstaller's
-#                                 run-time hooks)
+#                                 run-time hooks, Qt's copy of Apache Tika's MIME types)
+#   Qt-*.txt, CC0-1.0.txt,        the third-party code inside Qt's files (WL-126), each from QT_TEXT_SOURCES
+#   Unicode-3.0.txt
 #
 # The SHA-256 of each committed text with LF line ends (Git may check them out with CRLF): "changing it is not
 # allowed" for the GNU texts, and the others are someone else's words too. Checked here, not only in the tests:
@@ -85,8 +87,40 @@ VERBATIM = {
     "Python-Windows.txt": "f654ef80881a08fb013b6028f420ff14ce2dfb8f4503cccbd0a52e95af7589fc",
     "HACL.txt": "998ce04fb8ad9dedb0bc1b44938f8c3dcf1089780fa105ce1c8c30fb5554d78c",
     "Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "CC0-1.0.txt": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+    "Unicode-3.0.txt": "80bb6294022d8764adb36a9d65ebb6bd94efb1865918a71e31e6c247607d7634",
+    "Qt-double-conversion.txt": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+    "Qt-easing.txt": "92fac99458f1754b73edf50f9c9983e0efaa06ad96e2afd5e538c79f45b4b191",
+    "Qt-PCRE2.txt": "197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811",
+    "Qt-SLJIT.txt": "5f216505c0f6ea3273caec89e766eef93cdeb7bbb0c429f9360116d7c938feeb",
+    "Qt-SHA1.txt": "65d86b8ec6b1cd8b8f6e64fd8710274ba00d6a3c520e00dfdcd1c3d2071f3305",
+    "Qt-brg_endian.txt": "2fed6f252ca4a7e813811de3cd3cd08183edd4138bdee909410ef6eee394e82c",
+    "Qt-RFC6234.txt": "7ccebd514aaabc86192f957d773cebf06577c12fe9f25ecd419c6cac5da7a14c",
+    "Qt-TinyCBOR.txt": "3c6ba0b5bfa7830505301ffb336a17b0748e0d61c4d34216e9dc98f10e40395e",
+    "Qt-zlib.txt": "d7e3139972874dc8abdbbfce27ec1e6f942b28279dd7d27453630a8b4610e080",
 }
 LICENSES = {f"{APP_NAME}.txt": ROOT / "LICENSE", **{name: HERE / "licenses" / name for name in VERBATIM}}
+# The third-party code inside Qt's files (QT_INSIDE), as the qt_attribution.json files of Qt's modules at this tag
+# list it; Qt's "Third-Party Code Used in Qt" page for the same minor agrees. A shipped Qt of any other release stops
+# the packer until the list is taken again: unlike Python, uv.lock pins Qt, so only update-deps ever moves it.
+QT_TEXTS_RELEASE = "6.12.1"
+# Where each Qt text was copied from: https://code.qt.io/cgit/qt/<module>.git/plain/<path>?h=v<QT_TEXTS_RELEASE> (the
+# GitHub mirror gives the same bytes). The library's own license file where its qt_attribution.json names one that
+# holds its license alone; a license several share as the module's REUSE copy (LICENSES/: CC0 for BLAKE2's and
+# Keccak's own files, which say the same; Unicode), and Apache 2.0 as apache.org's copy, which ships already.
+QT_TEXT_SOURCES = {
+    "CC0-1.0.txt": "qtbase/LICENSES/CC0-1.0.txt",
+    "Unicode-3.0.txt": "qtbase/LICENSES/Unicode-3.0.txt",
+    "Qt-double-conversion.txt": "qtbase/src/3rdparty/double-conversion/LICENSE",
+    "Qt-easing.txt": "qtbase/src/3rdparty/easing/LICENSE",
+    "Qt-PCRE2.txt": "qtbase/src/3rdparty/pcre2/LICENCE.md",
+    "Qt-SLJIT.txt": "qtbase/src/3rdparty/pcre2/LICENSE-SLJIT",
+    "Qt-SHA1.txt": "qtbase/LICENSES/LicenseRef-SHA1-Public-Domain.txt",
+    "Qt-brg_endian.txt": "qtbase/src/3rdparty/sha3/BRG_ENDIAN_LICENSE",
+    "Qt-RFC6234.txt": "qtbase/src/3rdparty/rfc6234/LICENSE",
+    "Qt-TinyCBOR.txt": "qtbase/src/3rdparty/tinycbor/LICENSE",
+    "Qt-zlib.txt": "qtbase/src/3rdparty/zlib/LICENSE",  # it has no copyright line: Qt's comes in NOTICES.txt
+}
 # The Python release the committed Python texts were taken from (the sources above). A build with another minor
 # stops until they are taken again, since a minor changes what Python incorporates. A patch can change a text too (a
 # copyright year, a library update), but store.yml takes uv's newest patch, so a patch gate would stop releases:
@@ -115,6 +149,17 @@ NOTICES_WIDTH = 110  # Notepad doesn't wrap by default
 
 
 @dataclass(frozen=True)
+class Library:
+    """Third-party code built into a part's files (WL-126), as the part's makers attribute it."""
+
+    name: str
+    license: str
+    files: tuple[str, ...]  # the part's files that hold it, by name
+    texts: tuple[str, ...]  # its license texts in licenses/
+    copyright: tuple[str, ...]  # its makers' lines, verbatim
+
+
+@dataclass(frozen=True)
 class Component:
     """A part of the Windows build, as NOTICES.txt names it (WL-125)."""
 
@@ -124,11 +169,64 @@ class Component:
     texts: tuple[str, ...] = ()  # its license texts in licenses/
     source: tuple[str, ...] = ()  # where its source is: {version}, and {series} for the first two numbers
     copyright: tuple[str, ...] = ()  # its copyright lines, where its texts don't hold them
+    inside: tuple[Library, ...] = ()  # third-party code built into its files
 
+
+# Qt's third-party code in Qt Core (WL-126), in the order of Qt's "Third-Party Code Used in Qt" page, with the names,
+# license labels and copyright lines of qtbase's qt_attribution.json files at QT_TEXTS_RELEASE (the UCD's label from
+# its LicenseId, Unicode-3.0, the text shipped). The shipped Qt6Core.dll holds each: their strings or constants are in
+# it, or QCryptographicHash runs them (BLAKE2). Left out, as a Windows build has none of them: forkfd (Unix),
+# QEventDispatcher on macOS, tl::expected (only Qt's Android code uses it). Qt GUI's and the plugins' follow (WL-127,
+# WL-128).
+CORE = ("Qt6Core.dll",)
+BSD_2 = 'BSD 2-clause "Simplified" License'
+BSD_3 = 'BSD 3-clause "New" or "Revised" License'
+CC0 = "Creative Commons Zero v1.0 Universal"
+UNICODE = "Unicode License v3"
+QT_INSIDE = (
+    Library("Apache Tika MimeType Definitions", "Apache License 2.0", CORE, ("Apache-2.0.txt",),
+            ("Copyright 2026 The Apache Software Foundation",)),
+    Library("BLAKE2 (reference implementation)", f"{CC0} or Apache License 2.0", CORE,
+            ("CC0-1.0.txt", "Apache-2.0.txt"), ("Copyright 2012, Samuel Neves <sneves@dei.uc.pt>",)),
+    Library("Data Compression Library (zlib)", "zlib License", CORE, ("Qt-zlib.txt",),
+            ("(C) 1995-2026 Jean-loup Gailly and Mark Adler",)),
+    Library("Easing Equations by Robert Penner", BSD_3, CORE, ("Qt-easing.txt",),
+            ("Copyright (c) 2001 Robert Penner",)),
+    Library("Efficient Binary-Decimal and Decimal-Binary Conversion Routines for IEEE Doubles", BSD_3, CORE,
+            ("Qt-double-conversion.txt",), ("Copyright 2006-2012, the V8 project authors",)),
+    Library("MD4", "Public Domain", CORE, ("CC0-1.0.txt",),
+            (("Written by Alexander Peslyak - better known as Solar Designer <solar@openwall.com> - in 2001, and "
+              "placed in the public domain. There's absolutely no warranty."),)),
+    Library("MD5", "Public Domain", CORE, ("CC0-1.0.txt",),
+            ("Written by Colin Plumb in 1993, no copyright is claimed. Ian Jackson <ian@chiark.greenend.org.uk>.",)),
+    Library("PCRE2 - Stack-less Just-In-Time Compiler", BSD_2, CORE, ("Qt-SLJIT.txt",), ("Copyright Zoltan Herczeg",)),
+    Library("PCRE2", f"{BSD_3} with PCRE2 binary-like Packages Exception", CORE, ("Qt-PCRE2.txt",),
+            ("Copyright (c) 1997-2007 University of Cambridge", "Copyright (c) 2007-2024 Philip Hazel",
+             "Copyright (c) 2010-2024 Zoltan Herczeg")),
+    Library("Secure Hash Algorithm SHA-1", "Public Domain", CORE, ("Qt-SHA1.txt",),
+            ("Copyright (C) Dominik Reichl <dominik.reichl@t-online.de>", "Copyright (C) 2016 The Qt Company Ltd")),
+    Library("Secure Hash Algorithm SHA-3 - Keccak", CC0, CORE, ("CC0-1.0.txt",),
+            ("Guido Bertoni, Joan Daemen, Michaël Peeters and Gilles Van Assche.",
+             "To the extent possible under law, the implementers have waived all copyright",
+             "and related or neighboring rights to the source code in this file.")),
+    Library("Secure Hash Algorithm SHA-3 - brg_endian", BSD_2, CORE, ("Qt-brg_endian.txt",),
+            ("Copyright (c) 1998-2013, Brian Gladman, Worcester, UK. All rights reserved.",)),
+    Library("Secure Hash Algorithms SHA-384 and SHA-512", BSD_3, CORE, ("Qt-RFC6234.txt",),
+            ("Copyright (c) 2011 IETF Trust and the persons identified as authors of the code.",)),
+    Library("SipHash Algorithm", CC0, CORE, ("CC0-1.0.txt",),
+            ("Copyright (C) 2012-2014 Jean-Philippe Aumasson",
+             "Copyright (C) 2012-2014 Daniel J. Bernstein <djb@cr.yp.to>", "Copyright (C) 2016 Intel Corporation")),
+    Library("TinyCBOR", "MIT License", CORE, ("Qt-TinyCBOR.txt",), ("Copyright (C) 2015-2026 Intel Corporation",)),
+    Library("Unicode Character Database (UCD)", UNICODE, CORE, ("Unicode-3.0.txt",),
+            ("Copyright (C) 1991-2025 Unicode, Inc.",)),
+    Library("Unicode Common Locale Data Repository (CLDR)", UNICODE, CORE, ("Unicode-3.0.txt",),
+            ("Copyright (C) 2004-2025 Unicode, Inc.",)),
+)
 
 LGPL = "GNU Lesser General Public License v3 (LGPL-3.0-only)"
 OPENSSL_CRYPTO = ("_internal/libcrypto-3.dll", "_internal/libcrypto-3-x64.dll")  # the one its version is read from
-# A version as NOTICES.txt may print it: the one free-form text from outside the repo that reaches the package.
+# A version as NOTICES.txt may print it: with the paths in the build folder (PLAIN_NAME), the free-form text from
+# outside the repo that reaches NOTICES.txt.
 VERSION = re.compile(r"\d+(\.\d+){1,3}")
 LGPL_TEXTS = ("LGPL-3.0.txt", "GPL-3.0.txt")
 PYSIDE_SOURCE = ("https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v{version}",)
@@ -163,7 +261,7 @@ COMPONENTS = {
     "qt": Component(
         "Qt", LGPL, ("_internal/PySide6/Qt6*.dll", "_internal/PySide6/plugins/**"), LGPL_TEXTS,
         ("https://download.qt.io/archive/qt/{series}/{version}/single/",
-         "https://code.qt.io/cgit/qt/qt5.git/tag/?h=v{version}"),
+         "https://code.qt.io/cgit/qt/qt5.git/tag/?h=v{version}"), inside=QT_INSIDE,
     ),
     "pyside6": Component(
         "Qt for Python (PySide6)", LGPL,
@@ -214,6 +312,8 @@ MB = 1024 * 1024
 APP_BUDGET_MB = 80  # the folder is 70.7 MB (PySide6 6.12, PyInstaller 6); growing past this needs a look first
 # Escapes for a value inside a "…" attribute (quoteattr would switch to '…' and leave a " raw).
 ATTRIBUTE = {'"': "&quot;", "'": "&apos;", "\n": "&#10;", "\r": "&#13;", "\t": "&#9;"}
+# A path inside the build folder: NOTICES.txt lists every one (WL-126 audit). All of the real build's are ASCII.
+PLAIN_NAME = re.compile(r"[ -~]+")
 X64 = 0x8664  # IMAGE_FILE_MACHINE_AMD64: the manifest says ProcessorArchitecture="x64"
 
 
@@ -279,6 +379,9 @@ def check_app(app: Path) -> None:
                          "rename it in the spec")
     size = 0
     for path in app.rglob("*"):  # rglob doesn't follow links, and every link is refused anyway
+        if not PLAIN_NAME.fullmatch(path.relative_to(app).as_posix()):  # !a: the message shows it escaped
+            raise SystemExit(f"{str(path)!a} isn't named in plain ASCII, as the build's own files are: "
+                             "NOTICES.txt lists it, and a bidi control would show another name than it holds")
         info = path.lstat()
         attributes = getattr(info, "st_file_attributes", 0)
         if path.is_symlink() or path.is_junction() or attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
@@ -424,6 +527,10 @@ def component_versions(app: Path, files: dict[str, list[str]]) -> dict[str, str]
     if not (pyside == qt or pyside.startswith(qt + ".")) or found["shiboken6"] != pyside:  # 6.12.1.1 fits 6.12.1
         raise SystemExit(f"PySide6 {pyside} and Shiboken {found['shiboken6']} here, Qt {qt} in the build: pack in the "
                          "environment that built the folder")
+    if qt != QT_TEXTS_RELEASE:
+        raise SystemExit(f"Qt {qt} is in the build, but the third-party code NOTICES.txt names inside it is Qt "
+                         f"{QT_TEXTS_RELEASE}'s: take it again from Qt {qt}'s qt_attribution.json files, then update "
+                         "QT_INSIDE, QT_TEXT_SOURCES, VERBATIM and QT_TEXTS_RELEASE")
     return {key: found[key] for key in COMPONENTS}
 
 
@@ -433,9 +540,22 @@ def wrap(text: str, indent: str = "", hanging: str | None = None) -> list[str]:
                          else hanging, break_on_hyphens=False, break_long_words=False)
 
 
+def check_inside(files: dict[str, list[str]]) -> None:
+    """Each library built into a part names files that ship as that part's: a Qt without one would otherwise keep
+    its notice for code the package no longer holds."""
+    for key, part in COMPONENTS.items():
+        shipped = {PurePosixPath(name).name.lower() for name in files[key]}
+        for library in part.inside:
+            if gone := [name for name in library.files if name.lower() not in shipped]:
+                raise SystemExit(f"{library.name} is built into {', '.join(gone)}, which the build doesn't hold as "
+                                 f"{part.name}'s: take it out of {part.name}'s list or fix its files")
+
+
 def notices(app: Path) -> bytes:
-    """NOTICES.txt: the LGPL's prominent notice, then every component with its version, license, source and files."""
+    """NOTICES.txt: the LGPL's prominent notice, then every component with its version, license, source, the
+    third-party code built into it and its files."""
     files = attribute(app)
+    check_inside(files)
     versions = component_versions(app, files)
     lgpl = [f"{COMPONENTS[key].name} {versions[key]}" for key in ("qt", "pyside6", "shiboken6")]
     lines = [
@@ -444,7 +564,8 @@ def notices(app: Path) -> bytes:
         *wrap(
             f"This program uses {', '.join(lgpl[:-1])} and {lgpl[-1]}, which are covered by the GNU Lesser General "
             "Public License version 3 (LGPL-3.0.txt, which adds to GPL-3.0.txt). Each part below keeps its own "
-            "license; the license texts named are in this folder. Every program file is listed under the parts it "
+            "license, and so does the third-party code built into its files; the license texts named are in this "
+            "folder. Every program file is listed under the parts it "
             f"comes from (the package's own manifest, logos and resources.pri are {APP_NAME}'s): {APP_NAME}.exe and "
             f"{CLI_PROGRAM} are PyInstaller's bootloader with {APP_NAME}'s code and the Python modules it uses "
             "attached."),
@@ -457,6 +578,13 @@ def notices(app: Path) -> bytes:
         lines += [f"  {line}" for line in part.copyright]
         series = ".".join(version.split(".")[:2])
         lines += [f"  Source: {url.format(version=version, series=series)}" for url in part.source]
+        if part.inside:
+            lines.append("  Third-party code built into its files, each under its own license:")
+        for library in part.inside:
+            lines += wrap(f"{library.name} (in {', '.join(library.files)})", "    ", "      ")
+            lines += wrap(f"License: {library.license}", "      ", " " * len("      License: "))
+            lines += wrap(f"License text: {', '.join(library.texts)}", "      ", " " * len("      License text: "))
+            lines += [line for text in library.copyright for line in wrap(text, "      ", "        ")]
         lines += ["  Files:", *(f"    {path}" for path in files[key])]
     lines += [
         "",
@@ -469,7 +597,10 @@ def notices(app: Path) -> bytes:
             f"are inside {APP_NAME}.exe and {CLI_PROGRAM}: to change those, build the programs again from {APP_NAME}'s "
             "source (above) with packaging/windows/wholagged.spec, using your own build of them.", "  "),
     ]
-    return "".join(line + "\r\n" for line in lines).encode("ascii")  # CRLF: Windows' own line ends
+    text = "".join(line + "\r\n" for line in lines)  # CRLF, Windows' own line ends
+    if not_text(text):  # what Notepad shows must be what the file holds, whichever part brought a character
+        raise SystemExit("NOTICES.txt would hold a control or invisible character: find which part's lines bring it")
+    return text.encode("utf-8")  # UTF-8, as copyright lines keep their names' letters (Michaël)
 
 
 def write_licenses(folder: Path, texts: dict[str, bytes]) -> None:

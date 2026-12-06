@@ -35,16 +35,26 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-126 · Third-party notices for the libraries inside Qt's binaries
-`security` · `P1` · `S` · STORE · depends on: —
-Split from WL-124. Qt's DLLs and plugins hold freetype, harfbuzz, libpng, libjpeg, libtiff, libwebp, pcre2, zlib,
-double-conversion, md4c and more; their licenses ask for their notice with every copy. The PySide6 wheels' SBOMs
-(`dist-info/sboms/`) cover PySide6 only and point at Qt's (qtbase, qtsvg…), which the wheels don't ship.
-- [ ] the list of third-party code in the shipped Qt files (`Qt6Core/Gui/Widgets/Svg/Network.dll` and the
-      plugins), from the `qt_attribution.json` files of qtbase, qtsvg and qtimageformats at v6.12.1 (code.qt.io)
-      and Qt 6.12's "Licenses Used in Qt", checked against the built folder
-- [ ] their verbatim texts and copyright lines in `licenses/`, named by Qt's `texts` in `COMPONENTS`; the test that
-      every open-source part names a text covers them
+### WL-127 · Third-party notices for the code inside Qt6Gui.dll and Qt's Windows plugins
+`security` · `P1` · `S` · STORE · depends on: WL-126
+Like WL-126 did for Qt Core (`QT_INSIDE`, `.claude/rules/packaging.md`). qtbase's `qt_attribution.json` at v6.12.1
+names, for Qt GUI: FreeType (and its zlib, BDF and PCF parts, if built
+in), HarfBuzz-NG, libpng, MD4C, the Emoji Segmenter, the D3D12 and Vulkan memory allocators, the sRGB ICC profile,
+FreeType's anti-aliasing rasterizer, the smooth scaling algorithm, the X Server helper, the D3D12 mipmap shader, the
+Adobe Glyph List, XSVG, WebGradients, the OpenGL (ES) headers and the Vulkan API registry; for `qwindows.dll` the
+Wintab API.
+- [ ] each one that the shipped `Qt6Gui.dll`, `Qt6Widgets.dll` or a plugin really holds (strings or behaviour)
+      added to `COMPONENTS["qt"].inside` with its files, its license and Qt's copyright lines
+- [ ] its verbatim texts in `licenses/` (the library's own file where `qt_attribution.json` names one), pinned in
+      `VERBATIM`, sources in `QT_TEXT_SOURCES`
+
+### WL-128 · Third-party notices for Qt's image plugins and Qt6Network.dll
+`security` · `P1` · `S` · STORE · depends on: WL-126
+- [ ] libjpeg-turbo (`qjpeg.dll`; qtbase), libtiff and libwebp (`qtiff.dll`, `qwebp.dll`; qtimageformats'
+      `qt_attribution.json` at v6.12.1) in `COMPONENTS["qt"].inside`, with their texts; qtsvg has no attribution
+      file at v6.12.1: confirm that `Qt6Svg.dll`, `qsvg.dll` and `qsvgicon.dll` hold no third-party code
+- [ ] `Qt6Network.dll` holds the Public Suffix List (MPL 2.0) and libpsl, yet nothing links it (WL-83): leave it out
+      in `wholagged.spec` if the window and the image plugins still load without it, else name both
 
 ### WL-120 · Store screenshots in en, hy and ru
 `docs` · `P1` · `S` · STORE · depends on: —
@@ -64,7 +74,7 @@ Split from WL-85. For an app (not a game) Partner Center's Store logos are a 1:1
       `test_icons.py` pins its size and that it comes from the same run
 
 ### WL-117 · First Store submission
-`chore` · `P1` · `S` · STORE · depends on: WL-120, WL-121, WL-126
+`chore` · `P1` · `S` · STORE · depends on: WL-120, WL-121, WL-126, WL-127, WL-128
 The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
 draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
 guides and fills in the texts.
