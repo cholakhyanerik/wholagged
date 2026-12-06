@@ -5,6 +5,30 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-06
 
+- **WL-123 is split: the license texts now (WL-123), the per-file attribution in `NOTICES.txt` later (WL-125).**
+  The texts are one piece of work; attributing every file of the build (and stopping on an unattributed one) is
+  another, and both together are more than an `S` card. WL-124 now depends on WL-125, WL-117 on all three.
+- **The package's `licenses/` names: `wholagged.txt`, `Python.txt`, `LGPL-3.0.txt`, `GPL-3.0.txt` (WL-123).**
+  `.txt` so a double-click opens Notepad; a component's own license under the component's name, a shared license
+  under its SPDX id. `NOTICES.txt` (WL-125) will join them, so the About dialog (WL-75) opens one folder.
+- **The GNU texts are gnu.org's current copies, not Git for Windows' `COPYING3` (WL-123).** Both were compared: the
+  GPL differs only in four links gnu.org has since updated (`https://`, and one page moved from `/philosophy/` to
+  `/licenses/`). Taking both texts from one source keeps them consistent; the LGPL was read in full, both are plain
+  ASCII, and their SHA-256 is pinned in `make_msix.py` (checked when packing) and in `test_msix.py`.
+- **uv's managed Python was checked locally instead of an extra `store.yml` run before the release (WL-123
+  review).** Both reviewers asked to prove the CI path before tagging, because a Store build that fails after the
+  release needs a new version. Installed into the scratchpad (`--no-bin --no-registry`), uv's 3.15.2 has
+  `LICENSE.txt` (23,601 bytes, passing the new checks) and `python315.dll` at the root of its `base_prefix`, and
+  loads that DLL: the same facts `python_license()` relies on, at no Actions minutes (rule 11). The release's own
+  `store.yml` run is the end-to-end proof.
+- **`Python.txt` is checked for shape, not pinned (WL-123 audit).** Its bytes differ by Python build and release;
+  a size limit, the PSF heading and no control characters catch a wrong or tampered file without a pin to update
+  on every Python upgrade.
+- **The Python text is the packing Python's `LICENSE.txt`, after checking its DLL is the bundled one (WL-123).**
+  PyInstaller copies `python3XX.dll` unchanged from the Python it runs on (a real build's was byte-identical), and
+  `uv run` packs from the same venv. python.org's and uv's managed Python ship different license files, so a byte
+  comparison of the DLL is what proves the text belongs to the build; a mismatch stops the build instead.
+
 - **The missing license texts in the Windows build are two P1 cards, WL-123 and WL-124, not a same-session fix
   (WL-119 audit).** Rule 6 says a bug is fixed in the session that finds it. This is missing work rather than a
   regression: the build never carried notices, and a correct fix needs verbatim texts for about twenty components

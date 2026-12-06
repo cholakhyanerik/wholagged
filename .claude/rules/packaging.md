@@ -147,6 +147,25 @@ paths:
   folder (they sit under `_internal/`), and `APP_BUDGET_MB` (80, in MiB) refuses a bigger folder. The real
   build was 70.7 MiB in 68 files (PySide6 6.12). Raise the budget only after finding what grew;
   `test_msix.py` checks that every `LEFT_OUT_*` entry of the spec is covered.
+- `licenses/` (WL-123) goes into the layout, not into `--app` (which still refuses `.txt`): `wholagged.txt`
+  (`LICENSE`), `Python.txt`, and `LGPL-3.0.txt` + `GPL-3.0.txt`, which LGPL v3 §4 asks for with every copy of
+  Qt, PySide6 and Shiboken. Qt's wheels hold only Qt's commercial license file, hence the copies committed under
+  `packaging/windows/licenses/`.
+  - The GNU texts are gnu.org's, verbatim: `VERBATIM` (and `test_msix.py`, separately) pins their SHA-256 with
+    LF line ends, checked when packing too, since `store.yml` runs no tests. Never edit, reflow or re-save them.
+  - `Python.txt` is `LICENSE.txt` from `sys.base_prefix` of the packing Python (`uv run`: the venv PyInstaller ran
+    in). `python_license()` first compares the build's `_internal/python3XX.dll` byte for byte with that Python's
+    (PyInstaller copies it unchanged) and stops on a mismatch or a missing text: python.org's (35 KB) and uv's
+    managed Python (CI, 24 KB; `LICENSE.txt` and the DLL at its root) ship different files. Pack with the
+    Python that built the folder.
+  - It is the one packaged file from outside the repo (no review, no commit guard), so it must be a real file up
+    to 256 KB of UTF-8 with the PSF License heading and no control character but `\t \n \r \f`.
+  - Every text is read and checked before `--out` is touched; links are refused. `check_app` refuses a top-level
+    `Assets`, `licenses`, `AppxManifest.xml` or `resources.pri` in the build folder (`LAYOUT_NAMES`).
+  - To try uv's managed Python without touching the system: `UV_PYTHON_INSTALL_DIR=<scratch> uv python install
+    3.15 --no-bin --no-registry`, then run it through `uv run --no-project --python <its python.exe>` (the guard
+    blocks a bare `python`).
+  - A new bundled component under its own license adds its text here and to the Store listing's license terms.
 - CI builds the Store package with `.github/workflows/store.yml` on every published release
   (`.claude/rules/ci.md`); locally, pack with the test identity.
 - makepri writes UTF-16 into a pipe: `decode()` makes its error log readable.

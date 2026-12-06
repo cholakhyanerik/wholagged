@@ -243,7 +243,7 @@ tests/
   test_alias.py       ստուգում է, որ dota-netcheck package-ը մնում է դատարկ alias
   test_packaging.py   dependency-ները մնում են Qt-ի ստուգված տարբերակի վրա
   test_windows_build.py Windows build-ը՝ նրա երկու ծրագրերը, ինչ է դուրս թողնում, build խումբը
-  test_msix.py        Microsoft Store-ի package-ը՝ նրա manifest-ը, capability-ները և logo-ները
+  test_msix.py        Microsoft Store-ի package-ը՝ նրա manifest-ը, capability-ները, logo-ները և license-ների տեքստերը
   test_store_listing.py Microsoft Store-ի listing-ը՝ Store-ի սահմանափակումներն ու կանոնները, նույն կառուցվածքը բոլոր լեզուներով
   test_workflows.py   GitHub Actions-ի workflow-ները՝ ամրագրված տարբերակով action-ներ, ոչ մի secret script-ում
   test_icons.py       icon-ի ֆայլերը՝ նրանց չափերը, ձևաչափերը և գույնը
@@ -255,8 +255,9 @@ alias/dota-netcheck/  dota-netcheck package-ը (հին անունը) միայն 
 packaging/icon/       app-ի icon-ը՝ wholagged.svg (աղբյուրը) և make_icons.py (ստեղծում է բոլոր չափերը)
 packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagged-cli.exe մեկ թղթապանակում,
                       նրանց .ico ֆայլը և make_msix.py-ը, որը դրանք փաթեթավորում է Microsoft Store-ի համար
-                      (msix/-ում՝ manifest-ը և logo-ները); install_test.ps1-ը տեղադրում է package-ը
-                      CI-ի մեքենայում և գործարկում այն
+                      (msix/-ում՝ manifest-ը և logo-ները; licenses/-ում՝ GNU LGPL-ի և GPL-ի տեքստերը, որոնք
+                      ներառված են package-ում); install_test.ps1-ը տեղադրում է package-ը CI-ի մեքենայում և
+                      գործարկում այն
 packaging/store/      Microsoft Store-ի listing-ը՝ անգլերենով, հայերենով և ռուսերենով
 web/                  կայքը Cloudflare-ում՝ գաղտնիության քաղաքականությունը երեք լեզվով
 ```
@@ -307,6 +308,8 @@ wholagged-ը **source-available** է և տարածվում է [PolyForm Noncomme
 - ❌ **Commercial օգտագործման համար պետք է հեղինակից առանձին license։** Սա ներառում է software-ը կամ դրա
   հիման վրա ստեղծված ցանկացած բան վաճառելը, այն որպես վճարովի ծառայություն առաջարկելը և business-ի ներսում
   օգտագործելը (օրինակ՝ computer club-ում կամ գրասենյակում)։
+- 📦 **Windows-ի համար app-ը ներառում է մասեր՝ իրենց սեփական license-ներով.** Python (PSF License), ինչպես նաև
+  Qt և Qt for Python (GNU LGPL v3)։ Դրանց license-ների տեքստերը տեղադրվում են app-ի հետ՝ `licenses` թղթապանակում։
 
 Commercial license-ի համար [բաց արա issue](https://github.com/cholakhyanerik/wholagged/issues) կամ կապվիր հեղինակի հետ GitHub-ում։
 

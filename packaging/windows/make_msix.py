@@ -3,10 +3,12 @@
     uv run python packaging/windows/make_msix.py --app <dir>/dist/wholagged --out <dir>/msix
 
 It builds `<out>/layout`: PyInstaller's folder (`wholagged.spec`), the logos (`msix/Assets/`, from
-`packaging/icon/make_icons.py`) and the manifest (`msix/AppxManifest.xml`, filled in). It indexes the logos and
-the description in the three languages into `resources.pri` (makepri), then packs
-`<out>/wholagged-<version>-x64.msix` (makeappx), with the newest Windows SDK's tools. It signs nothing: Partner
-Center signs the Store's copy, and the install test signs its own throwaway copy (WL-115).
+`packaging/icon/make_icons.py`), the manifest (`msix/AppxManifest.xml`, filled in) and `licenses/`: wholagged's
+own license, the bundled Python's, and the GNU LGPL and GPL that Qt, PySide6 and Shiboken come under, which ask
+for their text with every copy (WL-123). It indexes the logos and the description in the three languages into
+`resources.pri` (makepri), then packs `<out>/wholagged-<version>-x64.msix` (makeappx), with the newest Windows
+SDK's tools. It signs nothing: Partner Center signs the Store's copy, and the install test signs its own
+throwaway copy (WL-115).
 
 The Store identity comes from Partner Center and stays out of the repo (it can name the owner): give all three
 of `--identity-name`, `--publisher` and `--publisher-display-name` for a Store build, or none of them for a
@@ -22,6 +24,8 @@ only its own folders there.
 from __future__ import annotations
 
 import argparse
+import filecmp
+import hashlib
 import os
 import re
 import shutil
@@ -44,6 +48,33 @@ PRICONFIG = MSIX / "priconfig.xml"
 ASSETS = MSIX / "Assets"
 SDK_BIN = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits" / "10" / "bin"
 MARKER = ".make_msix"  # written into --out, so a later run knows the folder is its own
+# The license texts in the package's licenses/ folder, by the name each gets there. LGPL v3 §4 asks for the LGPL and
+# the GPL with every copy of Qt, PySide6 and Shiboken; their wheels hold only Qt's commercial license, so the texts
+# are committed here, verbatim from gnu.org. Python's is taken from the build (below).
+LICENSES = {
+    f"{APP_NAME}.txt": ROOT / "LICENSE",
+    "LGPL-3.0.txt": HERE / "licenses" / "LGPL-3.0.txt",
+    "GPL-3.0.txt": HERE / "licenses" / "GPL-3.0.txt",
+}
+# "Changing it is not allowed": the SHA-256 of gnu.org's lgpl-3.0.txt and gpl-3.0.txt (2026-12-06) with LF line ends
+# (Git may check them out with CRLF). Checked here, not only in the tests: store.yml runs none before it packs.
+VERBATIM = {
+    "LGPL-3.0.txt": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "GPL-3.0.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+}
+PYTHON_LICENSE = "Python.txt"
+# The Python running this script: `uv run` gives the project's venv, the same one PyInstaller ran in, whose base
+# install holds the DLL PyInstaller bundled and the LICENSE.txt that goes with it. python.org's text is longer than
+# uv's managed Python's (CI), so the text must be the build's own: python_license() checks the DLL is the same.
+PYTHON_HOME = Path(sys.base_prefix)
+PYTHON_DLL = f"python{sys.version_info.major}{sys.version_info.minor}.dll"
+# The one file in the package from outside the repo, so nothing reviewed it: it must look like Python's license
+# (python.org's is 35 KB, uv's 24 KB) and hold no control character but line ends, tabs and form feeds.
+PYTHON_LICENSE_HEADING = b"PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2"
+PYTHON_LICENSE_MAX = 256 * 1024
+NOT_TEXT = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f�]")  # C0 and C1 controls but \t \n \f \r; not UTF-8
+# What make_msix.py adds at the layout's top level: a build folder holding one of these would clash with it.
+LAYOUT_NAMES = ("Assets", "licenses", "AppxManifest.xml", "resources.pri")
 
 # The languages the manifest declares, each with its catalogue: the description is the window's subtitle.
 LANGUAGES = {"en-US": en.MESSAGES, "hy-AM": hy.MESSAGES, "ru-RU": ru.MESSAGES}
@@ -127,6 +158,10 @@ def check_app(app: Path) -> None:
     for program in (f"{APP_NAME}.exe", CLI_PROGRAM):
         if not (app / program).is_file():
             raise SystemExit(f"{app} has no {program}: build it with wholagged.spec first")
+    reserved = {name.lower() for name in LAYOUT_NAMES}
+    if clash := sorted(path.name for path in app.iterdir() if path.name.lower() in reserved):
+        raise SystemExit(f"{app} has its own {', '.join(clash)}, which make_msix.py adds to the package: "
+                         "rename it in the spec")
     size = 0
     for path in app.rglob("*"):  # rglob doesn't follow links, and every link is refused anyway
         info = path.lstat()
@@ -148,6 +183,45 @@ def check_app(app: Path) -> None:
     machine = pe_machine(app / f"{APP_NAME}.exe")
     if machine != X64:
         raise SystemExit(f"{APP_NAME}.exe is built for machine 0x{machine:04x}, not x64: build with an x64 Python")
+
+
+def read_license(path: Path) -> bytes:
+    if path.is_symlink() or not path.is_file():
+        raise SystemExit(f"{path} is missing or a link: the package must carry it as a real file")
+    return path.read_bytes()
+
+
+def python_license(app: Path) -> bytes:
+    """The LICENSE.txt of the Python the build bundles. A build from another Python (another version, or
+    python.org's instead of uv's) stops here rather than ship the wrong text, and so does a text that doesn't
+    look like Python's license."""
+    bundled, ours = app / "_internal" / PYTHON_DLL, PYTHON_HOME / PYTHON_DLL
+    if not bundled.is_file() or not ours.is_file() or not filecmp.cmp(bundled, ours, shallow=False):
+        raise SystemExit(f"{app} doesn't bundle this Python's {PYTHON_DLL} ({PYTHON_HOME}): pack with the Python "
+                         "it was built with, so its license text is the right one")
+    path = PYTHON_HOME / "LICENSE.txt"
+    data = read_license(path)
+    text = data.decode("utf-8", errors="replace")  # bytes that aren't UTF-8 become U+FFFD, refused below
+    if len(data) > PYTHON_LICENSE_MAX or PYTHON_LICENSE_HEADING not in data or NOT_TEXT.search(text):
+        raise SystemExit(f"{path} doesn't look like Python's license (UTF-8 text up to {PYTHON_LICENSE_MAX // 1024} "
+                         "KB, no control characters, the PSF License): check that Python install")
+    return data
+
+
+def license_texts(app: Path) -> dict[str, bytes]:
+    """`licenses/`'s files by name, read and checked before anything is written: the GNU texts as gnu.org gives
+    them, and the bundled Python's own."""
+    texts = {name: read_license(path) for name, path in LICENSES.items()}
+    for name, digest in VERBATIM.items():
+        if hashlib.sha256(texts[name].replace(b"\r\n", b"\n")).hexdigest() != digest:
+            raise SystemExit(f"{LICENSES[name]} isn't gnu.org's text, which must ship unchanged: restore it with git")
+    return {**texts, PYTHON_LICENSE: python_license(app)}
+
+
+def write_licenses(folder: Path, texts: dict[str, bytes]) -> None:
+    folder.mkdir()
+    for name, data in texts.items():
+        (folder / name).write_bytes(data)
 
 
 def pe_machine(exe: Path) -> int:
@@ -195,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
     app, out = args.app.resolve(), args.out.resolve()
     check_folders(app, out)
     check_app(app)
+    licenses = license_texts(app)
 
     out.mkdir(parents=True, exist_ok=True)
     (out / MARKER).write_text("Made by packaging/windows/make_msix.py, which clears layout/ and strings/ here.\n",
@@ -205,6 +280,7 @@ def main(argv: list[str] | None = None) -> int:
             shutil.rmtree(folder)
     shutil.copytree(app, layout)
     shutil.copytree(ASSETS, layout / "Assets")
+    write_licenses(layout / "licenses", licenses)
     (layout / "AppxManifest.xml").write_text(manifest(identity), encoding="utf-8")
 
     # makepri reads the logos and the strings from one project folder; the strings go into resources.pri

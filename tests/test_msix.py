@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import hashlib
 import importlib.util
 import re
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -154,13 +156,28 @@ def _fake_app(folder: Path, *, machine: int = make_msix.X64) -> Path:
         (folder / program).parent.mkdir(parents=True, exist_ok=True)
         (folder / program).write_bytes(bytes(header))
     (folder / "_internal" / "wholagged" / "icons").mkdir(parents=True)
-    (folder / "_internal" / "python315.dll").write_bytes(b"MZ")
+    (folder / "_internal" / make_msix.PYTHON_DLL).write_bytes(b"MZ python")
     (folder / "_internal" / "wholagged" / "icons" / "wholagged-32.png").write_bytes(b"png")
     return folder
 
 
+PYTHON_TEXT = "The fake build's Python\r\n\fPYTHON SOFTWARE FOUNDATION LICENSE VERSION 2\r\n\t1. This LICENSE …\n"
+
+
 @pytest.fixture
-def sdk(monkeypatch):
+def python_home(monkeypatch, tmp_path) -> Path:
+    """The Python the fake build was made with: the same DLL as `_fake_app`'s, and its license text."""
+    home = tmp_path / "python home"
+    home.mkdir()
+    (home / make_msix.PYTHON_DLL).write_bytes(b"MZ python")
+    (home / "LICENSE.txt").write_bytes(PYTHON_TEXT.encode())  # bytes: write_text would turn \n into \r\n
+    monkeypatch.setattr(make_msix, "PYTHON_HOME", home)
+    return home
+
+
+@pytest.fixture
+def sdk(monkeypatch, python_home):
+    """The SDK tools replaced by a recorder; main() also needs the fake build's Python (`python_home`)."""
     calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(make_msix, "sdk_tool", lambda name: Path(f"{name}.exe"))
     monkeypatch.setattr(make_msix, "run", lambda *args: calls.append(tuple(map(str, args))))
@@ -184,6 +201,130 @@ def test_main_builds_the_layout_and_keeps_the_strings_out_of_it(tmp_path, sdk):
     (layout / "stale.txt").write_text("old", encoding="utf-8")
     assert make_msix.main(["--app", str(app), "--out", str(out)]) == 0
     assert not (layout / "stale.txt").exists()
+
+
+def test_the_package_carries_every_license_text(tmp_path, sdk):
+    """LGPL v3 §4 asks for the LGPL and the GPL with every copy of Qt, PySide6 and Shiboken; the PSF License for
+    Python; and wholagged's own (WL-123)."""
+    app, out = _fake_app(tmp_path / "app"), tmp_path / "out"
+    assert make_msix.main(["--app", str(app), "--out", str(out)]) == 0
+    licenses = out / "layout" / "licenses"
+    assert sorted(p.name for p in licenses.iterdir()) == ["GPL-3.0.txt", "LGPL-3.0.txt", "Python.txt", "wholagged.txt"]
+    assert (licenses / f"{wholagged.APP_NAME}.txt").read_bytes() == (ROOT / "LICENSE").read_bytes()
+    assert (licenses / "Python.txt").read_bytes() == PYTHON_TEXT.encode()  # line ends, tab and form feed kept
+    for name in ("LGPL-3.0.txt", "GPL-3.0.txt"):
+        assert (licenses / name).read_bytes() == (ROOT / "packaging" / "windows" / "licenses" / name).read_bytes()
+    makeappx = sdk[-1]
+    assert makeappx[makeappx.index("/d") + 1] == str(out / "layout")  # packed with the rest of the layout
+
+
+# sha256 of gnu.org's https://www.gnu.org/licenses/lgpl-3.0.txt and gpl-3.0.txt (checked 2026-12-06), with LF line
+# ends. The GPL is Git for Windows' COPYING3 but for four links gnu.org has since updated (https://, and one page
+# moved from /philosophy/ to /licenses/). Pinned here and in make_msix.VERBATIM: changing a text takes both.
+GNU_TEXTS = {
+    "LGPL-3.0.txt": (
+        "GNU LESSER GENERAL PUBLIC LICENSE", "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    ),
+    "GPL-3.0.txt": ("GNU GENERAL PUBLIC LICENSE", "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"),
+}
+
+
+@pytest.mark.parametrize("name", GNU_TEXTS)
+def test_the_gnu_texts_are_verbatim(name):
+    """"Changing it is not allowed": any edit, even a reflow, fails here. Git may check them out with CRLF."""
+    data = (ROOT / "packaging" / "windows" / "licenses" / name).read_bytes().replace(b"\r\n", b"\n")
+    title, digest = GNU_TEXTS[name]
+    assert data.isascii() and data.lstrip().startswith(title.encode()) and b"Version 3, 29 June 2007" in data
+    assert hashlib.sha256(data).hexdigest() == digest == make_msix.VERBATIM[name]
+    assert make_msix.LICENSES[name] == ROOT / "packaging" / "windows" / "licenses" / name
+    assert make_msix.VERBATIM.keys() == GNU_TEXTS.keys()
+
+
+def _copy_of(name: str, folder: Path, change=lambda data: data) -> Path:
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_bytes(change(make_msix.LICENSES[name].read_bytes()))
+    return folder / name
+
+
+def test_an_edited_gnu_text_never_ships(tmp_path, sdk, monkeypatch):
+    """store.yml runs no tests before it packs, so make_msix.py checks the texts itself; CRLF line ends are fine."""
+    app = _fake_app(tmp_path / "app")
+    crlf = _copy_of("GPL-3.0.txt", tmp_path / "crlf", lambda d: d.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    monkeypatch.setitem(make_msix.LICENSES, "GPL-3.0.txt", crlf)
+    assert make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")]) == 0
+    reflowed = _copy_of("GPL-3.0.txt", tmp_path / "edited", lambda d: d.replace(b"  ", b" ", 1))
+    monkeypatch.setitem(make_msix.LICENSES, "GPL-3.0.txt", reflowed)
+    with pytest.raises(SystemExit, match="isn't gnu.org's text"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert len(sdk) == 2  # the first run's makepri and makeappx only
+
+
+def test_a_license_file_that_is_a_link_is_refused(tmp_path, sdk, monkeypatch):
+    link = tmp_path / "LGPL-3.0.txt"
+    try:
+        link.symlink_to(make_msix.LICENSES["LGPL-3.0.txt"])
+    except OSError:
+        pytest.skip("this account may not create symbolic links")
+    monkeypatch.setitem(make_msix.LICENSES, "LGPL-3.0.txt", link)
+    with pytest.raises(SystemExit, match="missing or a link"):
+        make_msix.main(["--app", str(_fake_app(tmp_path / "app")), "--out", str(tmp_path / "out")])
+    assert not sdk
+
+
+@pytest.mark.parametrize("bundled", [b"MZ another python", None])
+def test_a_build_from_another_python_is_refused(tmp_path, sdk, bundled):
+    """python.org's and uv's Python 3.15 differ in their license text: only the build's own may ship."""
+    app = _fake_app(tmp_path / "app")
+    dll = app / "_internal" / make_msix.PYTHON_DLL
+    if bundled is None:
+        dll.rename(dll.with_name("python314.dll"))  # another version
+    else:
+        dll.write_bytes(bundled)
+    with pytest.raises(SystemExit, match=f"doesn't bundle this Python's {make_msix.PYTHON_DLL}"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
+
+
+def test_a_python_without_its_license_text_is_refused(tmp_path, sdk, python_home):
+    (python_home / "LICENSE.txt").unlink()
+    with pytest.raises(SystemExit, match=r"LICENSE\.txt is missing"):
+        make_msix.main(["--app", str(_fake_app(tmp_path / "app")), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        b"A license, but not Python's\n",
+        PYTHON_TEXT.encode() + b"\x1b[2J",  # a terminal escape
+        PYTHON_TEXT.encode() + "\x85".encode(),  # a C1 control (NEL), valid UTF-8
+        PYTHON_TEXT.encode() + b"\xff\xfe",  # not UTF-8
+        PYTHON_TEXT.encode() + b"\0",
+        PYTHON_TEXT.encode() + b"x" * make_msix.PYTHON_LICENSE_MAX,  # past the size limit
+    ],
+)
+def test_a_python_license_that_doesnt_look_like_one_is_refused(tmp_path, sdk, python_home, text):
+    """The one file in the package from outside the repo, so no review or commit guard ever read it."""
+    (python_home / "LICENSE.txt").write_bytes(text)
+    with pytest.raises(SystemExit, match="doesn't look like Python's license"):
+        make_msix.main(["--app", str(_fake_app(tmp_path / "app")), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("name", ["licenses/notes.dll", "LICENSES/x.png", "Assets/StoreLogo.png", "appxmanifest.xml"])
+def test_a_build_folder_with_a_name_the_packer_adds_is_refused(tmp_path, sdk, name):
+    app = _fake_app(tmp_path / "app")
+    (app / name).parent.mkdir(parents=True, exist_ok=True)
+    (app / name).write_bytes(b"MZ")
+    with pytest.raises(SystemExit, match="which make_msix.py adds to the package"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk
+
+
+def test_the_license_texts_come_from_the_python_running_the_packer():
+    """`uv run` gives the venv PyInstaller ran in: its base install holds the bundled DLL and the license."""
+    assert make_msix.PYTHON_HOME == Path(sys.base_prefix)
+    assert make_msix.PYTHON_DLL == f"python{sys.version_info.major}{sys.version_info.minor}.dll"
 
 
 @pytest.mark.parametrize(

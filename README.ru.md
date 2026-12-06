@@ -246,7 +246,7 @@ tests/
   test_alias.py       пакет dota-netcheck остаётся пустым алиасом
   test_packaging.py   зависимости остаются на проверенной версии Qt
   test_windows_build.py сборка для Windows: две её программы, что в неё не входит, группа build
-  test_msix.py        пакет для Microsoft Store: его манифест, разрешения (capabilities) и логотипы
+  test_msix.py        пакет для Microsoft Store: его манифест, разрешения (capabilities), логотипы и тексты лицензий
   test_store_listing.py описание приложения в Microsoft Store: ограничения и правила магазина, одна и та же структура на всех языках
   test_workflows.py   workflow-файлы GitHub Actions: закреплённые версии actions, никаких секретов в скриптах
   test_icons.py       файлы иконок: их размеры, форматы и цвет
@@ -258,8 +258,8 @@ alias/dota-netcheck/  пакет dota-netcheck (старое название): 
 packaging/icon/       иконка приложения: wholagged.svg (источник) и make_icons.py (рисует все размеры)
 packaging/windows/    сборка для Windows (PyInstaller): wholagged.exe и wholagged-cli.exe в одной папке,
                       их .ico и make_msix.py, который собирает из них пакет для Microsoft Store
-                      (msix/: манифест и логотипы); install_test.ps1 устанавливает пакет на машину CI и
-                      запускает его
+                      (msix/: манифест и логотипы; licenses/: тексты GNU LGPL и GPL, которые входят в пакет);
+                      install_test.ps1 устанавливает пакет на машину CI и запускает его
 packaging/store/      описание приложения в Microsoft Store на английском, армянском и русском
 web/                  сайт на Cloudflare: политика конфиденциальности на трёх языках
 ```
@@ -311,6 +311,8 @@ wholagged распространяется как **source-available** (исхо
 - ❌ **Для коммерческого использования нужна отдельная лицензия от автора.** Сюда входит продажа программы или
   чего-либо на её основе, предоставление её как платного сервиса и использование внутри бизнеса (например,
   в компьютерном клубе или офисе).
+- 📦 **Приложение для Windows включает компоненты со своими лицензиями:** Python (PSF License), а также
+  Qt и Qt for Python (GNU LGPL v3). Тексты их лицензий устанавливаются вместе с приложением, в папку `licenses`.
 
 Чтобы получить коммерческую лицензию, [открой issue](https://github.com/cholakhyanerik/wholagged/issues) или свяжись с автором на GitHub.
 

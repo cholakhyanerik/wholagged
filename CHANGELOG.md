@@ -4,6 +4,18 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.8] - 2026-12-06
+
+### Added
+- The Microsoft Store package now carries the license texts of what it contains, in a `licenses` folder
+  where the app is installed. (WL-123)
+  - `wholagged.txt`: wholagged's own license (PolyForm Noncommercial 1.0.0).
+  - `Python.txt`: the license of the Python inside the app, taken from the very Python it was built with.
+  - `LGPL-3.0.txt` and `GPL-3.0.txt`: the GNU licenses that Qt and Qt for Python (PySide6) come under, word
+    for word as gnu.org publishes them.
+- For contributors: the package is not made when a GNU text was changed, when the build's Python isn't the one
+  packing it, or when that Python's license file is missing or doesn't look like one. (WL-123)
+
 ## [0.9.7] - 2026-12-06
 
 ### Added
@@ -556,6 +568,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.8]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.4...v0.9.5

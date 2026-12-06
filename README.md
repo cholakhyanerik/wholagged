@@ -243,7 +243,7 @@ tests/
   test_alias.py       the dota-netcheck package stays an empty alias
   test_packaging.py   dependencies stay on the tested Qt version
   test_windows_build.py the Windows build: its two programs, what it leaves out, the build group
-  test_msix.py        the Microsoft Store package: its manifest, capabilities and logos
+  test_msix.py        the Microsoft Store package: its manifest, capabilities, logos and license texts
   test_store_listing.py the Microsoft Store listing: the Store's limits and rules, the same layout in every language
   test_workflows.py   the GitHub Actions workflows: pinned actions, no secret in a script
   test_icons.py       the icon files: their sizes, formats and colour
@@ -255,8 +255,8 @@ alias/dota-netcheck/  the dota-netcheck package (the old name): only installs wh
 packaging/icon/       the app icon: wholagged.svg (the source) and make_icons.py (renders every size)
 packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagged-cli.exe in one folder,
                       their .ico, and make_msix.py, which packs them for the Microsoft Store (msix/: the
-                      manifest and the logos); install_test.ps1 installs the package on a CI machine and
-                      runs it
+                      manifest and the logos; licenses/: the GNU LGPL and GPL texts the package carries);
+                      install_test.ps1 installs the package on a CI machine and runs it
 packaging/store/      the Microsoft Store listing in English, Armenian and Russian
 web/                  the website on Cloudflare: the privacy policy in three languages
 ```
@@ -307,6 +307,8 @@ The code is public, but it is not open source in the OSI sense.
   noncommercial and comes with the license.
 - ❌ **Commercial use requires a separate license from the author.** This includes selling the software or
   anything based on it, offering it as a paid service, and using it inside a business (for example, a computer club or an office).
+- 📦 **The Windows app bundles parts under their own licenses:** Python (PSF License), and Qt and Qt for Python
+  (GNU LGPL v3). Their license texts come with it, in the `licenses` folder where it is installed.
 
 For a commercial license, [open an issue](https://github.com/cholakhyanerik/wholagged/issues) or contact the author on GitHub.
 

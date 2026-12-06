@@ -83,7 +83,11 @@ paths:
   filled-in manifest (capabilities, entry point, alias, tiles, languages, MinVersion, escaping), checks the logos
   and `priconfig.xml`, and runs `main()` on a fake build folder with `sdk_tool` / `run` replaced (the layout,
   strings outside it, the all-or-none identity, `--out` rules, refused files, links and non-x64 programs,
-  the files the spec leaves out, read from the spec with `ast`, and the size budget).
+  the files the spec leaves out, read from the spec with `ast`, and the size budget), and the `licenses/` folder
+  (the GNU texts' pinned SHA-256 and an edited copy refused, a build from another Python, a missing or odd Python
+  license, links, the names the packer adds). Every `main()` run needs the `sdk` fixture, which pulls in
+  `python_home`: a fake Python whose DLL matches `_fake_app`'s. Write its texts with `write_bytes`: `write_text`
+  and `read_text` translate line ends on Windows.
   Its link test skips where the account may not create symbolic links (Windows without developer mode).
   It also reads `install_test.ps1`, which only runs on a CI runner: its names against `TEST_IDENTITY`, the
   manifest's app id, `APP_NAME`, `CLI_PROGRAM` and `len(CHECKS)`; its patterns against `MARKS`, the English
