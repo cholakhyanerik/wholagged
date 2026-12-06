@@ -35,6 +35,30 @@ _Nothing in progress._
 
 ## To Do
 
+### WL-123 · The Windows build carries its license texts
+`security` · `P1` · `S` · STORE · depends on: —
+Found in the WL-119 audit: the MSIX holds no license text at all (`APP_FILE_TYPES` allows no `.txt`), while it
+bundles Python (PSF) and Qt, PySide6 and Shiboken (LGPL v3, whose §4 asks for a notice and the GPL and LGPL texts
+with every copy). The Qt wheels ship only Qt's commercial license file, and uv's managed Python (CI) has a shorter
+`LICENSE.txt` than python.org's (no libffi, no Apache text), so the texts must come from the repo.
+- [ ] `make_msix.py` writes `licenses/` into the layout: wholagged's `LICENSE`, the bundled Python's
+      `LICENSE.txt` (stop if missing), and `LGPL-3.0.txt` + `GPL-3.0.txt` committed verbatim under
+      `packaging/windows/licenses/` (Git for Windows' `COPYING3` is a local GPL-3.0 copy; LGPL-3.0 from gnu.org,
+      read in full before committing)
+- [ ] `NOTICES.txt` names each bundled component with its version and license, and where Qt's and PySide6's
+      source is; every file in the app folder is attributed to one (Python, OpenSSL, libffi, MSVC runtime, Qt,
+      PySide6, Shiboken, PyInstaller's bootloader), and an unattributed one stops the build like `APP_FILE_TYPES`
+      (the v0.9.6 package's 57 files are the starting list); `test_msix.py` covers it
+
+### WL-124 · Third-party notices for the libraries inside Python's and Qt's binaries
+`security` · `P1` · `S` · STORE · depends on: WL-123
+Python's extension modules link OpenSSL (Apache-2.0), libffi, expat, bzip2, xz, zstd, mpdecimal and the Unicode
+data; Qt's DLLs and image plugins hold freetype, harfbuzz, libpng, libjpeg, libtiff, libwebp, pcre2, zlib,
+double-conversion, md4c and more. Their licenses ask for their notice with every copy.
+- [ ] the list for the shipped files, from Qt 6.12's "Licenses used in Qt" and the PySide6 wheels' SBOMs
+      (`dist-info/sboms/`), checked against the built folder
+- [ ] their verbatim texts and copyright lines in `NOTICES.txt`; a test that every component it names has a text
+
 ### WL-120 · Store screenshots in en, hy and ru
 `docs` · `P1` · `S` · STORE · depends on: —
 Split from WL-85. A listing needs at least one desktop screenshot: PNG, 1366 × 768 or larger, up to 10, a
@@ -53,7 +77,7 @@ Split from WL-85. For an app (not a game) Partner Center's Store logos are a 1:1
       `test_icons.py` pins its size and that it comes from the same run
 
 ### WL-117 · First Store submission
-`chore` · `P1` · `S` · STORE · depends on: WL-119, WL-120, WL-121
+`chore` · `P1` · `S` · STORE · depends on: WL-120, WL-121, WL-123, WL-124
 The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
 draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
 guides and fills in the texts.
@@ -234,6 +258,7 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
 ### WL-75 · About dialog
 `ux` · `P2` · `XS` · UX · depends on: WL-10
 - [ ] version, license (noncommercial), GitHub and Sponsors links
+- [ ] names the bundled open-source parts (Qt, PySide6: LGPL v3; Python) and opens the package's `licenses/` (WL-123)
 
 ### WL-122 · Store hero image (16:9) from the icon source
 `ux` · `P3` · `XS` · STORE · depends on: WL-121

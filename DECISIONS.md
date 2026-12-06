@@ -5,6 +5,12 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-06
 
+- **The missing license texts in the Windows build are two P1 cards, WL-123 and WL-124, not a same-session fix
+  (WL-119 audit).** Rule 6 says a bug is fixed in the session that finds it. This is missing work rather than a
+  regression: the build never carried notices, and a correct fix needs verbatim texts for about twenty components
+  inside Python's and Qt's binaries, which is more than an `S` card. Nothing reaches Store users before it:
+  WL-117, the first submission, now depends on both, and PyPI installs PySide6 with its own metadata. The owner
+  can overrule this by asking for it now. This revises the two WL-119 entries below that put the fix in this session.
 - **WL-85 is split into WL-119 (texts), WL-120 (screenshots) and WL-121 (the Store logo).** Texts in three
   languages with a test, a screenshot script and a logo are more than one `S` card.
 - **The Store logo is a 300 × 300 app tile icon, not box art (WL-119).** The card asked for "1:1 box art", but
