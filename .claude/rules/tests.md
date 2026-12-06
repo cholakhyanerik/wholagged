@@ -79,7 +79,8 @@ paths:
 - `test_msix.py` loads `packaging/windows/make_msix.py` with `importlib` and needs no Windows SDK: it parses the
   filled-in manifest (capabilities, entry point, alias, tiles, languages, MinVersion, escaping), checks the logos
   and `priconfig.xml`, and runs `main()` on a fake build folder with `sdk_tool` / `run` replaced (the layout,
-  strings outside it, the all-or-none identity, `--out` rules, refused files, links and non-x64 programs).
+  strings outside it, the all-or-none identity, `--out` rules, refused files, links and non-x64 programs,
+  the files the spec leaves out, read from the spec with `ast`, and the size budget).
   Its link test skips where the account may not create symbolic links (Windows without developer mode).
 - `test_net_helpers.py::test_every_system_dll_loads_from_system32_only` reads every package module with
   `ast` (so `gui.py` too, without Qt): no `ctypes.windll` / `cdll` / `oledll` / `pydll`, and every
@@ -89,6 +90,9 @@ paths:
   MSIX logos' sizes, that the plate is `gui.ACCENT` (read from the source text), that the PNGs hold image
   chunks only, and that every file comes from one generator run (equal sizes are equal bytes). Its lists
   change together with `packaging/icon/make_icons.py`.
+- `test_workflows.py` reads `.github/workflows/*.yml` as text (no YAML parser in the standard library):
+  `_scripts()` collects each `run:` script, inline or block, so a `${{ }}` pasted into one fails. It checks
+  the ci-workflow skill's rules in every workflow and the Store workflow's triggers and secrets.
 - A windowed program is tested by setting `sys.stdout` / `sys.stderr` to None and replacing
   `sys.modules["wholagged.gui"]` with a module whose `show_error` records the message (`_windowed()` in
   `test_i18n.py`).

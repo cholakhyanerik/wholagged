@@ -1,0 +1,72 @@
+# Builds the Windows app (PyInstaller, packaging/windows/wholagged.spec) and packs it into the Microsoft Store's MSIX
+# (make_msix.py) when a GitHub release is published, or by hand on a release tag (`gh workflow run store.yml --ref
+# vX.Y.Z`). The package is only a run artifact: Partner Center signs and publishes it. Kept apart from release.yml, so PyPI's dry run stays a short
+# Linux job and the workflow PyPI trusts never sees the Store secrets.
+# Kept cheap and locked down on purpose: see the ci-workflow skill.
+name: Store
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true # it publishes nothing: a newer run for the same ref replaces it
+
+jobs:
+  msix:
+    runs-on: windows-latest # PyInstaller builds for the OS it runs on; makeappx comes with the image's Windows SDK
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false # never a cache in a release job
+      # A release's ref is its tag; a manual run must name one too (`--ref vX.Y.Z`), so a Store package is never
+      # made from unreleased code under the next version number.
+      - name: The ref is the release tag of the package version
+        run: |
+          $version = uv version --short --frozen
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:GITHUB_REF_TYPE -cne "tag" -or $env:GITHUB_REF_NAME -cne "v$version") {
+            Write-Output "::error::$env:GITHUB_REF_TYPE $env:GITHUB_REF_NAME is not the release tag v$version"
+            exit 1
+          }
+      # The app, PySide6 and PyInstaller as locked (hashes), not the dev tools. --managed-python: uv's own Python
+      # from .python-version, checksum-verified, even once the runner image has a 3.15 of its own.
+      - run: uv sync --locked --managed-python --no-default-groups --group build --no-install-project
+      # Then the project itself, offline: only uv's bundled uv_build may build it. If uv ever outgrows the
+      # [build-system] range, this fails instead of downloading an unlocked backend into the package (as release.yml).
+      # A clean checkout, so the editable install bundles only what the tag holds.
+      - run: uv sync --locked --managed-python --no-default-groups --group build --offline
+      - name: Build the app, outside the checkout
+        run: >-
+          uv run --no-sync pyinstaller packaging/windows/wholagged.spec --noconfirm --clean
+          --distpath "$env:RUNNER_TEMP/dist" --workpath "$env:RUNNER_TEMP/work"
+      # make_msix.py refuses anything unreviewed before it packs: an unknown file type, a link, a file the spec leaves
+      # out (Qt's software OpenGL, translations or TLS plugins, an app-local UCRT), or a folder past its size budget.
+      - name: Pack the MSIX with the Store identity
+        env: # repository secrets (WL-116), masked in the log; an unset one is "" and stops make_msix.py
+          STORE_IDENTITY_NAME: ${{ secrets.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ secrets.STORE_PUBLISHER }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ secrets.STORE_PUBLISHER_DISPLAY_NAME }}
+        run: >-
+          uv run --no-sync python packaging/windows/make_msix.py
+          --app "$env:RUNNER_TEMP/dist/wholagged" --out "$env:RUNNER_TEMP/msix"
+          --identity-name "$env:STORE_IDENTITY_NAME" --publisher "$env:STORE_PUBLISHER"
+          --publisher-display-name "$env:STORE_PUBLISHER_DISPLAY_NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: msix
+          path: ${{ runner.temp }}/msix/*.msix
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0 # an MSIX is a zip already

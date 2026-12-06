@@ -4,6 +4,23 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.5] - 2026-12-06
+
+### Added
+- For contributors: every published release now also builds the Microsoft Store package. (WL-83)
+  - A new workflow builds the Windows app on a clean Windows runner, packs it into an MSIX with the Store
+    identity from the repository's secrets, and keeps the package for 3 days as a download of the run.
+    Partner Center signs and publishes it; the workflow publishes nothing itself.
+  - It can also be run by hand on a release's tag, for example to make the package again after those 3 days;
+    it never packs code that isn't a release.
+- Tests for the GitHub Actions workflows: every action is pinned to a commit, no value is pasted into a script,
+  and the Store identity reaches the build only through masked secrets. (WL-83)
+
+### Security
+- The Store package is checked before packing: it can't ship Qt's software OpenGL, Qt's translations or TLS
+  plugins, or an app-local copy of Windows' C runtime, even if a new PyInstaller or Qt brings them back, and it
+  stops when the app's folder grows past 80 MB, so nothing unreviewed reaches players. (WL-83)
+
 ## [0.9.4] - 2026-12-05
 
 ### Added
@@ -510,6 +527,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.1...v0.9.2

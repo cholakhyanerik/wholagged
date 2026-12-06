@@ -3,6 +3,8 @@ resource config and `packaging/windows/make_msix.py`'s helpers. Packing itself n
 
 from __future__ import annotations
 
+import ast
+import fnmatch
 import importlib.util
 import re
 import xml.etree.ElementTree as ET
@@ -218,6 +220,84 @@ def test_files_that_arent_the_builds_never_ship(tmp_path, sdk, name):
     (app / name).write_text("x", encoding="utf-8")
     with pytest.raises(SystemExit, match="isn't part of the build"):
         make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "_internal/PySide6/opengl32sw.dll",
+        "_internal/PySide6/OPENGL32SW.DLL",
+        "opengl32sw.dll",  # anywhere, not only where the spec looks
+        "_internal/PySide6/translations/qtbase_ru.qm",
+        "_internal/PySide6/plugins/tls/qschannelbackend.dll",
+        "_internal/ucrtbase.dll",
+        "_internal/API-MS-WIN-CRT-RUNTIME-L1-1-0.DLL",
+        "_internal/PySide6/api-ms-win-core-file-l1-1-0.dll",
+    ],
+)
+def test_what_the_spec_leaves_out_never_ships_even_if_it_comes_back(tmp_path, sdk, name):
+    """A new PyInstaller or Qt could bring a file back past the spec's filters (WL-83)."""
+    app = _fake_app(tmp_path / "app")
+    (app / name).parent.mkdir(parents=True, exist_ok=True)
+    (app / name).write_bytes(b"MZ")
+    with pytest.raises(SystemExit, match="wholagged.spec leaves out"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "_internal/PySide6/plugins/platforms/qwindows.dll",
+        "_internal/PySide6/plugins/styles/qmodernwindowsstyle.dll",
+        "_internal/opengl32.dll",  # only Qt's software OpenGL is matched, by its full name
+        "_internal/otherpackage/translations/strings.dll",  # only Qt's translations
+        "_internal/PySide6/Qt6Network.dll",  # linked by nothing, but it comes with QtCore's package
+    ],
+)
+def test_the_rest_of_qt_still_ships(tmp_path, sdk, name):
+    app = _fake_app(tmp_path / "app")
+    (app / name).parent.mkdir(parents=True, exist_ok=True)
+    (app / name).write_bytes(b"MZ")
+    assert make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")]) == 0
+    assert (tmp_path / "out" / "layout" / name).is_file()
+
+
+def _spec_left_out() -> tuple[set[str], tuple[str, ...]]:
+    """wholagged.spec's LEFT_OUT_FILES and LEFT_OUT_PREFIXES, read without running the spec."""
+    spec = ast.parse((ROOT / "packaging" / "windows" / "wholagged.spec").read_text(encoding="utf-8"))
+    values = {
+        node.targets[0].id: ast.literal_eval(node.value)
+        for node in spec.body
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "").startswith("LEFT_OUT")
+    }
+    return values["LEFT_OUT_FILES"], values["LEFT_OUT_PREFIXES"]
+
+
+def test_everything_the_spec_leaves_out_is_refused_in_the_built_folder():
+    """The spec matches PyInstaller's destinations; the built folder has them under `_internal/`."""
+    files, prefixes = _spec_left_out()
+    samples = [*files, *(prefix + "x.dll" for prefix in prefixes)]
+    assert len(samples) == 4
+    for sample in samples:
+        inside = "/_internal/" + sample.lower()
+        assert any(fnmatch.fnmatchcase(inside, pattern) for pattern in make_msix.NEVER_SHIPPED), sample
+
+
+def test_a_build_past_its_size_budget_is_refused(tmp_path, sdk, monkeypatch):
+    app = _fake_app(tmp_path / "app")
+    size = sum(p.stat().st_size for p in app.rglob("*") if p.is_file())
+    monkeypatch.setattr(make_msix, "APP_BUDGET_MB", size / make_msix.MB)  # exactly at the budget: fine
+    assert make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")]) == 0
+    monkeypatch.setattr(make_msix, "APP_BUDGET_MB", (size - 1) / make_msix.MB)
+    with pytest.raises(SystemExit, match=r"over its .* MB budget"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert [call[0] for call in sdk] == ["makepri.exe", "makeappx.exe"]  # the first run's only: nothing was packed
+
+
+def test_the_size_budget_leaves_room_but_not_much():
+    """70.7 MB today (WL-83): room for a patch release of Qt, not for a new Qt module or a software renderer."""
+    assert make_msix.APP_BUDGET_MB == 80 and make_msix.MB == 1024 * 1024
 
 
 def test_links_in_the_build_folder_are_refused(tmp_path, sdk):

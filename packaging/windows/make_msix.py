@@ -12,9 +12,11 @@ The Store identity comes from Partner Center and stays out of the repo (it can n
 of `--identity-name`, `--publisher` and `--publisher-display-name` for a Store build, or none of them for a
 local test identity.
 
-Everything in `--app` ships in a public package, so the folder may hold only the build's own kinds of files
-and no links. `--out` must be outside the repo (a Store build carries the identity, in forms the commit guard
-can't read), new or empty, or a folder this script made before: it clears only its own folders there.
+Everything in `--app` ships in a public package, so the folder may hold only the build's own kinds of files,
+no links, nothing the spec leaves out (`NEVER_SHIPPED`) and no more than `APP_BUDGET_MB`: these catch what a
+new PyInstaller or Qt would change unnoticed. `--out` must be outside the repo (a Store build carries the
+identity, in forms the commit guard can't read), new or empty, or a folder this script made before: it clears
+only its own folders there.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import stat
 import struct
 import subprocess
 import sys
+from fnmatch import fnmatchcase
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -51,6 +54,18 @@ TEST_IDENTITY = {
 }
 # What PyInstaller's folder holds: programs, libraries, Python's zipped modules and the window's icons.
 APP_FILE_TYPES = {".exe", ".dll", ".pyd", ".zip", ".png"}
+# What wholagged.spec leaves out (`wanted()`, `excludes`), refused wherever it turns up in the folder. Matched on
+# "/" + the file's path inside it, in lower case. The spec's tests pin its filters, not what a new PyInstaller or
+# Qt actually ships, so a file that comes back another way stops the build here (WL-83).
+NEVER_SHIPPED = {
+    "*/opengl32sw.dll": "Qt's software OpenGL",
+    "*/pyside6/translations/*": "one of Qt's own translations",
+    "*/pyside6/plugins/tls/*": "a Qt TLS plugin (the app's HTTPS is Python's ssl)",
+    "*/ucrtbase.dll": "an app-local Universal CRT",
+    "*/api-ms-win-*.dll": "an app-local Universal CRT",
+}
+MB = 1024 * 1024
+APP_BUDGET_MB = 80  # the folder is 70.7 MB (PySide6 6.12, PyInstaller 6); growing past this needs a look first
 # Escapes for a value inside a "…" attribute (quoteattr would switch to '…' and leave a " raw).
 ATTRIBUTE = {'"': "&quot;", "'": "&apos;", "\n": "&#10;", "\r": "&#13;", "\t": "&#9;"}
 X64 = 0x8664  # IMAGE_FILE_MACHINE_AMD64: the manifest says ProcessorArchitecture="x64"
@@ -107,16 +122,29 @@ def check_folders(app: Path, out: Path) -> None:
 
 
 def check_app(app: Path) -> None:
-    """The folder ships whole in a public package: only the build's own file types, no links or junctions."""
+    """The folder ships whole in a public package: only the build's own file types, no links or junctions,
+    nothing the spec leaves out, and no more than its size budget."""
     for program in (f"{APP_NAME}.exe", CLI_PROGRAM):
         if not (app / program).is_file():
             raise SystemExit(f"{app} has no {program}: build it with wholagged.spec first")
+    size = 0
     for path in app.rglob("*"):  # rglob doesn't follow links, and every link is refused anyway
-        attributes = getattr(path.lstat(), "st_file_attributes", 0)
+        info = path.lstat()
+        attributes = getattr(info, "st_file_attributes", 0)
         if path.is_symlink() or path.is_junction() or attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
             raise SystemExit(f"{path} is a link: copy real files into the build folder")
-        if path.is_file() and path.suffix.lower() not in APP_FILE_TYPES:
+        if not stat.S_ISREG(info.st_mode):
+            continue
+        inside = "/" + path.relative_to(app).as_posix().lower()
+        if why := next((why for pattern, why in NEVER_SHIPPED.items() if fnmatchcase(inside, pattern)), None):
+            raise SystemExit(f"{path} is {why}, which wholagged.spec leaves out: a new PyInstaller or Qt brought it "
+                             "back, so leave it out again in the spec")
+        if path.suffix.lower() not in APP_FILE_TYPES:
             raise SystemExit(f"{path} isn't part of the build ({', '.join(sorted(APP_FILE_TYPES))}): remove it")
+        size += info.st_size
+    if size > APP_BUDGET_MB * MB:
+        raise SystemExit(f"{app} holds {size / MB:.1f} MB, over its {APP_BUDGET_MB} MB budget: find what a new "
+                         "PyInstaller or Qt added before shipping it, and raise APP_BUDGET_MB only for a reason")
     machine = pe_machine(app / f"{APP_NAME}.exe")
     if machine != X64:
         raise SystemExit(f"{APP_NAME}.exe is built for machine 0x{machine:04x}, not x64: build with an x64 Python")

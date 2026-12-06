@@ -22,9 +22,10 @@ paths:
   cap against the locked version, and `shiboken6` against PySide6's.
 - The `[build-system]` range (`uv_build>=<uv>,<next minor>`) is the one table edited by hand (`update-deps`),
   in both pyproject files (`tests/test_alias.py` checks they match).
-  Move it together with the `setup-uv` pin: `release.yml` builds `--offline`, so it fails once CI's uv is
-  outside the range, rather than downloading a `uv_build` into the release. CI's uv is the newest one in
-  the pinned setup-uv's checksum list, which can lag the newest uv by a release (`update-deps` checks it).
+  Move it together with the `setup-uv` pin: `release.yml` and `store.yml` build `--offline`, so they fail once
+  CI's uv is outside the range, rather than downloading a `uv_build` into the release or the Store package.
+  CI's uv is the newest one in the pinned setup-uv's checksum list, which can lag the newest uv by a release
+  (`update-deps` checks it).
 - `uv_build` ignores `.gitignore`: `source-exclude` keeps secrets and junk out of the package.
 
 ## Names
@@ -97,7 +98,7 @@ paths:
   (LGPL). `foreign()` stops the build on any file from outside the Python install, the venv,
   PyInstaller's `workpath` and the window's icon folder (`WINDOW_ICONS`: `src/` in an editable install):
   PyInstaller fills gaps from the builder's PATH. `tests/test_windows_build.py` pins both, the two programs
-  and the group; it doesn't build, so WL-83 checks the built folder.
+  and the group; it doesn't build, so `make_msix.py` checks the built folder (`NEVER_SHIPPED`, below).
 - `excludes` drops `PySide6.QtNetwork`: the PySide6 package lists it, the app never uses it (its HTTPS is
   Python's `ssl`). Its `tls` plugins made PyInstaller look for Qt's OpenSSL (`libssl-3-x64.dll`) on PATH,
   and from Git Bash it found Git's, so `foreign()` stopped the build. `Qt6Network.dll` still comes along,
@@ -141,6 +142,13 @@ paths:
 - `--app` ships whole in a public package: only `.exe`, `.dll`, `.pyd`, `.zip` and `.png`, no links or
   junctions, and `wholagged.exe` must be x64 (its PE `Machine`), as the manifest says. A new kind of file
   from a new PyInstaller or Qt stops the build until it is reviewed and added to `APP_FILE_TYPES`.
+- It also checks what the spec only filters (WL-83): `NEVER_SHIPPED` refuses Qt's `opengl32sw.dll`,
+  `PySide6/translations/`, `PySide6/plugins/tls/`, `ucrtbase.dll` and `api-ms-win-*.dll` anywhere in the
+  folder (they sit under `_internal/`), and `APP_BUDGET_MB` (80, in MiB) refuses a bigger folder. The real
+  build was 70.7 MiB in 68 files (PySide6 6.12). Raise the budget only after finding what grew;
+  `test_msix.py` checks that every `LEFT_OUT_*` entry of the spec is covered.
+- CI builds the Store package with `.github/workflows/store.yml` on every published release
+  (`.claude/rules/ci.md`); locally, pack with the test identity.
 - makepri writes UTF-16 into a pipe: `decode()` makes its error log readable.
 - Capabilities: `internetClient` and `runFullTrust` (every packaged Win32 program needs it), nothing else.
   The Start menu entry runs `wholagged.exe`; the app execution alias `wholagged-cli.exe` runs the console

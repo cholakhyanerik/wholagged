@@ -3,6 +3,39 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-06
+
+- **The Store package gets its own workflow, `store.yml`, not a job in `release.yml` (WL-83).** Both run on
+  `release: published` and by hand. Apart, PyPI's dry run (`gh workflow run release.yml`) stays a one-minute
+  Linux job, a failed Windows build never turns the PyPI release red, and the workflow PyPI trusts for
+  publishing never holds the Store secrets. WL-115's install test can join `store.yml` as a manual-only job.
+- **The built folder is checked by `make_msix.py`, not by a separate workflow step (WL-83).** The folder is
+  walked once, the same checks run in CI and on a local pack, and they are tested offline with a fake folder.
+  `NEVER_SHIPPED` matches anywhere in the folder, stricter than the spec's filters, which match PyInstaller's
+  destinations; a test keeps every `LEFT_OUT_*` entry of the spec covered.
+- **The size budget is 80 MiB (WL-83).** The real build is 70.7 MiB in 68 files (PySide6 6.12): room for Qt
+  patch releases, but Qt's software OpenGL (19.7 MB) or a new Qt module would cross it.
+- **The artifact may carry the Store identity (WL-83).** A public repository's artifacts can be downloaded by
+  any signed-in GitHub user for its 3 days. The manifest holds the package name, the publisher `CN=…` and the
+  display name, which the Store page and the Store's own package show to everyone once the app is out; the
+  logs still mask all three. Not uploaded as a release asset, so it never stays public for good.
+- **The runner uses uv's Python, not `actions/setup-python` (WL-83).** uv installs the `.python-version`
+  Python checksum-verified, as `release.yml` does, with no extra action to pin. `--managed-python` keeps it so
+  once the runner image ships a 3.15 of its own (uv would otherwise prefer that one; review finding).
+  PyInstaller's `foreign()` check accepts only files from that Python, the venv and PyInstaller's own folder.
+- **A Store package is only ever built from a release tag (WL-83 audit).** Manual runs too must name the tag
+  (`--ref vX.Y.Z`); a run from `main` stops at the first step. Otherwise a package of unreleased code would
+  carry the real Store identity and the next version number, and could be submitted by mistake. The cost: the
+  workflow's first real run is the 0.9.5 release itself, not a dry run from `main`.
+- **The project is installed `--offline`, after its locked dependencies (WL-83 audit).** Like `release.yml`'s
+  `uv build --offline`: once uv outgrows the `[build-system]` range, an online sync would download an
+  unlocked `uv_build` into the job that makes the Store package.
+- **The Store secrets stay repository secrets for now; a `v*`-only environment is WL-118 (WL-83 audit).** GitHub
+  never returns a secret's value, so moving them needs Partner Center again; WL-117 is the owner's next Partner
+  Center session. Until then only writers (the owner) can dispatch a branch, and the values go public at launch.
+- **The workflow tests read YAML as text (WL-83).** The standard library has no YAML parser and the rules
+  checked are line-level (pins, `${{ }}` in scripts, secrets in `env:`); a YAML dependency isn't worth it.
+
 ## 2026-12-05
 
 - **All three Store identity values are repository secrets, not `vars` (WL-116).** The publisher `CN=…` alone

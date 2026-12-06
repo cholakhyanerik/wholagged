@@ -44,7 +44,8 @@ packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json,
                package.json + package-lock.json (Wrangler, pinned)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
-.github/       workflows/ci.yml (lint + tests), release.yml (PyPI, Trusted Publishing, on release: published)
+.github/       workflows/ci.yml (lint + tests), release.yml (PyPI, Trusted Publishing, on release: published),
+               store.yml (the Store's MSIX, on release: published; the identity from secrets)
 TASKS.md · CHANGELOG.md · DECISIONS.md · README.md + README.hy.md + README.ru.md
 ```
 

@@ -244,6 +244,7 @@ tests/
   test_packaging.py   dependencies stay on the tested Qt version
   test_windows_build.py the Windows build: its two programs, what it leaves out, the build group
   test_msix.py        the Microsoft Store package: its manifest, capabilities and logos
+  test_workflows.py   the GitHub Actions workflows: pinned actions, no secret in a script
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
   test_gui.py         the window's language switcher (Windows, on Qt's offscreen platform)

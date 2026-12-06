@@ -244,6 +244,7 @@ tests/
   test_packaging.py   dependency-ները մնում են Qt-ի ստուգված տարբերակի վրա
   test_windows_build.py Windows build-ը՝ նրա երկու ծրագրերը, ինչ է դուրս թողնում, build խումբը
   test_msix.py        Microsoft Store-ի package-ը՝ նրա manifest-ը, capability-ները և logo-ները
+  test_workflows.py   GitHub Actions-ի workflow-ները՝ ամրագրված տարբերակով action-ներ, ոչ մի secret script-ում
   test_icons.py       icon-ի ֆայլերը՝ նրանց չափերը, ձևաչափերը և գույնը
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ
   test_gui.py         պատուհանում լեզուն փոխելու կոճակները (Windows-ում, Qt-ի offscreen պլատֆորմով)

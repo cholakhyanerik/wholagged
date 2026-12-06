@@ -31,7 +31,8 @@ Windows minutes count 2× and macOS minutes 10×; write every workflow as if it 
 7. `fail-fast: true` in matrices; one job for lint and tests when possible, with lint only on Linux
    (`if: runner.os == 'Linux'`), because its result doesn't depend on the OS.
 8. Artifacts only when needed, with `retention-days: 3`. Release builds only on `release: published` or
-   `workflow_dispatch`, never on `push: tags` (every finished task creates a tag).
+   `workflow_dispatch`, never on `push: tags` (every finished task creates a tag): `release.yml` (PyPI) and
+   `store.yml` (the Store's MSIX, the one Windows job outside the tests).
 9. Dependabot (if used): `github-actions` ecosystem, monthly, grouped into one PR.
 
 ## Security rules
