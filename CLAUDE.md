@@ -40,7 +40,7 @@ alias/dota-netcheck/  the package for the old name: no code, only installs whola
 packaging/icon/       wholagged.svg, the one source of every icon file; make_icons.py renders them
 packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged.exe + wholagged-cli.exe), entry.py,
                       wholagged.ico; make_msix.py packs it into the Store's MSIX from msix/ (AppxManifest.xml
-                      template, priconfig.xml, Assets/ logos)
+                      template, priconfig.xml, Assets/ logos); install_test.ps1 installs and runs it (CI runner only)
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json,
                package.json + package-lock.json (Wrangler, pinned)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)

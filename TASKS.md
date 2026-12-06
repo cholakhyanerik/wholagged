@@ -29,24 +29,41 @@ Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STOR
 
 ## In Progress
 
-### WL-115 · Install the MSIX on a clean Windows and run it
-`test` · `P1` · `S` · STORE · depends on: —
-Split from WL-82: installing a package needs its certificate trusted machine-wide (admin), and a PC that never
-had Python. A hosted Windows runner is both admin and throwaway.
-- [ ] a `workflow_dispatch`-only job in `store.yml` (`.claude/rules/ci.md` budget): packs the same PyInstaller
-      build with `make_msix.py`'s test identity, signs it with a throwaway self-signed certificate made inside
-      the job (publisher `CN=wholagged-local-test`; its `.pfx` is never uploaded), trusts it in
-      `LocalMachine\TrustedPeople`, `Add-AppxPackage`
-- [ ] with Python and uv off `PATH`: `wholagged-cli --lang en` through the app execution alias prints the
-      checks and a verdict in the calling terminal (no new console window) and its exit code comes through;
-      `wholagged.exe` from the Start menu entry (`shell:AppsFolder`) shows its window; a wrong `--lang` shows
-      the message box (UI Automation, then OK)
+_Nothing in progress._
 
 ---
 
 ## To Do
 
-_Empty: the next card comes from the Backlog._
+### WL-85 · Store listing texts and screenshots in AM/RU/EN
+`docs` · `P1` · `S` · STORE · depends on: —
+- [ ] any Store-listing logo Partner Center asks for (1:1 box art) rendered from `packaging/icon/wholagged.svg`
+      by `make_icons.py`, not drawn again
+
+### WL-117 · First Store submission
+`chore` · `P1` · `S` · STORE · depends on: WL-85
+The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
+draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
+guides and fills in the texts.
+- [ ] *Pricing and availability*: free, all markets; *Properties*: category Utilities & tools, the privacy
+      URL `https://wholagged.cholakhyanerik.workers.dev/privacy/`
+- [ ] *Age ratings*: the IARC questionnaire (no user content, no purchases, no data shared)
+- [ ] *Packages*: the MSIX from `store.yml`'s run for the release (artifact `msix`, 3 days; its install test
+      green); *Submission options*: why the app needs `runFullTrust` (a restricted capability): a desktop
+      program that pings and reads the routing table
+- [ ] *Store listings* in en, hy and ru from WL-85, then submit for certification
+
+### WL-118 · Store secrets in a `store` environment that only `v*` tags may use
+`security` · `P2` · `XS` · STORE · depends on: —
+Found in the WL-83 audit: repository secrets reach any workflow on any branch, so a writer's branch that edits
+`store.yml` and is dispatched could print them. GitHub never returns a secret's value, so they must be entered
+again from Partner Center's *Product identity* page: do it in WL-117's Partner Center session.
+- [ ] environment `store` with a deployment policy for tags `v*` only (like `pypi`); the three values set with
+      `gh secret set --env store` from stdin, then the repository secrets deleted; `test_workflows.py` checks it
+- [ ] only the Store packing and upload run in a job with `environment: store` (it gets the build folder from
+      the build job, or builds again: measure), so manual runs from a branch keep their install test (WL-115)
+- [ ] before storing, each value is checked with the guard's `contains_private()` (`~/.claude/private-patterns.txt`):
+      the artifact's manifest holds them unmasked
 
 ---
 
@@ -212,34 +229,6 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
 printed.
 - [ ] when the console belongs to this process alone (`GetConsoleProcessList` returns 1), wait for Enter
       after the verdict, with a translated prompt; never from a terminal or with redirected output
-
-### WL-85 · Store listing texts and screenshots in AM/RU/EN
-`docs` · `P1` · `S` · STORE · depends on: —
-- [ ] any Store-listing logo Partner Center asks for (1:1 box art) rendered from `packaging/icon/wholagged.svg`
-      by `make_icons.py`, not drawn again
-
-### WL-118 · Store secrets in a `store` environment that only `v*` tags may use
-`security` · `P2` · `XS` · STORE · depends on: —
-Found in the WL-83 audit: repository secrets reach any workflow on any branch, so a writer's branch that edits
-`store.yml` and is dispatched could print them. GitHub never returns a secret's value, so they must be entered
-again from Partner Center's *Product identity* page: do it in WL-117's Partner Center session.
-- [ ] environment `store` with a deployment policy for tags `v*` only (like `pypi`); the three values set with
-      `gh secret set --env store` from stdin, then the repository secrets deleted; `store.yml`'s job gets
-      `environment: store`; `test_workflows.py` checks it
-- [ ] before storing, each value is checked with the guard's `contains_private()` (`~/.claude/private-patterns.txt`):
-      the artifact's manifest holds them unmasked
-
-### WL-117 · First Store submission
-`chore` · `P1` · `S` · STORE · depends on: WL-85, WL-115
-The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
-draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
-guides and fills in the texts.
-- [ ] *Pricing and availability*: free, all markets; *Properties*: category Utilities & tools, the privacy
-      URL `https://wholagged.cholakhyanerik.workers.dev/privacy/`
-- [ ] *Age ratings*: the IARC questionnaire (no user content, no purchases, no data shared)
-- [ ] *Packages*: the MSIX from `store.yml`'s run for the release (artifact `msix`, 3 days); *Submission options*: why the app needs `runFullTrust` (a restricted
-      capability): a desktop program that pings and reads the routing table
-- [ ] *Store listings* in en, hy and ru from WL-85, then submit for certification
 
 ### WL-86 · `--version` command-line option
 `feature` · `P3` · `XS` · STORE · depends on: —

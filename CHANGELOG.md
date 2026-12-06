@@ -4,6 +4,21 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.6] - 2026-12-06
+
+### Added
+- The Microsoft Store package is now installed and started on a clean Windows before it ships. (WL-115)
+  - Every Store build also installs a test copy on a fresh, throwaway Windows machine and runs it as a player
+    would: `wholagged-cli` in a terminal and the window, each with no Python or uv on PATH, the window from the
+    Start menu, and the message box for a mistyped `--lang`.
+  - The check takes about 20 seconds per release. A build that fails it leaves no Store package to submit.
+- For contributors: running the Store workflow by hand on a branch tries a packaging change, install test
+  included, without the Store identity. (WL-115)
+
+### Changed
+- For contributors: the Store's own package is made only from the release tag of the current version; a
+  manual run on any other branch skips it. (WL-115)
+
 ## [0.9.5] - 2026-12-06
 
 ### Added
@@ -527,6 +542,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.6]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.2...v0.9.3

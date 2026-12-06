@@ -5,6 +5,38 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-06
 
+- **The install test runs on every Store run, releases included, not only by hand (WL-115).** The card said
+  `workflow_dispatch` only, for the budget, but it measured about 20 s (3 s to pack, 17 s to install and run).
+  On every release, each Store package that ships comes from a build that was installed and started, instead
+  of relying on someone to run it by hand after a PyInstaller or Qt update.
+- **Steps in the one Store job, not a job of its own (WL-115).** The test package is packed from the same
+  PyInstaller folder seconds after the Store one, with no artifact passed between runners and no second
+  runner to start. The installed package runs from its own folder, so what else the build left on the runner
+  doesn't help it start.
+- **A manual run from a branch builds and install-tests, without the Store identity (WL-115).** This revises
+  "a run from `main` stops" (WL-83 audit): the Store identity and the upload still need the version's release
+  tag, so no Store package of unreleased code exists, but a packaging change can now be tried in CI from a
+  branch, without spending a release tag or running push CI.
+- **The Start menu path is `IApplicationActivationManager` (WL-115).** It is what `shell:AppsFolder` and the
+  Start menu use, it passes arguments (`--lang xx`) and it returns the process id, which UI Automation and the
+  exit code need. The window and the box start in the user's normal environment, as a player's would:
+  activation doesn't take the caller's. So "no Python on PATH" is checked twice more by hand: the terminal
+  program through its alias, and the installed `wholagged.exe` started directly with the cleared environment,
+  which shows that Qt (never loaded by the terminal program) needs nothing from PATH either (review finding).
+- **The terminal program runs through `cmd.exe /d /c`, with a cleared environment (WL-115).** A player types
+  `wholagged-cli` in a terminal, which finds the alias on PATH; output read from cmd's pipes shows it printed
+  into that terminal, not a console of its own. PATH holds only System32, Windows and the alias folder.
+- **The Store package is uploaded last, after the install test (WL-115 audit).** A release whose install test
+  fails leaves no artifact to submit, instead of a downloadable package next to a red check. The installed
+  test app runs from its own folder and never touches the Store package's folder.
+- **The install test refuses to install outside a GitHub-hosted runner (WL-115 audit).** Its signing key and
+  the machine-wide trust stay for a day; on a PC or a self-hosted runner, any program of that user could sign
+  a package the machine accepts. The check reads `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT`; dot-sourcing it
+  for the local window checks installs nothing.
+- **Windows PowerShell 5.1 for the install test (WL-115).** It has the Appx cmdlets and UI Automation
+  built in; PowerShell 7 reaches Appx only through a compatibility session. The same 5.1 is on the owner's PC,
+  so the window checks were tried there on an unpacked build first.
+
 - **The Store package gets its own workflow, `store.yml`, not a job in `release.yml` (WL-83).** Both run on
   `release: published` and by hand. Apart, PyPI's dry run (`gh workflow run release.yml`) stays a one-minute
   Linux job, a failed Windows build never turns the PyPI release red, and the workflow PyPI trusts for

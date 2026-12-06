@@ -254,7 +254,8 @@ alias/dota-netcheck/  dota-netcheck package-ը (հին անունը) միայն 
 packaging/icon/       app-ի icon-ը՝ wholagged.svg (աղբյուրը) և make_icons.py (ստեղծում է բոլոր չափերը)
 packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagged-cli.exe մեկ թղթապանակում,
                       նրանց .ico ֆայլը և make_msix.py-ը, որը դրանք փաթեթավորում է Microsoft Store-ի համար
-                      (msix/-ում՝ manifest-ը և logo-ները)
+                      (msix/-ում՝ manifest-ը և logo-ները); install_test.ps1-ը տեղադրում է package-ը
+                      CI-ի մեքենայում և գործարկում այն
 web/                  կայքը Cloudflare-ում՝ գաղտնիության քաղաքականությունը երեք լեզվով
 ```
 

@@ -164,7 +164,41 @@ paths:
   script shows the tools' file-by-file log only when they fail.
 - It signs nothing: Partner Center signs the Store's copy. A local install needs the signing certificate
   trusted machine-wide (admin): with it only in `CurrentUser\TrustedPeople`, `Add-AppxPackage` fails with
-  `0x800B0109`, and an unsigned package with programs needs admin too. Hence WL-115 on a hosted runner.
+  `0x800B0109`, and an unsigned package with programs needs admin too. Hence the install test runs on a hosted
+  runner, which is admin and thrown away.
+
+## Install test (WL-115)
+- `packaging/windows/install_test.ps1 -Package <test-identity msix>`, from `store.yml` on every run. It refuses
+  to install unless `GITHUB_ACTIONS` is `true` and `RUNNER_ENVIRONMENT` is `github-hosted`: its key and the
+  machine-wide trust stay behind for a day, so never on a PC of your own or a self-hosted runner.
+  - Signs with a self-signed certificate for `CN=wholagged-local-test`, valid one day, key non-exportable in
+    `CurrentUser\My` and used by thumbprint (`signtool /sha1 … /s My`): no `.pfx` can exist. Only its public
+    part goes into `LocalMachine\TrustedPeople`; then `Add-AppxPackage`.
+  - `wholagged-cli --lang en` and `--lang xx` through `cmd.exe /d /c`, with a cleared environment whose PATH is
+    System32, Windows and `%LOCALAPPDATA%\Microsoft\WindowsApps` (the alias), from a new empty folder with
+    `NoDefaultCurrentDirectoryInExePath` (cmd would look in its current folder first): output read from
+    cmd's pipes proves it printed into the calling terminal; exit codes 0 and 2. It checks the header,
+    `CheckCount` result lines, `VERDICT:` and `Whose side:`.
+  - The window and the `--lang xx` message box start the way the Start menu does, through
+    `IApplicationActivationManager` (C# in `Add-Type`), which also gives the process id. UI Automation finds
+    the window titled `APP_NAME`, closes it (exit 0); in the box it waits for the OK button (then the label is
+    readable too), reads the message and presses OK (exit 2). These two run in the user's normal environment,
+    as a player's would: activation doesn't take the caller's.
+  - Last, the installed `wholagged.exe` started directly from `InstallLocation` with the same cleared
+    environment (`New-CleanStart`) shows its window: Qt, which the terminal program never loads, needs nothing
+    from PATH either.
+  - A timeout kills the whole process tree (`taskkill /T /F`): killing only cmd.exe would leave the program
+    holding the step's output. `[Console]::OutputEncoding` is UTF-8, so the log shows the app's text as it is.
+  - Plain ASCII only (`test_msix.py` reads it as bytes): 5.1 reads a `.ps1` without a BOM as ANSI, so a `«` or
+    `—` in a pattern would stop matching.
+  - The wrong-language message is in the runner's language: `$WrongLanguage` matches all three catalogues.
+- Its names (`$Publisher`, `$IdentityName`, `$AppId`, `$AppName`, `$CliCommand`, `$CheckCount`) and patterns are
+  checked against the code by `test_msix.py`: a new check, a renamed program or a changed message updates the
+  script too.
+- Dot-sourced, it only defines its functions: try the terminal, window and box checks on an unpacked build
+  with `Test-Cli <dist folder>`, `Test-Window (Start-Process <dist>\wholagged.exe -PassThru)` and
+  `Test-MessageBox (Start-Process <dist>\wholagged.exe -ArgumentList '--lang','xx' -PassThru)`.
+- Not covered: a PC without the Visual C++ runtime (every runner image has it).
 
 ## App icon (WL-76)
 - `packaging/icon/wholagged.svg` is the one source: a white "w" (a ping graph) on an accent `#c8402e`

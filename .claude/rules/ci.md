@@ -26,18 +26,25 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   skips files already uploaded, so a failed publish job can be re-run ("Re-run failed jobs") while its
   artifact lasts (3 days); after that, publish a new release. A manual run only builds:
   `gh workflow run release.yml` is the dry run. A task's tag never publishes; only a published release does.
-- `.github/workflows/store.yml` (WL-83): on `release: published` and by hand on a release tag
-  (`gh workflow run store.yml --ref vX.Y.Z`), one `windows-latest` job:
-  - the ref must be the tag `v<version>` for both events (`GITHUB_REF_TYPE` / `GITHUB_REF_NAME`, `-cne`): a
-    manual run from `main` stops, so no Store package of unreleased code exists. It can only be dispatched
-    once the file is on `main`, and runs the file as the tag has it;
+- `.github/workflows/store.yml` (WL-83, WL-115): on `release: published` and by hand
+  (`gh workflow run store.yml [--ref <branch or vX.Y.Z>]`), one `windows-latest` job, about 1.5 minutes:
+  - step `ref` sets `store=true` only when the ref is the tag `v<version>` (`GITHUB_REF_TYPE` /
+    `GITHUB_REF_NAME`, `-ceq`); any other tag, or a release that isn't the version's, stops the run. Only with
+    `store=true` do the Store-identity pack and the upload run, so no Store package of unreleased code exists;
   - `uv sync --locked --managed-python --no-default-groups --group build --no-install-project` (the app's
     locked wheels, PySide6, PyInstaller; no dev tools; uv's own Python even once the image has a 3.15), then
     the same with `--offline` for the project: only uv's bundled `uv_build` may build it, as in `release.yml`;
-  - PyInstaller into `$RUNNER_TEMP`, `make_msix.py` with the Store identity, and the `.msix` as artifact
-    `msix` (3 days, `compression-level: 0`).
+  - PyInstaller into `$RUNNER_TEMP`; with `store=true`, `make_msix.py` with the Store identity;
+  - on every run, the same build packed with the test identity and `packaging/windows/install_test.ps1`
+    (`shell: powershell`, 5.1): about 20 s, never uploaded (`.claude/rules/packaging.md`). A manual run from a
+    branch is the way to try a packaging change: it never touches the Store identity, and push CI doesn't run;
+  - last, with `store=true`, the Store `.msix` as artifact `msix` (3 days, `compression-level: 0`): a build that
+    failed its install test leaves no package to submit. Only a green run's artifact goes to Partner Center.
+  - The secrets sit in the Store pack step's own `env:`, never a job's or the workflow's, which would hand them
+    to every step of a branch run too (`test_the_secrets_are_in_the_store_pack_steps_env_only`).
   - It publishes nothing: Partner Center signs and ships the package (WL-117). Download it with
-    `gh run download <id> -n msix -D <scratch dir>`; after 3 days run it again on the tag.
+    `gh run download <id> -n msix -D <scratch dir>`; after 3 days run it again on the tag. It can only be
+    dispatched once the file is on `main`, and runs the file as the chosen ref has it.
   - A separate workflow, not a job in `release.yml`: PyPI's dry run stays a short Linux job, a Store failure
     never turns the PyPI release red, and the workflow PyPI trusts never sees the Store secrets.
   - The three secrets reach `make_msix.py` only through the step's `env:` and `"$env:NAME"` (pwsh passes an
@@ -45,13 +52,14 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     holds the identity, which the Store page shows anyway once the app is out.
 - `tests/test_workflows.py` reads every workflow as text: SHA pins, no `${{ }}` inside a `run:` script,
   `timeout-minutes: 10`, `persist-credentials: false`, no uv cache, `retention-days: 3`, and the Store
-  workflow's triggers and secrets. A new workflow joins its `test_every_workflow_is_checked` list.
+  workflow's triggers, secrets and gating (`_steps()` splits its job). A new workflow joins its
+  `test_every_workflow_is_checked` list.
 
 ## Budget
 - Narrow `paths`, `concurrency` cancel-in-progress, `timeout-minutes: 10`.
 - No uv cache (measured slower); a checksum-verified uv.
-- Windows only for tests and the Store's MSIX (`store.yml`: releases and manual runs only); macOS only on PRs
-  or manual runs.
+- Windows only for tests and the Store's MSIX with its install test (`store.yml`: releases and manual runs
+  only); macOS only on PRs or manual runs.
 - Release builds only on `release: published` / `workflow_dispatch`. No cron jobs.
 
 ## Security
@@ -68,3 +76,8 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   the step, so give each native command its own step or check `$LASTEXITCODE`. The `runner` context isn't available in a job-level `env:`; use `$env:RUNNER_TEMP` in scripts and
   `${{ runner.temp }}` in a step's `with:`.
 - A `workflow_dispatch` workflow can only be run by hand once its file is on `main`.
+- Windows PowerShell 5.1 (`shell: powershell`) for the Appx cmdlets and UI Automation: PowerShell 7 reaches
+  the Appx module only through a compatibility session. In a function, a native command's output joins the
+  return value: pipe it to `Out-Host`.
+- Hosted Windows runners block outbound ICMP (the CLI's relay and router checks come back SKIP), but have an
+  interactive desktop: packaged apps start and UI Automation sees their windows.

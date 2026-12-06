@@ -257,7 +257,8 @@ alias/dota-netcheck/  пакет dota-netcheck (старое название): 
 packaging/icon/       иконка приложения: wholagged.svg (источник) и make_icons.py (рисует все размеры)
 packaging/windows/    сборка для Windows (PyInstaller): wholagged.exe и wholagged-cli.exe в одной папке,
                       их .ico и make_msix.py, который собирает из них пакет для Microsoft Store
-                      (msix/: манифест и логотипы)
+                      (msix/: манифест и логотипы); install_test.ps1 устанавливает пакет на машину CI и
+                      запускает его
 web/                  сайт на Cloudflare: политика конфиденциальности на трёх языках
 ```
 

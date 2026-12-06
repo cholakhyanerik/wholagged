@@ -82,6 +82,9 @@ paths:
   strings outside it, the all-or-none identity, `--out` rules, refused files, links and non-x64 programs,
   the files the spec leaves out, read from the spec with `ast`, and the size budget).
   Its link test skips where the account may not create symbolic links (Windows without developer mode).
+  It also reads `install_test.ps1`, which only runs on a CI runner: its names against `TEST_IDENTITY`, the
+  manifest's app id, `APP_NAME`, `CLI_PROGRAM` and `len(CHECKS)`; its patterns against `MARKS`, the English
+  labels and `cli.lang_invalid` in all three catalogues; that no key is exported; no control characters.
 - `test_net_helpers.py::test_every_system_dll_loads_from_system32_only` reads every package module with
   `ast` (so `gui.py` too, without Qt): no `ctypes.windll` / `cdll` / `oledll` / `pydll`, and every
   `WinDLL` / `CDLL` / `OleDLL` / `PyDLL` / `LoadLibrary` call passes `winmode=…LOAD_LIBRARY_SEARCH_SYSTEM32`.
