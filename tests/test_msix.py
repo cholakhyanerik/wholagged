@@ -13,7 +13,9 @@ from pathlib import Path
 import pytest
 
 import wholagged
-from wholagged.locales import LANGUAGE_LABELS
+from wholagged.checks import CHECKS
+from wholagged.locales import LANGUAGE_LABELS, en, hy, ru
+from wholagged.report import MARKS
 
 ROOT = Path(__file__).parents[1]
 MSIX = ROOT / "packaging" / "windows" / "msix"
@@ -320,3 +322,49 @@ def test_tool_output_is_readable_whatever_its_encoding():
     assert make_msix.decode("ERROR: x".encode("utf-16-le")) == "ERROR: x"
     assert make_msix.decode(b"MakeAppx : error: y") == "MakeAppx : error: y"
     assert make_msix.decode(b"") == ""
+
+
+# packaging/windows/install_test.ps1 (WL-115): it runs only on a CI runner, so its names and patterns are checked here.
+INSTALL_TEST = (ROOT / "packaging" / "windows" / "install_test.ps1").read_text(encoding="utf-8")
+
+
+def _ps(name: str) -> str:
+    """A `$Name = 'value'` or `$Name = 7` line of the script."""
+    return re.search(rf"^\${name} = '?([^'\n]*)'?$", INSTALL_TEST, re.MULTILINE)[1]
+
+
+def test_the_install_test_uses_the_test_identity_and_the_apps_names():
+    assert _ps("Publisher") == make_msix.TEST_IDENTITY["publisher"]  # the throwaway certificate signs for it
+    assert _ps("IdentityName") == make_msix.TEST_IDENTITY["identity_name"]
+    assert _ps("AppId") == _manifest().find("m:Applications/m:Application", NS).get("Id")  # the Start menu entry
+    assert _ps("AppName") == wholagged.APP_NAME  # the window's and the message box's title
+    assert _ps("CliCommand") + ".exe" == wholagged.CLI_PROGRAM  # the app execution alias
+    assert int(_ps("CheckCount")) == len(CHECKS)
+
+
+def test_the_install_test_reads_what_the_terminal_program_prints():
+    """Its patterns match the real marks, labels and wrong-language message, in each of the three languages."""
+    marks = r"^\[(OK| ! |XX| - )\] "
+    assert f"$_ -match '{marks}'" in INSTALL_TEST
+    assert all(re.match(marks, f"{mark} title: summary") for mark in MARKS.values())
+    for label in ("report.verdict", "report.side"):  # --lang en
+        assert f"'{en.MESSAGES[label]}: '" in INSTALL_TEST
+    wrong = _ps("WrongLanguage")
+    for messages in (en.MESSAGES, hy.MESSAGES, ru.MESSAGES):  # in the runner's language, whichever it is
+        message = messages["cli.lang_invalid"].format(value="xx", languages="hy, ru, en")
+        assert re.search(wrong, message), message
+        assert not re.search(wrong, messages["cli.lang_invalid"].format(value="xxl", languages="hy, ru, en"))
+
+
+def test_the_install_test_never_exports_the_certificates_key():
+    """No .pfx exists to leak: the key stays in the runner's store, and only the public part is trusted."""
+    assert "Export-PfxCertificate" not in INSTALL_TEST and ".Export(" not in INSTALL_TEST
+    assert r"-CertStoreLocation Cert:\CurrentUser\My" in INSTALL_TEST and "/sha1 $cert.Thumbprint /s My" in INSTALL_TEST
+    assert "X509Store]::new('TrustedPeople', 'LocalMachine')" in INSTALL_TEST
+    assert "X509Certificate2]::new($cert.RawData)" in INSTALL_TEST  # the public part only
+    assert "-NotAfter (Get-Date).AddDays(1)" in INSTALL_TEST
+
+
+def test_the_install_test_has_no_hidden_characters():
+    """A control character in a pattern (an escape turned into a backspace) would quietly never match."""
+    assert not [hex(ord(c)) for c in INSTALL_TEST if ord(c) < 32 and c not in "\n\t"]

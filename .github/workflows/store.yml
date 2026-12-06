@@ -1,8 +1,10 @@
-# Builds the Windows app (PyInstaller, packaging/windows/wholagged.spec) and packs it into the Microsoft Store's MSIX
-# (make_msix.py) when a GitHub release is published, or by hand on a release tag (`gh workflow run store.yml --ref
-# vX.Y.Z`). The package is only a run artifact: Partner Center signs and publishes it. Kept apart from release.yml, so PyPI's dry run stays a short
-# Linux job and the workflow PyPI trusts never sees the Store secrets.
-# Kept cheap and locked down on purpose: see the ci-workflow skill.
+# Builds the Windows app (PyInstaller, packaging/windows/wholagged.spec) and packs it into MSIX packages
+# (make_msix.py). Kept apart from release.yml, so PyPI's dry run stays a short Linux job and the workflow PyPI trusts
+# never sees the Store secrets. Kept cheap and locked down on purpose: see the ci-workflow skill.
+# - A published release, or a manual run on its tag (`gh workflow run store.yml --ref vX.Y.Z`): the Store's package,
+#   only as a run artifact; Partner Center signs and publishes it (WL-83). Never from any other ref.
+# - Every manual run, on any ref (`gh workflow run store.yml`): a package with make_msix.py's test identity, installed
+#   on this throwaway runner and run as a player would (WL-115). It is never uploaded.
 name: Store
 
 on:
@@ -30,13 +32,16 @@ jobs:
           version: latest-known
           require-checksums: true
           enable-cache: false # never a cache in a release job
-      # A release's ref is its tag; a manual run must name one too (`--ref vX.Y.Z`), so a Store package is never
-      # made from unreleased code under the next version number.
-      - name: The ref is the release tag of the package version
+      # The Store's package only on the release tag of the package version, so none is ever made from unreleased
+      # code under the next version number. Any other tag stops the run; a branch gets the install test only.
+      - name: Is the ref the release tag of the package version
+        id: ref
         run: |
           $version = uv version --short --frozen
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if ($env:GITHUB_REF_TYPE -cne "tag" -or $env:GITHUB_REF_NAME -cne "v$version") {
+          if ($env:GITHUB_REF_TYPE -ceq "tag" -and $env:GITHUB_REF_NAME -ceq "v$version") {
+            "store=true" >> $env:GITHUB_OUTPUT
+          } elseif ($env:GITHUB_REF_TYPE -ceq "tag" -or $env:GITHUB_EVENT_NAME -cne "workflow_dispatch") {
             Write-Output "::error::$env:GITHUB_REF_TYPE $env:GITHUB_REF_NAME is not the release tag v$version"
             exit 1
           }
@@ -45,7 +50,7 @@ jobs:
       - run: uv sync --locked --managed-python --no-default-groups --group build --no-install-project
       # Then the project itself, offline: only uv's bundled uv_build may build it. If uv ever outgrows the
       # [build-system] range, this fails instead of downloading an unlocked backend into the package (as release.yml).
-      # A clean checkout, so the editable install bundles only what the tag holds.
+      # A clean checkout, so the editable install bundles only what the ref holds.
       - run: uv sync --locked --managed-python --no-default-groups --group build --offline
       - name: Build the app, outside the checkout
         run: >-
@@ -54,6 +59,7 @@ jobs:
       # make_msix.py refuses anything unreviewed before it packs: an unknown file type, a link, a file the spec leaves
       # out (Qt's software OpenGL, translations or TLS plugins, an app-local UCRT), or a folder past its size budget.
       - name: Pack the MSIX with the Store identity
+        if: steps.ref.outputs.store == 'true'
         env: # repository secrets (WL-116), masked in the log; an unset one is "" and stops make_msix.py
           STORE_IDENTITY_NAME: ${{ secrets.STORE_IDENTITY_NAME }}
           STORE_PUBLISHER: ${{ secrets.STORE_PUBLISHER }}
@@ -64,9 +70,22 @@ jobs:
           --identity-name "$env:STORE_IDENTITY_NAME" --publisher "$env:STORE_PUBLISHER"
           --publisher-display-name "$env:STORE_PUBLISHER_DISPLAY_NAME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.ref.outputs.store == 'true'
         with:
           name: msix
           path: ${{ runner.temp }}/msix/*.msix
           if-no-files-found: error
           retention-days: 3
           compression-level: 0 # an MSIX is a zip already
+      # Manual runs only (budget): the same build with the test identity, signed with a throwaway certificate whose key
+      # never leaves this runner, installed and run: the terminal program through its alias with no Python or uv on
+      # PATH, the window and the message box from the Start menu entry (packaging/windows/install_test.ps1).
+      - name: Pack the MSIX with the test identity
+        if: github.event_name == 'workflow_dispatch'
+        run: >-
+          uv run --no-sync python packaging/windows/make_msix.py
+          --app "$env:RUNNER_TEMP/dist/wholagged" --out "$env:RUNNER_TEMP/msix-test"
+      - name: Install it on this runner and run it
+        if: github.event_name == 'workflow_dispatch'
+        shell: powershell # Windows PowerShell 5.1: its Appx module and UI Automation
+        run: ./packaging/windows/install_test.ps1 -Package (Get-Item "$env:RUNNER_TEMP/msix-test/*.msix").FullName

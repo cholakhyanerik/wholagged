@@ -97,27 +97,71 @@ def test_the_store_package_is_built_for_a_published_release_or_by_hand_only():
     assert "runs-on: windows-latest" in STORE
 
 
+def _steps(text: str) -> list[str]:
+    """The job's steps, each from its `- ` line to the next one, without the comment lines between them."""
+    code = "\n".join(line for line in text[text.index("    steps:\n") :].splitlines() if not line.lstrip().startswith("#"))
+    return re.split(r"\n(?=      - )", code)[1:]
+
+
+def _step(text: str, marker: str) -> str:
+    [step] = [step for step in _steps(text) if marker in step]
+    return step
+
+
+def test_the_step_reader_splits_the_store_job():
+    names = [re.search(r"(name|uses|run): (.+)", step)[2] for step in _steps(STORE)]
+    assert names[:3] == [
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
+        "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2",
+        "Is the ref the release tag of the package version",
+    ]
+    assert len(names) == 10
+
+
 def test_the_store_identity_comes_from_secrets_through_env_only():
     """Never written into the workflow or pasted into a script: the logs are public (rule 9)."""
     code = [line.split("#", 1)[0].strip() for line in STORE.splitlines()]  # comments may say "secrets"
     lines = [line for line in code if "secrets" in line]
     assert lines == [f"{name}: ${{{{ secrets.{name} }}}}" for name in SECRETS]
-    pack = next(script for script in _scripts(STORE) if "make_msix.py" in script)
+    [pack] = _scripts(_step(STORE, "--identity-name"))
     for option, name in zip(("--identity-name", "--publisher", "--publisher-display-name"), SECRETS, strict=True):
         assert f'{option} "$env:{name}"' in pack
 
 
-def test_the_store_build_runs_only_on_the_release_tag_of_its_version():
-    """For a release and a manual run alike: a Store package of unreleased code must never exist (WL-83 audit)."""
-    step = STORE[STORE.index("- name: The ref is the release tag of the package version") :]
-    step = step[: step.index("\n      - ")]
-    assert "if:" not in step  # every run, not only releases
+STORE_ONLY = "if: steps.ref.outputs.store == 'true'"
+MANUAL_ONLY = "if: github.event_name == 'workflow_dispatch'"
+
+
+def test_the_store_package_is_made_only_on_the_release_tag_of_its_version():
+    """A release, or a manual run on its tag: a Store package of unreleased code must never exist (WL-83 audit)."""
+    step = _step(STORE, "id: ref")
+    assert "if:" not in step  # every run
     [script] = _scripts(step)
-    # -cne: PowerShell's -ne ignores case, and V0.9.5 is not the tag v0.9.5
-    assert 'if ($env:GITHUB_REF_TYPE -cne "tag" -or $env:GITHUB_REF_NAME -cne "v$version")' in script
-    assert "exit 1" in script
+    # -ceq / -cne: PowerShell's -eq and -ne ignore case, and V0.9.5 is not the tag v0.9.5
+    assert 'if ($env:GITHUB_REF_TYPE -ceq "tag" -and $env:GITHUB_REF_NAME -ceq "v$version") {\n' in script
+    assert '"store=true" >> $env:GITHUB_OUTPUT' in script
+    # any other tag, or a release (always a tag) that isn't the version's, stops the run
+    assert '} elseif ($env:GITHUB_REF_TYPE -ceq "tag" -or $env:GITHUB_EVENT_NAME -cne "workflow_dispatch") {' in script
+    assert script.count("exit 1") == 1
     assert "if ($LASTEXITCODE) { exit $LASTEXITCODE }" in script  # a failed `uv version` isn't the last command
     assert STORE.index(step) < STORE.index("uv sync")  # before anything is installed or built
+    # whatever touches the Store identity or ships the package runs only then
+    for step in _steps(STORE):
+        if "secrets." in step or "--identity-name" in step or "upload-artifact" in step:
+            assert STORE_ONLY in step, step
+
+
+def test_the_install_test_runs_on_manual_runs_only_and_ships_nothing():
+    """WL-115: the test identity's package, installed on the runner; never uploaded, never with the Store secrets."""
+    pack, install = _step(STORE, "--out \"$env:RUNNER_TEMP/msix-test\""), _step(STORE, "install_test.ps1")
+    assert MANUAL_ONLY in pack and MANUAL_ONLY in install
+    assert "--identity-name" not in pack and "secrets" not in pack + install  # make_msix.py's test identity
+    assert "shell: powershell" in install  # Windows PowerShell 5.1: the Appx module, UI Automation
+    assert _scripts(install) == [
+        './packaging/windows/install_test.ps1 -Package (Get-Item "$env:RUNNER_TEMP/msix-test/*.msix").FullName'
+    ]
+    assert STORE.count("upload-artifact@") == 1 and "msix-test" not in _step(STORE, "upload-artifact@")
+    assert _steps(STORE).index(install) == len(_steps(STORE)) - 1  # after the Store package is safely uploaded
 
 
 def test_the_store_build_installs_only_locked_code_on_uvs_own_python():
@@ -127,7 +171,7 @@ def test_the_store_build_installs_only_locked_code_on_uvs_own_python():
     base = "uv sync --locked --managed-python --no-default-groups --group build"
     assert syncs == [f"{base} --no-install-project", f"{base} --offline"]
     runs = [script.strip() for script in _scripts(STORE) if "uv run" in script]
-    assert len(runs) == 2 and all(run.startswith("uv run --no-sync ") for run in runs)  # no sync back to dev tools
+    assert len(runs) == 3 and all(run.startswith("uv run --no-sync ") for run in runs)  # no sync back to dev tools
 
 
 def test_the_store_build_ships_only_the_package():
