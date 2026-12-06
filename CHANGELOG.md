@@ -4,6 +4,27 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.10] - 2026-12-06
+
+### Added
+- The Microsoft Store package's `licenses` folder now carries the licenses of the code inside Python and of
+  PyInstaller's start-up code, word for word from their sources. (WL-124)
+  - `Python-incorporated.txt`: Python's own list of the code it includes and the license of each, such as
+    libmpdec, mimalloc, Zstandard and the Unicode Character Database.
+  - `expat.txt`: the license of expat, the XML parser inside Python.
+  - `HACL.txt`: the license of HACL*, the code behind Python's hash functions, which Python's own list leaves out.
+  - `Python-Windows.txt`: the extra terms of Python's Windows build: Microsoft's runtime, bzip2, libffi, Zstandard
+    and OpenSSL.
+  - `Apache-2.0.txt`: the Apache License 2.0, for OpenSSL and PyInstaller's run-time hooks.
+  - `NOTICES.txt` names each part's license texts, and the copyright lines of OpenSSL, libffi, PyInstaller and
+    Microsoft.
+- For contributors: the package is not made with a Python whose minor version differs from the one the Python
+  license texts were taken for, and a test fails until they are taken again. (WL-124)
+
+### Fixed
+- The Store listing's license terms now also name PyInstaller, whose start-up code is in the app, and say that the
+  license texts come with the app. (WL-124)
+
 ## [0.9.9] - 2026-12-06
 
 ### Added
@@ -587,6 +608,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.10]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.6...v0.9.7

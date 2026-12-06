@@ -35,17 +35,16 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-124 · Third-party notices for the libraries inside Python's and Qt's binaries
+### WL-126 · Third-party notices for the libraries inside Qt's binaries
 `security` · `P1` · `S` · STORE · depends on: —
-Python's extension modules link OpenSSL (Apache-2.0), libffi (MIT), expat, bzip2, xz, zstd, mpdecimal and the
-Unicode data; Qt's DLLs and image plugins hold freetype, harfbuzz, libpng, libjpeg, libtiff, libwebp, pcre2, zlib,
-double-conversion, md4c and more; the programs hold PyInstaller's run-time hooks (Apache-2.0). Their licenses ask
-for their notice with every copy. `NOTICES.txt` (WL-125, `make_msix.py`'s `COMPONENTS`) names the top-level parts
-and their files, but ships no text for OpenSSL, libffi or the run-time hooks yet.
-- [ ] the list for the shipped files, from Qt 6.12's "Licenses used in Qt" and the PySide6 wheels' SBOMs
-      (`dist-info/sboms/`), checked against the built folder
-- [ ] their verbatim texts and copyright lines in `licenses/` (an Apache-2.0 text, an MIT notice per library…),
-      named by each component's `texts`; a test that every component with an open-source license has a text
+Split from WL-124. Qt's DLLs and plugins hold freetype, harfbuzz, libpng, libjpeg, libtiff, libwebp, pcre2, zlib,
+double-conversion, md4c and more; their licenses ask for their notice with every copy. The PySide6 wheels' SBOMs
+(`dist-info/sboms/`) cover PySide6 only and point at Qt's (qtbase, qtsvg…), which the wheels don't ship.
+- [ ] the list of third-party code in the shipped Qt files (`Qt6Core/Gui/Widgets/Svg/Network.dll` and the
+      plugins), from the `qt_attribution.json` files of qtbase, qtsvg and qtimageformats at v6.12.1 (code.qt.io)
+      and Qt 6.12's "Licenses Used in Qt", checked against the built folder
+- [ ] their verbatim texts and copyright lines in `licenses/`, named by Qt's `texts` in `COMPONENTS`; the test that
+      every open-source part names a text covers them
 
 ### WL-120 · Store screenshots in en, hy and ru
 `docs` · `P1` · `S` · STORE · depends on: —
@@ -65,7 +64,7 @@ Split from WL-85. For an app (not a game) Partner Center's Store logos are a 1:1
       `test_icons.py` pins its size and that it comes from the same run
 
 ### WL-117 · First Store submission
-`chore` · `P1` · `S` · STORE · depends on: WL-120, WL-121, WL-124
+`chore` · `P1` · `S` · STORE · depends on: WL-120, WL-121, WL-126
 The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
 draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
 guides and fills in the texts.

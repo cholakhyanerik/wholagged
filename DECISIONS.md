@@ -5,6 +5,35 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-06
 
+- **WL-124 is split: Python's and PyInstaller's texts now, Qt's third-party code as WL-126.** The PySide6 wheels'
+  SBOMs cover PySide6 only and point at Qt's own (qtbase, qtsvg…), which aren't shipped, so Qt's list and texts
+  need their own research in Qt's source; both together are more than an `S` card.
+- **Python's third-party texts are whole published documents, not excerpts (WL-124).** CPython's `license.rst` is
+  committed whole (it also covers code this build doesn't ship, such as the W3C test suite), and python.org's
+  Windows section whole, Tcl/Tk included although tkinter isn't bundled. A whole document is verbatim by
+  construction and pinned by one hash; cutting it up would make every cut a judgement call.
+- **`Python-Windows.txt` comes from the python.org installer on the build PC (WL-124).** python.org publishes that
+  text only inside its Windows installer: CPython's `PCbuild/regen.targets` (`_LicenseSources`) joins `LICENSE`,
+  `PC/crtlicense.txt` and the bzip2, libffi, zstd, OpenSSL and Tcl/Tk license files into the build's `LICENSE.txt`.
+  The installed 3.15.2 is the official one (Authenticode-signed by the PSF), and the section applies to uv's build
+  too, which links the same libraries with the same toolchain. Only its mixed CRLF/LF line ends were normalised.
+  Without a python.org install, the same text can be rebuilt from those files at the tag.
+- **HACL\* gets its own text (WL-124 review).** Python's hashlib (SHA-2, SHA-3, BLAKE2, MD5) is HACL\* code compiled
+  into `python3XX.dll`, MIT-licensed, but CPython's `license.rst` has no section for it. `HACL.txt` is hacl-star's
+  `dist/LICENSE.txt` at the revision `Modules/_hacl/refresh.sh` pins for the tag, byte for byte the header of the
+  vendored files.
+- **The Store listing's license terms now name PyInstaller (WL-124 review).** Its bootloader and run-time hooks are
+  in both programs; the rule that a bundled part under its own license is named there had missed it since WL-119.
+- **No separate texts for xz, the GPL v2 or Microsoft's own terms (WL-124).** xz 5.6 and later (liblzma in
+  `_lzma.pyd`) is 0BSD, which asks for no notice; PyInstaller's Bootloader Exception lets the programs ship under
+  any terms; Microsoft's redistribution conditions are in `Python-Windows.txt`, which the MSVC runtime's entry names.
+- **The Python texts are gated by minor, not by patch (WL-124 audit).** The audit suggested pinning 3.15.2 exactly,
+  since a patch can change the Windows tail's library versions. But `store.yml` takes uv's newest 3.15, so a patch
+  pin would stop the release's Store build the day a new patch appears, before any session could act. Instead
+  `update-deps` compares the texts of each new patch with the pinned hashes.
+- **OpenSSL's copyright line has no years (WL-124).** Its DLL says "Copyright 1998-2026 The OpenSSL Authors. All
+  rights reserved."; years pinned in the repo would go stale with each OpenSSL update, and Apache 2.0 asks for the
+  license text with a binary, not a dated line.
 - **`NOTICES.txt` is English only (WL-125).** Rule 14 asks for three languages in what the user sees, but this is a
   legal notice next to license texts that exist only in English (the GNU texts may not be changed, translations of
   them aren't official), and license names, versions and URLs read the same in every language. The Store listing's

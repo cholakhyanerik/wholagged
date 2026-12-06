@@ -40,7 +40,7 @@ alias/dota-netcheck/  the package for the old name: no code, only installs whola
 packaging/icon/       wholagged.svg, the one source of every icon file; make_icons.py renders them
 packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged.exe + wholagged-cli.exe), entry.py,
                       wholagged.ico; make_msix.py packs it into the Store's MSIX from msix/ (AppxManifest.xml
-                      template, priconfig.xml, Assets/ logos) with licenses/ (GNU LGPL + GPL texts, verbatim)
+                      template, priconfig.xml, Assets/ logos) with licenses/ (GNU, Python, expat, Apache texts, pinned)
                       and a NOTICES.txt it writes from COMPONENTS (every file's part, version, license);
                       install_test.ps1 installs and runs it (CI runner only)
 packaging/store/      the Store listing pasted into Partner Center: en-us.md (source), hy-am.md, ru-ru.md

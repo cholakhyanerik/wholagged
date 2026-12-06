@@ -84,10 +84,12 @@ paths:
   and `priconfig.xml`, and runs `main()` on a fake build folder with `sdk_tool` / `run` replaced (the layout,
   strings outside it, the all-or-none identity, `--out` rules, refused files, links and non-x64 programs,
   the files the spec leaves out, read from the spec with `ast`, and the size budget), and the `licenses/` folder
-  (the GNU texts' pinned SHA-256 and an edited copy refused, a build from another Python, a missing or odd Python
-  license, links, the names the packer adds), and `NOTICES.txt` (every part's heading, version and source, the
-  files listed, the relink paragraph, `BUILD_FILES` and `UV_BUILD_FILES` attributed, unclaimed files and empty
-  parts, unreadable or odd versions, versions from another environment, `file_version()`). Every `main()` run
+  (`COMMITTED_TEXTS`: every committed text's SHA-256 and first line, an edited copy refused, what the Python texts
+  hold, the Python minor they belong to, a build from another Python, a missing or odd Python license, links, the
+  names the packer adds, every part naming a shipped text), and `NOTICES.txt` (every part's heading, version,
+  texts, copyright lines and source, the files listed, the relink paragraph, `BUILD_FILES` and `UV_BUILD_FILES`
+  attributed, unclaimed files and empty parts, unreadable or odd versions, versions from another environment,
+  `file_version()`). Every `main()` run
   needs the `sdk` fixture, which pulls in `python_home` (a fake Python whose DLL matches `_fake_app`'s, with
   `DLLs/_ssl.pyd`) and replaces `package_version` with `PACKAGES` (PyInstaller isn't in the test environment). `_fake_app` holds one file of every part (`FAKE_FILES`, version resources from
   `_version_resource()`): a new part in `COMPONENTS` needs one there. Write texts with `write_bytes`:

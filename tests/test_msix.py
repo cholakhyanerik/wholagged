@@ -238,37 +238,90 @@ def test_the_package_carries_every_license_text(tmp_path, sdk):
     app, out = _fake_app(tmp_path / "app"), tmp_path / "out"
     assert make_msix.main(["--app", str(app), "--out", str(out)]) == 0
     licenses = out / "layout" / "licenses"
-    assert sorted(p.name for p in licenses.iterdir()) == [
-        "GPL-3.0.txt", "LGPL-3.0.txt", "NOTICES.txt", "Python.txt", "wholagged.txt",
+    assert sorted((p.name for p in licenses.iterdir()), key=str.lower) == [
+        "Apache-2.0.txt", "expat.txt", "GPL-3.0.txt", "HACL.txt", "LGPL-3.0.txt", "NOTICES.txt",
+        "Python-incorporated.txt", "Python-Windows.txt", "Python.txt", "wholagged.txt",
     ]
+    for name in COMMITTED_TEXTS:
+        assert (licenses / name).read_bytes() == (ROOT / "packaging" / "windows" / "licenses" / name).read_bytes()
     assert (licenses / f"{wholagged.APP_NAME}.txt").read_bytes() == (ROOT / "LICENSE").read_bytes()
     assert (licenses / "Python.txt").read_bytes() == PYTHON_TEXT.encode()  # line ends, tab and form feed kept
-    for name in ("LGPL-3.0.txt", "GPL-3.0.txt"):
-        assert (licenses / name).read_bytes() == (ROOT / "packaging" / "windows" / "licenses" / name).read_bytes()
     makeappx = sdk[-1]
     assert makeappx[makeappx.index("/d") + 1] == str(out / "layout")  # packed with the rest of the layout
 
 
-# sha256 of gnu.org's https://www.gnu.org/licenses/lgpl-3.0.txt and gpl-3.0.txt (checked 2026-12-06), with LF line
-# ends. The GPL is Git for Windows' COPYING3 but for four links gnu.org has since updated (https://, and one page
-# moved from /philosophy/ to /licenses/). Pinned here and in make_msix.VERBATIM: changing a text takes both.
-GNU_TEXTS = {
+# sha256 of each committed text with LF line ends (sources in make_msix.LICENSES' comment, downloaded 2026-12-06),
+# and a line it starts with. The GPL is Git for Windows' COPYING3 but for four links gnu.org has since updated
+# (https://, and one page moved from /philosophy/ to /licenses/); Apache-2.0.txt is apache.org's well-known file;
+# Python-Windows.txt is the tail of python.org's 3.15.2 LICENSE.txt, whose mixed line ends were made LF. Pinned
+# here and in make_msix.VERBATIM: changing a text takes both.
+COMMITTED_TEXTS = {
     "LGPL-3.0.txt": (
         "GNU LESSER GENERAL PUBLIC LICENSE", "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
     ),
     "GPL-3.0.txt": ("GNU GENERAL PUBLIC LICENSE", "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"),
+    "Python-incorporated.txt": (
+        ".. highlight:: none", "0d4c04850f7320219853c3c9d20cf9d2c6916524030e147f220f2b96b5ae8aeb",
+    ),
+    "expat.txt": (
+        "Copyright (c) 1998-2000 Thai Open Source Software Center Ltd and Clark Cooper",
+        "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+    ),
+    "Python-Windows.txt": (
+        "Additional Conditions for this Windows binary build",
+        "f654ef80881a08fb013b6028f420ff14ce2dfb8f4503cccbd0a52e95af7589fc",
+    ),
+    "HACL.txt": ("/* MIT License", "998ce04fb8ad9dedb0bc1b44938f8c3dcf1089780fa105ce1c8c30fb5554d78c"),
+    "Apache-2.0.txt": ("Apache License", "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
 }
 
 
-@pytest.mark.parametrize("name", GNU_TEXTS)
-def test_the_gnu_texts_are_verbatim(name):
+@pytest.mark.parametrize("name", COMMITTED_TEXTS)
+def test_the_committed_texts_are_verbatim(name):
     """"Changing it is not allowed": any edit, even a reflow, fails here. Git may check them out with CRLF."""
     data = (ROOT / "packaging" / "windows" / "licenses" / name).read_bytes().replace(b"\r\n", b"\n")
-    title, digest = GNU_TEXTS[name]
-    assert data.isascii() and data.lstrip().startswith(title.encode()) and b"Version 3, 29 June 2007" in data
+    first, digest = COMMITTED_TEXTS[name]
+    assert data.lstrip().startswith(first.encode()) and not make_msix.not_text(data.decode("utf-8"))
     assert hashlib.sha256(data).hexdigest() == digest == make_msix.VERBATIM[name]
     assert make_msix.LICENSES[name] == ROOT / "packaging" / "windows" / "licenses" / name
-    assert make_msix.VERBATIM.keys() == GNU_TEXTS.keys()
+    assert make_msix.VERBATIM.keys() == COMMITTED_TEXTS.keys()
+    assert {p.name for p in (ROOT / "packaging" / "windows" / "licenses").iterdir()} == COMMITTED_TEXTS.keys()
+
+
+def test_the_python_texts_hold_what_python_incorporates():
+    """license.rst pulls expat's text in only by reference, hence expat.txt; python.org's Windows section adds the
+    libraries its Windows build links (uv's managed Python ships none of them in its LICENSE.txt)."""
+    folder = ROOT / "packaging" / "windows" / "licenses"
+    incorporated = (folder / "Python-incorporated.txt").read_text(encoding="utf-8")
+    assert ".. literalinclude:: ../Modules/expat/COPYING" in incorporated
+    for section in ("libmpdec", "mimalloc", "Global Unbounded Sequences (GUS)", "Zstandard bindings",
+                    "Unicode Character Database", "OpenSSL", "libffi"):
+        assert f"\n{section}\n{'-' * len(section)}\n" in incorporated.replace("\r\n", "\n"), section
+    windows = (folder / "Python-Windows.txt").read_text(encoding="ascii")
+    assert "Microsoft Distributable Code" in windows and "Apache License" in windows
+    # HACL* (hashlib, compiled into python3XX.dll) is in neither: license.rst has no section for it (WL-124 review)
+    assert "HACL" not in incorporated and "HACL" not in windows
+    assert "Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation" in (folder / "HACL.txt").read_text(
+        encoding="ascii")
+    for line in ("bzip2/libbzip2 version 1.0.8", "For Zstandard software", *make_msix.COMPONENTS["libffi"].copyright):
+        assert line in windows, line
+
+
+def test_the_python_texts_are_this_pythons_minor():
+    """A Python upgrade fails here first: take the texts again for the new minor (make_msix.LICENSES' sources)."""
+    assert make_msix.PYTHON_TEXTS == sys.version_info[:2] == make_msix.PYTHON_VERSION
+    source = (ROOT / "packaging" / "windows" / "make_msix.py").read_text(encoding="utf-8")
+    release = make_msix.PYTHON_TEXTS_RELEASE  # the sources in the comment above VERBATIM name this tag
+    assert make_msix.PYTHON_TEXTS == tuple(map(int, release.split(".")[:2]))
+    assert source.count(f"/v{release}/") == 2 and f"v{release}'s Modules/_hacl/refresh.sh" in source
+    assert f"python.org's Python {release} for Windows" in source
+
+
+def test_another_python_minor_stops_the_build(tmp_path, sdk, monkeypatch):
+    monkeypatch.setattr(make_msix, "PYTHON_VERSION", (3, 16))
+    with pytest.raises(SystemExit, match=r"Python 3\.16 packs here, but the Python texts .* are 3\.15's"):
+        make_msix.main(["--app", str(_fake_app(tmp_path / "app")), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
 
 
 def _copy_of(name: str, folder: Path, change=lambda data: data) -> Path:
@@ -285,7 +338,7 @@ def test_an_edited_gnu_text_never_ships(tmp_path, sdk, monkeypatch):
     assert make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")]) == 0
     reflowed = _copy_of("GPL-3.0.txt", tmp_path / "edited", lambda d: d.replace(b"  ", b" ", 1))
     monkeypatch.setitem(make_msix.LICENSES, "GPL-3.0.txt", reflowed)
-    with pytest.raises(SystemExit, match="isn't gnu.org's text"):
+    with pytest.raises(SystemExit, match=re.escape("isn't the text its source gives (VERBATIM)")):
         make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
     assert len(sdk) == 2  # the first run's makepri and makeappx only
 
@@ -332,6 +385,9 @@ def test_a_python_without_its_license_text_is_refused(tmp_path, sdk, python_home
         PYTHON_TEXT.encode() + b"\xff\xfe",  # not UTF-8
         PYTHON_TEXT.encode() + b"\0",
         PYTHON_TEXT.encode() + b"x" * make_msix.PYTHON_LICENSE_MAX,  # past the size limit
+        # invisible format characters (WL-124 audit): a bidi override, a zero-width space, a BOM inside the text
+        # (in "fake": the PSF heading stays whole, so only the character check can refuse them)
+        *(PYTHON_TEXT.replace("fake", f"fa{chr(code)}ke").encode() for code in (0x202E, 0x200B, 0xFEFF)),
     ],
 )
 def test_a_python_license_that_doesnt_look_like_one_is_refused(tmp_path, sdk, python_home, text):
@@ -449,6 +505,12 @@ def test_notices_name_every_part_with_its_version_license_source_and_files(tmp_p
     listed = {line.strip() for block in blocks for line in block.splitlines()}
     assert len(blocks) == len(make_msix.COMPONENTS)
     assert listed == {p.relative_to(app).as_posix() for p in app.rglob("*") if p.is_file()}
+    flat = " ".join(text.split())  # wrapped lines read as one
+    for part in make_msix.COMPONENTS.values():  # WL-124: each part's texts and copyright lines
+        assert f"License text: {', '.join(part.texts)}" in flat, part.name
+        for line in part.copyright:
+            assert f"  {line}" in lines, line
+    assert "License text: Python.txt, Python-incorporated.txt, expat.txt, HACL.txt, Python-Windows.txt" in flat
     relink = " ".join(text.split("GNU LGPL v3, section 4)")[1].split())  # LGPL v3 §4(d): both ways to change them
     assert "replace those files there (the ones listed above, other than the two programs)" in relink
     assert f"start {wholagged.APP_NAME}.exe from it" in relink
@@ -457,13 +519,19 @@ def test_notices_name_every_part_with_its_version_license_source_and_files(tmp_p
     assert (ROOT / "packaging" / "windows" / "wholagged.spec").is_file()
 
 
-def test_every_license_text_a_part_names_ships():
+def test_every_part_names_a_text_that_ships_and_every_text_has_a_part():
+    """WL-124: each part's license travels with it (the MSVC runtime's conditions too); no text ships for nobody."""
     shipped = {*make_msix.LICENSES, make_msix.PYTHON_LICENSE}
     for part in make_msix.COMPONENTS.values():
-        assert set(part.texts) <= shipped, part.name
+        assert part.texts and set(part.texts) <= shipped, part.name
+    assert {text for part in make_msix.COMPONENTS.values() for text in part.texts} == shipped
     assert {key for key, part in make_msix.COMPONENTS.items() if part.license == make_msix.LGPL} == {
         "qt", "pyside6", "shiboken6",
     }
+    apache = {key for key, part in make_msix.COMPONENTS.items() if "Apache License 2.0" in part.license}
+    assert apache == {"openssl", "pyinstaller"}
+    assert all("Apache-2.0.txt" in make_msix.COMPONENTS[key].texts and make_msix.COMPONENTS[key].copyright
+               for key in apache)  # Apache 2.0 names no holder: the copyright line comes with it
 
 
 @pytest.mark.parametrize(

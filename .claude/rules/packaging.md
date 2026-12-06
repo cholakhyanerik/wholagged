@@ -147,19 +147,37 @@ paths:
   folder (they sit under `_internal/`), and `APP_BUDGET_MB` (80, in MiB) refuses a bigger folder. The real
   build was 70.7 MiB in 68 files (PySide6 6.12). Raise the budget only after finding what grew;
   `test_msix.py` checks that every `LEFT_OUT_*` entry of the spec is covered.
-- `licenses/` (WL-123) goes into the layout, not into `--app` (which still refuses `.txt`): `wholagged.txt`
-  (`LICENSE`), `Python.txt`, and `LGPL-3.0.txt` + `GPL-3.0.txt`, which LGPL v3 §4 asks for with every copy of
-  Qt, PySide6 and Shiboken. Qt's wheels hold only Qt's commercial license file, hence the copies committed under
-  `packaging/windows/licenses/`.
-  - The GNU texts are gnu.org's, verbatim: `VERBATIM` (and `test_msix.py`, separately) pins their SHA-256 with
-    LF line ends, checked when packing too, since `store.yml` runs no tests. Never edit, reflow or re-save them.
+- `licenses/` (WL-123, WL-124) goes into the layout, not into `--app` (which still refuses `.txt`): `wholagged.txt`
+  (`LICENSE`), `Python.txt` (from the build, below) and the texts committed under `packaging/windows/licenses/`,
+  each from the source `LICENSES`' comment names:
+  - `LGPL-3.0.txt` + `GPL-3.0.txt` (gnu.org), which LGPL v3 §4 asks for with every copy of Qt, PySide6 and
+    Shiboken; Qt's wheels hold only Qt's commercial license file.
+  - `Python-incorporated.txt` (CPython's `Doc/license.rst` at the `PYTHON_TEXTS_RELEASE` tag) and `expat.txt`
+    (its `Modules/expat/COPYING`, which the `.rst` only pulls in with `literalinclude`), `HACL.txt` (hashlib's
+    HACL\*, which the `.rst` leaves out: hacl-star's `dist/LICENSE.txt` at the revision the tag's
+    `Modules/_hacl/refresh.sh` pins), `Python-Windows.txt` (the tail of python.org's Windows `LICENSE.txt`, which
+    `PCbuild/regen.targets` joins: Microsoft Distributable Code, bzip2, libffi, zstd, OpenSSL's Apache 2.0,
+    Tcl/Tk) and `Apache-2.0.txt` (apache.org; OpenSSL, PyInstaller's run-time hooks). uv's managed Python (CI)
+    ships none of these in its `LICENSE.txt`. Check a new Python's incorporated code against them: `license.rst`
+    is not the whole list (HACL\* was missing).
+  - All are verbatim: `VERBATIM` (and `test_msix.py`, separately) pins their SHA-256 with LF line ends, checked
+    when packing too, since `store.yml` runs no tests. `LICENSES` is built from `VERBATIM`'s names, so no committed
+    text ships without a hash. Never edit, reflow or re-save them; only line ends were normalised (python.org's
+    file mixes CRLF and LF).
+  - The Python texts belong to one minor (`PYTHON_TEXTS`): another Python stops the packer and fails
+    `test_the_python_texts_are_this_pythons_minor` until they are taken again. A patch passes the gate, so
+    `update-deps` compares its texts by hand (a patch pin would stop the Store build the day uv picks it up).
+  - OpenSSL's copyright line is its DLL's `LegalCopyright` without the years (they change with every release);
+    libffi's and PyInstaller's are copied from their texts. Apache 2.0 names no holder, so a part under it must
+    carry a copyright line (a test checks).
   - `Python.txt` is `LICENSE.txt` from `sys.base_prefix` of the packing Python (`uv run`: the venv PyInstaller ran
     in). `python_license()` first compares the build's `_internal/python3XX.dll` byte for byte with that Python's
     (PyInstaller copies it unchanged) and stops on a mismatch or a missing text: python.org's (35 KB) and uv's
     managed Python (CI, 24 KB; `LICENSE.txt` and the DLL at its root) ship different files. Pack with the
     Python that built the folder.
   - It is the one packaged file from outside the repo (no review, no commit guard), so it must be a real file up
-    to 256 KB of UTF-8 with the PSF License heading and no control character but `\t \n \r \f`.
+    to 256 KB of UTF-8 with the PSF License heading, no control character but `\t \n \r \f` and no invisible
+    format character (Unicode `Cf`: bidi controls, zero-width spaces, a BOM inside; `not_text()`).
   - Every text is read and checked before `--out` is touched; links are refused. `check_app` refuses a top-level
     `Assets`, `licenses`, `AppxManifest.xml` or `resources.pri` in the build folder (`LAYOUT_NAMES`).
   - To try uv's managed Python without touching the system: `UV_PYTHON_INSTALL_DIR=<scratch> uv python install
@@ -262,8 +280,10 @@ paths:
 - Keep it true: the description repeats the privacy policy (no ads, no analytics, nothing sent about you) and
   the LICENSE (noncommercial). Change them together.
 - The license terms are the only license a Store customer sees: the PolyForm grant, LICENSE's "as is" clause,
-  and what the Windows build bundles under its own license (Python: PSF; Qt and PySide6: LGPL v3; the libraries
-  they bring, such as OpenSSL: Apache 2.0). A new bundled library under another license is named there too.
+  and what the Windows build bundles under its own license (Python: PSF; Qt and PySide6: LGPL v3; PyInstaller's
+  start-up code: GPL v2+ with the Bootloader Exception and Apache 2.0; the libraries they bring, such as OpenSSL:
+  Apache 2.0), and that their texts come in the app's `licenses` folder. A new part in `make_msix.py`'s
+  `COMPONENTS` under another license is named there too (`test_store_listing.py` lists the names).
 - Name a limitation where a claim depends on it: the Game Coordinator line says "checked indirectly", the
   Wi-Fi-or-provider feature says "when your router answers ping" (Store policy 10.1).
 - `tests/test_store_listing.py` checks the fields and their order, the limits, the layout across languages, a

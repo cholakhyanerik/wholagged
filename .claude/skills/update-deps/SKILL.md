@@ -39,6 +39,14 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
 7. New Python, PySide6 or PyInstaller (a new Qt minor often needs new PyInstaller hooks)? Rebuild the
    Windows app once (`.claude/rules/packaging.md`) and run both programs. Once the Store package ships
    (WL-82), Python's, OpenSSL's and Qt's security fixes reach players only through a rebuild and a release.
+   Pack it too (`make_msix.py`): a file the new version adds that no part in `COMPONENTS` claims stops it, and
+   `NOTICES.txt` shows the new versions. A new Python minor also needs the Python license texts taken again from
+   the sources `make_msix.py`'s comment above `VERBATIM` names (then `VERBATIM` and `PYTHON_TEXTS`); until then
+   `test_the_python_texts_are_this_pythons_minor` fails and the packer stops. A new Python patch passes that gate,
+   so compare its texts by hand: `Doc/license.rst` and `Modules/expat/COPYING` at the new tag, hacl-star's
+   `dist/LICENSE.txt` at the revision the tag's `Modules/_hacl/refresh.sh` pins, and the tail of the new python.org
+   `LICENSE.txt` from "Additional Conditions for this Windows binary build" (LF line ends), against the pinned
+   hashes; take any that changed, and move `PYTHON_TEXTS_RELEASE` to the new release.
 
 ## 3. Build backend and tools
 - The website's Wrangler (`web/`, `.claude/rules/web.md`): `npm outdated --prefix web`; to update, in `web/`

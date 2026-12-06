@@ -195,8 +195,8 @@ def test_the_listing_names_the_app_as_it_is(language):
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_legal_lines_match_the_license(language):
     """The copyright notice is the LICENSE's Required Notice; the license terms name the LICENSE itself and the
-    licenses of what the Windows build bundles (Python, Qt and PySide6, and OpenSSL among the libraries they bring),
-    which keep their own terms."""
+    licenses of what the Windows build bundles (Python, Qt and PySide6, PyInstaller's start-up code, and OpenSSL
+    among the libraries they bring), which keep their own terms, and where their texts are."""
     text = LICENSE.read_text(encoding="utf-8")
     notice = re.search(r"^Required Notice: (Copyright \(c\) \d{4} .+?) \(https://", text, flags=re.MULTILINE)
     name = re.search(r"^# (PolyForm .+)$", text, flags=re.MULTILINE)
@@ -205,5 +205,6 @@ def test_the_legal_lines_match_the_license(language):
     assert fields["Copyright and trademark info"].startswith(f"{notice.group(1)}. ")
     terms = fields["Additional license terms"]
     assert name.group(1) in terms
-    bundled = ("Python", "PSF License", "Qt", "PySide6", "GNU LGPL", "OpenSSL", "Apache License 2.0")
+    bundled = ("Python", "PSF License", "Qt", "PySide6", "GNU LGPL", "OpenSSL", "Apache License 2.0", "PyInstaller",
+               "GNU GPL", "Bootloader Exception", "licenses")  # licenses: the package's folder of their texts (WL-124)
     assert all(part in terms for part in bundled), terms
