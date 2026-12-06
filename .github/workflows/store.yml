@@ -44,6 +44,8 @@ jobs:
           } elseif ($env:GITHUB_REF_TYPE -ceq "tag" -or $env:GITHUB_EVENT_NAME -cne "workflow_dispatch") {
             Write-Output "::error::$env:GITHUB_REF_TYPE $env:GITHUB_REF_NAME is not the release tag v$version"
             exit 1
+          } else {
+            Write-Output "::notice::$env:GITHUB_REF_NAME is not the release tag v${version}: install test only, no Store package"
           }
       # The app, PySide6 and PyInstaller as locked (hashes), not the dev tools. --managed-python: uv's own Python
       # from .python-version, checksum-verified, even once the runner image has a 3.15 of its own.

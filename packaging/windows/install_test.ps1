@@ -14,6 +14,7 @@ param([string]$Package)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)  # the log shows the app's non-ASCII text as it is
 
 # make_msix.py's test identity, the manifest's names and the number of checks (tests/test_msix.py keeps them equal).
 $Publisher = 'CN=wholagged-local-test'
@@ -86,18 +87,13 @@ function Install-TestPackage([string]$Path) {
     $installed
 }
 
-function Invoke-Terminal([string]$CommandLine, [string]$ProgramFolder) {
-    # cmd.exe runs the command as a player's terminal would, finding it on a PATH of Windows' own folders and
-    # $ProgramFolder only: no Python, no uv. Its output is read from cmd's handles, so it only arrives here if the
-    # program printed into the terminal that started it, not into a console window of its own. It starts in a new
-    # empty folder and doesn't search its current folder, so no file there can stand in for the program.
-    $start = [Diagnostics.ProcessStartInfo]::new("$env:SystemRoot\System32\cmd.exe", "/d /c $CommandLine")
+function New-CleanStart([string]$File, [string]$Arguments, [string]$ProgramFolder) {
+    # Only what Windows itself needs: PATH holds Windows' own folders and $ProgramFolder, no Python, no uv. It
+    # starts in a new empty folder (the caller removes it) and doesn't search its current folder for programs, so
+    # no file there can stand in for one.
+    $start = [Diagnostics.ProcessStartInfo]::new($File, $Arguments)
     $start.WorkingDirectory = (New-Item -ItemType Directory (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))).FullName
     $start.UseShellExecute = $false
-    $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
-    $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)  # Python's UTF-8 mode
-    $start.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
     $start.EnvironmentVariables.Clear()
     foreach ($name in 'SystemRoot', 'SystemDrive', 'windir', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA',
             'LOCALAPPDATA', 'ProgramData', 'USERNAME', 'COMPUTERNAME') {
@@ -105,11 +101,27 @@ function Invoke-Terminal([string]$CommandLine, [string]$ProgramFolder) {
     }
     $start.EnvironmentVariables['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot;$ProgramFolder"
     $start.EnvironmentVariables['NoDefaultCurrentDirectoryInExePath'] = '1'
+    $start
+}
+
+function Stop-Tree([Diagnostics.Process]$Process) {
+    # The process and what it started: killing only cmd.exe would leave the program holding the step's output.
+    & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $Process.Id | Out-Host
+}
+
+function Invoke-Terminal([string]$CommandLine, [string]$ProgramFolder) {
+    # cmd.exe runs the command as a player's terminal would. Its output is read from cmd's handles, so it only
+    # arrives here if the program printed into the terminal that started it, not into a console window of its own.
+    $start = New-CleanStart "$env:SystemRoot\System32\cmd.exe" "/d /c $CommandLine" $ProgramFolder
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)  # Python's UTF-8 mode
+    $start.StandardErrorEncoding = [Text.UTF8Encoding]::new($false)
     try {
         $process = [Diagnostics.Process]::Start($start)
         $out = $process.StandardOutput.ReadToEndAsync()
         $err = $process.StandardError.ReadToEndAsync()
-        if (-not $process.WaitForExit(120000)) { $process.Kill(); throw "$CommandLine still runs after 120 s" }
+        if (-not $process.WaitForExit(120000)) { Stop-Tree $process; throw "$CommandLine still runs after 120 s" }
         $process.WaitForExit()  # and the output read to its end
         [pscustomobject]@{ ExitCode = $process.ExitCode; Out = $out.Result; Err = $err.Result }
     }
@@ -161,26 +173,27 @@ function Wait-Window([Diagnostics.Process]$Process) {
 }
 
 function Wait-Exit([Diagnostics.Process]$Process, [int]$Expected) {
-    if (-not $Process.WaitForExit(30000)) { $Process.Kill(); throw "process $($Process.Id) still runs after 30 s" }
+    if (-not $Process.WaitForExit(30000)) { Stop-Tree $Process; throw "process $($Process.Id) still runs after 30 s" }
     if ($Process.ExitCode -ne $Expected) { throw "process $($Process.Id) exited with $($Process.ExitCode), not $Expected" }
 }
 
-function Test-Window([Diagnostics.Process]$Process) {
+function Test-Window([Diagnostics.Process]$Process, [string]$How = 'from the Start menu') {
     $window = Wait-Window $Process
     $window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
     Wait-Exit $Process 0
-    Write-Host "$AppName.exe showed its window and closed with exit code 0"
+    Write-Host "$AppName.exe $How showed its window and closed with exit code 0"
 }
 
 function Test-MessageBox([Diagnostics.Process]$Process) {
     # `--lang xx` in a program without a console: the message goes into a box (__init__.usage_error).
     $box = Wait-Window $Process
-    $texts = $box.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
-    if (-not ($texts | Where-Object { $_ -match $WrongLanguage })) { throw "the box doesn't name the wrong language: $texts" }
+    # The OK button first: once UI Automation shows it, the box's label is there to read too.
     $ok = Wait-Element $box 'Descendants' ([Windows.Automation.AndCondition]::new(
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,
             [Windows.Automation.ControlType]::Button),
         [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'OK'))) 'OK button'
+    $texts = $box.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }
+    if (-not ($texts | Where-Object { $_ -match $WrongLanguage })) { throw "the box doesn't name the wrong language: $texts" }
     $ok.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Exit $Process 2
     Write-Host "$AppName.exe --lang xx showed the message box and exited with 2 after OK"
@@ -197,5 +210,10 @@ if ($MyInvocation.InvocationName -ne '.') {
     $aumid = "$($installed.PackageFamilyName)!$AppId"
     Test-Window (Start-FromStartMenu $aumid)
     Test-MessageBox (Start-FromStartMenu $aumid '--lang xx')
+    # The Start menu starts the window in the user's own environment. The installed program started directly with
+    # no Python or uv on PATH shows that Qt, which the terminal program never loads, needs nothing from it either.
+    $start = New-CleanStart (Join-Path $installed.InstallLocation "$AppName.exe") '' ''
+    try { Test-Window ([Diagnostics.Process]::Start($start)) 'with no Python or uv on PATH' }
+    finally { Remove-Item -LiteralPath $start.WorkingDirectory -Recurse -Force -ErrorAction SilentlyContinue }
     Write-Host 'install test passed'
 }

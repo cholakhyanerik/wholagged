@@ -380,9 +380,16 @@ def test_the_install_test_finds_the_terminal_program_only_on_its_path():
     alias (WL-115 audit)."""
     assert "$start.WorkingDirectory = (New-Item -ItemType Directory" in INSTALL_TEST  # a new, empty folder
     assert "$start.EnvironmentVariables['NoDefaultCurrentDirectoryInExePath'] = '1'" in INSTALL_TEST
-    assert '"$env:SystemRoot\\System32\\cmd.exe", "/d /c $CommandLine"' in INSTALL_TEST  # by full path, no AutoRun
+    assert r'New-CleanStart "$env:SystemRoot\System32\cmd.exe" "/d /c $CommandLine"' in INSTALL_TEST  # no AutoRun
+    # the window's own check with no PATH uses the same clean start
+    assert "Test-Window ([Diagnostics.Process]::Start($start)) 'with no Python or uv on PATH'" in INSTALL_TEST
 
 
-def test_the_install_test_has_no_hidden_characters():
-    """A control character in a pattern (an escape turned into a backspace) would quietly never match."""
-    assert not [hex(ord(c)) for c in INSTALL_TEST if ord(c) < 32 and c not in "\n\t"]
+def test_the_install_test_is_plain_ascii_with_no_hidden_characters():
+    """Windows PowerShell 5.1 reads a .ps1 without a BOM as ANSI, so a `«` or `—` in a pattern would quietly stop
+    matching on the runner; so would a control character (an escape turned into a backspace). Read as bytes:
+    read_text() would turn a stray carriage return into a newline."""
+    data = (ROOT / "packaging" / "windows" / "install_test.ps1").read_bytes()
+    assert data.isascii()
+    assert not [hex(byte) for byte in data if byte < 32 and byte not in b"\t\r\n"]
+    assert data.count(b"\r") == data.count(b"\r\n")  # a carriage return only as part of a line end

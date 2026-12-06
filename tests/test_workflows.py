@@ -4,6 +4,7 @@ the rules checked here are about lines (the ci-workflow skill, `.claude/rules/ci
 from __future__ import annotations
 
 import re
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -133,21 +134,31 @@ STORE_ONLY = "if: steps.ref.outputs.store == 'true'"
 
 def test_the_store_package_is_made_only_on_the_release_tag_of_its_version():
     """A release, or a manual run on its tag: a Store package of unreleased code must never exist (WL-83 audit)."""
+    steps = _steps(STORE)
     step = _step(STORE, "id: ref")
     assert "if:" not in step  # every run
     [script] = _scripts(step)
-    # -ceq / -cne: PowerShell's -eq and -ne ignore case, and V0.9.5 is not the tag v0.9.5
-    assert 'if ($env:GITHUB_REF_TYPE -ceq "tag" -and $env:GITHUB_REF_NAME -ceq "v$version") {\n' in script
-    assert '"store=true" >> $env:GITHUB_OUTPUT' in script
-    # any other tag, or a release (always a tag) that isn't the version's, stops the run
-    assert '} elseif ($env:GITHUB_REF_TYPE -ceq "tag" -or $env:GITHUB_EVENT_NAME -cne "workflow_dispatch") {' in script
-    assert script.count("exit 1") == 1
-    assert "if ($LASTEXITCODE) { exit $LASTEXITCODE }" in script  # a failed `uv version` isn't the last command
-    assert STORE.index(step) < STORE.index("uv sync")  # before anything is installed or built
-    # whatever touches the Store identity or ships the package runs only then
-    for step in _steps(STORE):
+    # The whole script, word for word: store=true is written in one place only, for the version's tag. -ceq / -cne:
+    # PowerShell's -eq and -ne ignore case, and V0.9.5 is not the tag v0.9.5. Any other tag, or a release (always a
+    # tag) that isn't the version's, stops the run; a branch gets a notice. A failed `uv version` isn't the last
+    # command, so its exit code is checked by hand.
+    assert textwrap.dedent(script) == textwrap.dedent("""\
+        $version = uv version --short --frozen
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        if ($env:GITHUB_REF_TYPE -ceq "tag" -and $env:GITHUB_REF_NAME -ceq "v$version") {
+          "store=true" >> $env:GITHUB_OUTPUT
+        } elseif ($env:GITHUB_REF_TYPE -ceq "tag" -or $env:GITHUB_EVENT_NAME -cne "workflow_dispatch") {
+          Write-Output "::error::$env:GITHUB_REF_TYPE $env:GITHUB_REF_NAME is not the release tag v$version"
+          exit 1
+        } else {
+          Write-Output "::notice::$env:GITHUB_REF_NAME is not the release tag v${version}: install test only, no Store package"
+        }""")
+    # before anything is installed or built
+    assert steps.index(step) < min(i for i, other in enumerate(steps) if "uv sync" in other)
+    # whatever touches the Store identity or ships the package runs only then, and on no other condition
+    for step in steps:
         if "secrets." in step or "--identity-name" in step or "upload-artifact" in step:
-            assert STORE_ONLY in step, step
+            assert re.findall(r"^\s+if: (.+)$", step, re.MULTILINE) == ["steps.ref.outputs.store == 'true'"], step
 
 
 def test_the_secrets_are_in_the_store_pack_steps_env_only():
