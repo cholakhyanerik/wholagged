@@ -72,7 +72,8 @@ function Install-TestPackage([string]$Path) {
     $cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher -KeyUsage DigitalSignature `
         -FriendlyName "$AppName install test (throwaway)" -CertStoreLocation Cert:\CurrentUser\My `
         -NotAfter (Get-Date).AddDays(1) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-    & (Get-SdkTool signtool) sign /fd SHA256 /sha1 $cert.Thumbprint /s My $Path
+    # To the log, not into this function's output: that is the installed package, and only it.
+    & (Get-SdkTool signtool) sign /fd SHA256 /sha1 $cert.Thumbprint /s My $Path | Out-Host
     if ($LASTEXITCODE) { throw "signtool failed with exit code $LASTEXITCODE" }
     # Only machine-wide trust lets Add-AppxPackage install it (0x800B0109 otherwise); the public part is enough.
     $store = [Security.Cryptography.X509Certificates.X509Store]::new('TrustedPeople', 'LocalMachine')

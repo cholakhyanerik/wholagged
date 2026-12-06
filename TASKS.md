@@ -29,12 +29,6 @@ Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STOR
 
 ## In Progress
 
-_Nothing in progress._
-
----
-
-## To Do
-
 ### WL-115 · Install the MSIX on a clean Windows and run it
 `test` · `P1` · `S` · STORE · depends on: —
 Split from WL-82: installing a package needs its certificate trusted machine-wide (admin), and a PC that never
@@ -47,6 +41,12 @@ had Python. A hosted Windows runner is both admin and throwaway.
       checks and a verdict in the calling terminal (no new console window) and its exit code comes through;
       `wholagged.exe` from the Start menu entry (`shell:AppsFolder`) shows its window; a wrong `--lang` shows
       the message box (UI Automation, then OK)
+
+---
+
+## To Do
+
+_Empty: the next card comes from the Backlog._
 
 ---
 
