@@ -123,7 +123,7 @@ paths:
 ## MSIX package (WL-82)
 - `packaging/windows/make_msix.py` packs PyInstaller's folder with the Windows SDK's newest `makepri` and
   `makeappx` (about 33 MB), into a folder outside the repo:
-  `uv run python packaging/windows/make_msix.py --app <dir>/dist/wholagged --out <dir>/msix`
+  `uv run --group build python packaging/windows/make_msix.py --app <dir>/dist/wholagged --out <dir>/msix`
 - `msix/AppxManifest.xml` is a template with `{identity_name}`, `{publisher}`, `{publisher_display_name}`,
   `{version}`, `{app_name}`, `{cli_program}`. The Store identity comes from Partner Center and is passed as
   `--identity-name`, `--publisher`, `--publisher-display-name`, never committed: it can name the owner (rule 9).
@@ -165,7 +165,34 @@ paths:
   - To try uv's managed Python without touching the system: `UV_PYTHON_INSTALL_DIR=<scratch> uv python install
     3.15 --no-bin --no-registry`, then run it through `uv run --no-project --python <its python.exe>` (the guard
     blocks a bare `python`).
-  - A new bundled component under its own license adds its text here and to the Store listing's license terms.
+- `licenses/NOTICES.txt` (WL-125) is generated from `COMPONENTS`: each part's license, its texts, source URLs
+  (`{version}`, `{series}` = major.minor) and `PurePath.full_match` patterns for its files (case-insensitive; `*`
+  stays in one folder, `**` crosses). The two programs (`PROGRAMS`, by name) belong to five parts (wholagged,
+  Python, PySide6, Shiboken, PyInstaller: `pyi-archive_viewer --list --recursive` shows what they hold); every
+  other file to one. A top-level `.pyd` is Python's only if the packing Python's `DLLs/` ships it
+  (`python_modules()`).
+  - A file no part claims stops the build, like a new file type, and so does a part with no files left: find whose
+    the file is, then add or change the part (and its text, WL-124) and the Store listing's license terms.
+    `test_msix.py`'s `BUILD_FILES` pins the real build's 68 paths: update it from a real build when the folder
+    changes.
+  - Pitfall: python.org's and uv's managed Python (CI) name OpenSSL differently (`libcrypto-3.dll` /
+    `libcrypto-3-x64.dll`, the same for libssl), and that is the only difference between their builds
+    (`UV_BUILD_FILES`). Test a packaging change with both: build with uv's Python in a scratch environment
+    (`UV_PYTHON_INSTALL_DIR` and `UV_PROJECT_ENVIRONMENT` in the scratchpad, `uv python install 3.15 --no-bin
+    --no-registry`, `uv sync --locked --managed-python --no-default-groups --group build`, then `uv run --no-sync`
+    the spec and the packer), which costs no Actions minutes.
+  - Versions come from the shipped files where they carry a version resource (`file_version()`: Qt6Core.dll,
+    libcrypto, each MSVC runtime DLL), else from the packing environment (`package_version()`: PySide6, Shiboken,
+    PyInstaller). Those must be plain numbers (`VERSION`: a `Version:` header is free text), and PySide6 must be
+    the shipped Qt's version or a fourth-number release of it (6.12.1.1, never 6.12.10). libffi's DLL has none:
+    "the version Python X ships". Pack with `--group build`, or PyInstaller's version is missing.
+  - ASCII, CRLF, wrapped at 110 columns and never at a hyphen (`wrap()`). The LGPL §4(a) notice comes first. The
+    relink paragraph gives both ways: replace the DLLs and `.pyd` files in a copy of the program folder (a copied
+    layout folder runs), and rebuild the programs from source for PySide6's and Shiboken's Python modules, which
+    PyInstaller puts inside them.
+  - The source URLs were checked with `curl` for the versions of 2026-12-06; a wrong version gives 404 (GitHub) or
+    a tag page without a tagger (code.qt.io). Check them again when a part changes how it tags releases.
+  - It is English only, like the license texts it points to (DECISIONS 2026-12-06).
 - CI builds the Store package with `.github/workflows/store.yml` on every published release
   (`.claude/rules/ci.md`); locally, pack with the test identity.
 - makepri writes UTF-16 into a pipe: `decode()` makes its error log readable.

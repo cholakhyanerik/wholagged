@@ -4,6 +4,25 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.9] - 2026-12-06
+
+### Added
+- The Microsoft Store package's `licenses` folder now has `NOTICES.txt`: every part the Windows app is built from,
+  with its version, its license, where its source is, and which of the app's files it supplied. (WL-125)
+  - The parts: wholagged, Python, OpenSSL, libffi, Qt, Qt for Python (PySide6), Shiboken, PyInstaller and the
+    Microsoft Visual C++ Runtime.
+  - It starts with the notice the GNU LGPL asks for: the app uses Qt, Qt for Python and Shiboken under that
+    license. It also explains how to run the app with your own build of them: replace their library files in a
+    copy of the app's folder, or rebuild the app from its source for their Python modules.
+- For contributors: the package is not made in any of these cases (WL-125):
+  - one of the app's files belongs to none of the parts that `NOTICES.txt` names;
+  - a part's version can't be read, or isn't plain numbers;
+  - the PySide6 and Shiboken where the app is packed aren't the versions it was built with.
+
+### Fixed
+- For contributors: an invisible character in the packaging script's license check is now written as a named
+  character. It behaved the same, but nobody could see it. (WL-125)
+
 ## [0.9.8] - 2026-12-06
 
 ### Added
@@ -568,6 +587,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.9]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.5...v0.9.6

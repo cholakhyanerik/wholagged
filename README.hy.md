@@ -243,7 +243,7 @@ tests/
   test_alias.py       ստուգում է, որ dota-netcheck package-ը մնում է դատարկ alias
   test_packaging.py   dependency-ները մնում են Qt-ի ստուգված տարբերակի վրա
   test_windows_build.py Windows build-ը՝ նրա երկու ծրագրերը, ինչ է դուրս թողնում, build խումբը
-  test_msix.py        Microsoft Store-ի package-ը՝ նրա manifest-ը, capability-ները, logo-ները և license-ների տեքստերը
+  test_msix.py        Microsoft Store-ի package-ը՝ նրա manifest-ը, capability-ները, logo-ները, license-ների տեքստերը և NOTICES.txt-ը
   test_store_listing.py Microsoft Store-ի listing-ը՝ Store-ի սահմանափակումներն ու կանոնները, նույն կառուցվածքը բոլոր լեզուներով
   test_workflows.py   GitHub Actions-ի workflow-ները՝ ամրագրված տարբերակով action-ներ, ոչ մի secret script-ում
   test_icons.py       icon-ի ֆայլերը՝ նրանց չափերը, ձևաչափերը և գույնը
@@ -309,7 +309,8 @@ wholagged-ը **source-available** է և տարածվում է [PolyForm Noncomme
   հիման վրա ստեղծված ցանկացած բան վաճառելը, այն որպես վճարովի ծառայություն առաջարկելը և business-ի ներսում
   օգտագործելը (օրինակ՝ computer club-ում կամ գրասենյակում)։
 - 📦 **Windows-ի համար app-ը ներառում է մասեր՝ իրենց սեփական license-ներով.** Python (PSF License), ինչպես նաև
-  Qt և Qt for Python (GNU LGPL v3)։ Դրանց license-ների տեքստերը տեղադրվում են app-ի հետ՝ `licenses` թղթապանակում։
+  Qt և Qt for Python (GNU LGPL v3)։ Դրանց license-ների տեքստերը տեղադրվում են app-ի հետ՝ `licenses` թղթապանակում,
+  որտեղ կա նաև `NOTICES.txt`-ը, որը թվարկում է ամեն մասը՝ իր տարբերակով, license-ով և աղբյուրով։
 
 Commercial license-ի համար [բաց արա issue](https://github.com/cholakhyanerik/wholagged/issues) կամ կապվիր հեղինակի հետ GitHub-ում։
 

@@ -246,7 +246,7 @@ tests/
   test_alias.py       пакет dota-netcheck остаётся пустым алиасом
   test_packaging.py   зависимости остаются на проверенной версии Qt
   test_windows_build.py сборка для Windows: две её программы, что в неё не входит, группа build
-  test_msix.py        пакет для Microsoft Store: его манифест, разрешения (capabilities), логотипы и тексты лицензий
+  test_msix.py        пакет для Microsoft Store: его манифест, разрешения (capabilities), логотипы, тексты лицензий и NOTICES.txt
   test_store_listing.py описание приложения в Microsoft Store: ограничения и правила магазина, одна и та же структура на всех языках
   test_workflows.py   workflow-файлы GitHub Actions: закреплённые версии actions, никаких секретов в скриптах
   test_icons.py       файлы иконок: их размеры, форматы и цвет
@@ -312,7 +312,8 @@ wholagged распространяется как **source-available** (исхо
   чего-либо на её основе, предоставление её как платного сервиса и использование внутри бизнеса (например,
   в компьютерном клубе или офисе).
 - 📦 **Приложение для Windows включает компоненты со своими лицензиями:** Python (PSF License), а также
-  Qt и Qt for Python (GNU LGPL v3). Тексты их лицензий устанавливаются вместе с приложением, в папку `licenses`.
+  Qt и Qt for Python (GNU LGPL v3). Тексты их лицензий устанавливаются вместе с приложением, в папку `licenses`,
+  как и `NOTICES.txt`, где перечислены все компоненты с их версиями, лицензиями и источниками.
 
 Чтобы получить коммерческую лицензию, [открой issue](https://github.com/cholakhyanerik/wholagged/issues) или свяжись с автором на GitHub.
 

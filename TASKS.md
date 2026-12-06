@@ -35,24 +35,17 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-125 · `NOTICES.txt` attributes every file of the Windows build
-`security` · `P1` · `S` · STORE · depends on: —
-Split from WL-123, which put the license texts into the package's `licenses/` (`make_msix.py`'s `LICENSES`): LGPL
-v3 §4 also asks for a prominent notice that the app uses Qt, PySide6 and Shiboken. uv's managed Python (CI) has a
-shorter `LICENSE.txt` than python.org's (no libffi, no Apache text), so `Python.txt` alone isn't enough.
-- [ ] `NOTICES.txt` in `licenses/` names each bundled component with its version and license, and where Qt's and
-      PySide6's source is; every file in the app folder is attributed to one (Python, OpenSSL, libffi, MSVC runtime,
-      Qt, PySide6, Shiboken, PyInstaller's bootloader), and an unattributed one stops the build like
-      `APP_FILE_TYPES` (the v0.9.6 package's 57 files are the starting list); `test_msix.py` covers it
-
 ### WL-124 · Third-party notices for the libraries inside Python's and Qt's binaries
-`security` · `P1` · `S` · STORE · depends on: WL-125
-Python's extension modules link OpenSSL (Apache-2.0), libffi, expat, bzip2, xz, zstd, mpdecimal and the Unicode
-data; Qt's DLLs and image plugins hold freetype, harfbuzz, libpng, libjpeg, libtiff, libwebp, pcre2, zlib,
-double-conversion, md4c and more. Their licenses ask for their notice with every copy.
+`security` · `P1` · `S` · STORE · depends on: —
+Python's extension modules link OpenSSL (Apache-2.0), libffi (MIT), expat, bzip2, xz, zstd, mpdecimal and the
+Unicode data; Qt's DLLs and image plugins hold freetype, harfbuzz, libpng, libjpeg, libtiff, libwebp, pcre2, zlib,
+double-conversion, md4c and more; the programs hold PyInstaller's run-time hooks (Apache-2.0). Their licenses ask
+for their notice with every copy. `NOTICES.txt` (WL-125, `make_msix.py`'s `COMPONENTS`) names the top-level parts
+and their files, but ships no text for OpenSSL, libffi or the run-time hooks yet.
 - [ ] the list for the shipped files, from Qt 6.12's "Licenses used in Qt" and the PySide6 wheels' SBOMs
       (`dist-info/sboms/`), checked against the built folder
-- [ ] their verbatim texts and copyright lines in `NOTICES.txt`; a test that every component it names has a text
+- [ ] their verbatim texts and copyright lines in `licenses/` (an Apache-2.0 text, an MIT notice per library…),
+      named by each component's `texts`; a test that every component with an open-source license has a text
 
 ### WL-120 · Store screenshots in en, hy and ru
 `docs` · `P1` · `S` · STORE · depends on: —
@@ -72,7 +65,7 @@ Split from WL-85. For an app (not a game) Partner Center's Store logos are a 1:1
       `test_icons.py` pins its size and that it comes from the same run
 
 ### WL-117 · First Store submission
-`chore` · `P1` · `S` · STORE · depends on: WL-120, WL-121, WL-124, WL-125
+`chore` · `P1` · `S` · STORE · depends on: WL-120, WL-121, WL-124
 The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
 draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
 guides and fills in the texts.

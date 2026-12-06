@@ -5,6 +5,35 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-06
 
+- **`NOTICES.txt` is English only (WL-125).** Rule 14 asks for three languages in what the user sees, but this is a
+  legal notice next to license texts that exist only in English (the GNU texts may not be changed, translations of
+  them aren't official), and license names, versions and URLs read the same in every language. The Store listing's
+  license terms, which every customer sees, stay translated.
+- **A file may belong to several parts in `NOTICES.txt` (WL-125).** The card said "attributed to one", but the two
+  programs are PyInstaller's bootloader with wholagged's code and modules from Python, PySide6 and Shiboken attached
+  (`pyi-archive_viewer`): naming one owner would hide four licenses. Every other file has exactly one owner, which
+  `test_msix.py` checks.
+- **Versions come from the shipped files where they carry one, else from the packing environment (WL-125).** Qt,
+  OpenSSL and the MSVC runtime have version resources in their DLLs; PySide6's and Shiboken's DLLs and the programs'
+  bootloader don't, so their versions come from `importlib.metadata` where `uv run` packs (the build's own
+  environment in `store.yml`), checked against the shipped Qt. libffi's DLL carries no version at all, so the notice
+  says "the version Python X ships" rather than guess.
+- **The relink instructions say to copy the program folder, not to unpack the `.msix` (WL-125).** A Store customer
+  never gets the `.msix` file, but can copy the installed folder; a copied layout folder runs `wholagged-cli.exe`
+  (checked from a path with a space).
+- **The Microsoft Visual C++ runtime is named although its license needs no notice (WL-125).** The DLLs are
+  Distributable Code under the Visual Studio license terms; naming them keeps the rule that every file has an owner.
+- **CI's packaging path was reproduced locally, not with a dispatched `store.yml` run (WL-125 audit).** The audit
+  found that uv's managed Python names OpenSSL `libcrypto-3-x64.dll`, which the first version of `COMPONENTS`
+  didn't claim, so the release's Store build would have stopped. Building and packing with uv's Python in a scratch
+  environment showed the whole difference (two file names) and proved the fix at no Actions minutes (rule 11).
+- **The relink paragraph names both routes LGPL v3 §4(d) allows (WL-125 review).** Qt's, PySide6's and Shiboken's
+  libraries are separate files a user can replace in a copy of the program folder, but PyInstaller puts PySide6's
+  and Shiboken's Python modules inside the programs; for those, the notice points to rebuilding from wholagged's
+  public source with its spec. Collecting them as loose files instead would add file types and size for no user.
+- **The raw U+FFFD in `make_msix.py`'s `NOT_TEXT` (v0.9.8) was a bug, fixed in WL-125 rather than filed.** It
+  behaved the same as the escape, but it was an invisible character in public source, which the tests rule forbids.
+
 - **WL-123 is split: the license texts now (WL-123), the per-file attribution in `NOTICES.txt` later (WL-125).**
   The texts are one piece of work; attributing every file of the build (and stopping on an unattributed one) is
   another, and both together are more than an `S` card. WL-124 now depends on WL-125, WL-117 on all three.

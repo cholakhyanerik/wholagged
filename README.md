@@ -243,7 +243,7 @@ tests/
   test_alias.py       the dota-netcheck package stays an empty alias
   test_packaging.py   dependencies stay on the tested Qt version
   test_windows_build.py the Windows build: its two programs, what it leaves out, the build group
-  test_msix.py        the Microsoft Store package: its manifest, capabilities, logos and license texts
+  test_msix.py        the Microsoft Store package: its manifest, capabilities, logos, license texts and NOTICES.txt
   test_store_listing.py the Microsoft Store listing: the Store's limits and rules, the same layout in every language
   test_workflows.py   the GitHub Actions workflows: pinned actions, no secret in a script
   test_icons.py       the icon files: their sizes, formats and colour
@@ -308,7 +308,8 @@ The code is public, but it is not open source in the OSI sense.
 - ❌ **Commercial use requires a separate license from the author.** This includes selling the software or
   anything based on it, offering it as a paid service, and using it inside a business (for example, a computer club or an office).
 - 📦 **The Windows app bundles parts under their own licenses:** Python (PSF License), and Qt and Qt for Python
-  (GNU LGPL v3). Their license texts come with it, in the `licenses` folder where it is installed.
+  (GNU LGPL v3). Their license texts come with it, in the `licenses` folder where it is installed, with
+  `NOTICES.txt`, which lists every part with its version, license and source.
 
 For a commercial license, [open an issue](https://github.com/cholakhyanerik/wholagged/issues) or contact the author on GitHub.
 

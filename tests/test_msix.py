@@ -7,10 +7,12 @@ import ast
 import fnmatch
 import hashlib
 import importlib.util
+import platform
 import re
+import struct
 import sys
 import xml.etree.ElementTree as ET
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -147,17 +149,41 @@ def test_priconfig_indexes_the_logos_and_the_strings_from_one_folder():
 
 
 # main() offline: a fake build folder, and the SDK tools replaced by a recorder.
+def _version_resource(*numbers: int) -> bytes:
+    """A library's bytes with a version resource's fixed part (VS_FIXEDFILEINFO) giving `numbers` (four), after a
+    stray copy of its signature, as code can hold those four bytes too."""
+    a, b, c, d = numbers
+    return b"MZ code\xbd\x04\xef\xfe" + struct.pack("<4I", 0xFEEF04BD, 0x00010000, a << 16 | b, c << 16 | d) + b"rest"
+
+
+# One file of each component NOTICES.txt names (a component without files stops the build), with the versions the
+# real build carries; the versions the packing environment would give for the rest.
+FAKE_FILES = {
+    "_internal/wholagged/icons/wholagged-32.png": b"png",
+    f"_internal/{make_msix.PYTHON_DLL}": b"MZ python",
+    "_internal/base_library.zip": b"PK",
+    "_internal/_ssl.pyd": b"MZ",  # Python's: its DLLs folder (python_home) ships one by that name
+    "_internal/libcrypto-3.dll": _version_resource(3, 5, 9, 0),
+    "_internal/libffi-8.dll": b"MZ",
+    "_internal/VCRUNTIME140.dll": _version_resource(14, 51, 36247, 0),
+    "_internal/PySide6/VCRUNTIME140.dll": _version_resource(14, 44, 35211, 0),
+    "_internal/PySide6/Qt6Core.dll": _version_resource(6, 12, 1, 0),
+    "_internal/PySide6/pyside6.abi3.dll": b"MZ",
+    "_internal/shiboken6/shiboken6.abi3.dll": b"MZ",
+}
+PACKAGES = {"pyside6-essentials": "6.12.1", "shiboken6": "6.12.1", "pyinstaller": "6.22.3"}
+
+
 def _fake_app(folder: Path, *, machine: int = make_msix.X64) -> Path:
-    """Two programs with a PE header naming `machine`, a library and an icon, like PyInstaller's folder."""
+    """Two programs with a PE header naming `machine`, and a file of every other component, like PyInstaller's
+    folder."""
     header = bytearray(0x48)
     header[0x3C:0x40] = (0x40).to_bytes(4, "little")
     header[0x40:0x46] = b"PE\0\0" + machine.to_bytes(2, "little")
-    for program in (f"{wholagged.APP_NAME}.exe", wholagged.CLI_PROGRAM):
-        (folder / program).parent.mkdir(parents=True, exist_ok=True)
-        (folder / program).write_bytes(bytes(header))
-    (folder / "_internal" / "wholagged" / "icons").mkdir(parents=True)
-    (folder / "_internal" / make_msix.PYTHON_DLL).write_bytes(b"MZ python")
-    (folder / "_internal" / "wholagged" / "icons" / "wholagged-32.png").write_bytes(b"png")
+    files = {f"{wholagged.APP_NAME}.exe": bytes(header), wholagged.CLI_PROGRAM: bytes(header), **FAKE_FILES}
+    for name, data in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data)
     return folder
 
 
@@ -168,7 +194,8 @@ PYTHON_TEXT = "The fake build's Python\r\n\fPYTHON SOFTWARE FOUNDATION LICENSE V
 def python_home(monkeypatch, tmp_path) -> Path:
     """The Python the fake build was made with: the same DLL as `_fake_app`'s, and its license text."""
     home = tmp_path / "python home"
-    home.mkdir()
+    (home / "DLLs").mkdir(parents=True)
+    (home / "DLLs" / "_ssl.pyd").write_bytes(b"MZ")
     (home / make_msix.PYTHON_DLL).write_bytes(b"MZ python")
     (home / "LICENSE.txt").write_bytes(PYTHON_TEXT.encode())  # bytes: write_text would turn \n into \r\n
     monkeypatch.setattr(make_msix, "PYTHON_HOME", home)
@@ -177,8 +204,10 @@ def python_home(monkeypatch, tmp_path) -> Path:
 
 @pytest.fixture
 def sdk(monkeypatch, python_home):
-    """The SDK tools replaced by a recorder; main() also needs the fake build's Python (`python_home`)."""
+    """The SDK tools replaced by a recorder; main() also needs the fake build's Python (`python_home`) and the
+    packages it was built with (PyInstaller isn't in the test environment)."""
     calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(make_msix, "package_version", PACKAGES.__getitem__)
     monkeypatch.setattr(make_msix, "sdk_tool", lambda name: Path(f"{name}.exe"))
     monkeypatch.setattr(make_msix, "run", lambda *args: calls.append(tuple(map(str, args))))
     return calls
@@ -209,7 +238,9 @@ def test_the_package_carries_every_license_text(tmp_path, sdk):
     app, out = _fake_app(tmp_path / "app"), tmp_path / "out"
     assert make_msix.main(["--app", str(app), "--out", str(out)]) == 0
     licenses = out / "layout" / "licenses"
-    assert sorted(p.name for p in licenses.iterdir()) == ["GPL-3.0.txt", "LGPL-3.0.txt", "Python.txt", "wholagged.txt"]
+    assert sorted(p.name for p in licenses.iterdir()) == [
+        "GPL-3.0.txt", "LGPL-3.0.txt", "NOTICES.txt", "Python.txt", "wholagged.txt",
+    ]
     assert (licenses / f"{wholagged.APP_NAME}.txt").read_bytes() == (ROOT / "LICENSE").read_bytes()
     assert (licenses / "Python.txt").read_bytes() == PYTHON_TEXT.encode()  # line ends, tab and form feed kept
     for name in ("LGPL-3.0.txt", "GPL-3.0.txt"):
@@ -327,6 +358,205 @@ def test_the_license_texts_come_from_the_python_running_the_packer():
     assert make_msix.PYTHON_DLL == f"python{sys.version_info.major}{sys.version_info.minor}.dll"
 
 
+def test_the_packer_has_no_invisible_characters():
+    """NOT_TEXT once held a raw U+FFFD where `\\ufffd` was meant (an edit turned the escape into the character),
+    and a sed fix turned it into `Fffd`, which would have refused every license holding an f or a d."""
+    source = (ROOT / "packaging" / "windows" / "make_msix.py").read_text(encoding="utf-8")
+    assert chr(0xFFFD) not in source and "Fffd" not in source
+    assert make_msix.NOT_TEXT.search(chr(0xFFFD)) and make_msix.NOT_TEXT.search("\x85")
+    assert not make_msix.NOT_TEXT.search("Fred's fdd: \t\r\n\f é … §")
+
+
+# NOTICES.txt (WL-125). The real build's files (wholagged 0.9.8: PyInstaller 6.22.3, PySide6 6.12.1, Python 3.15.2):
+# COMPONENTS must claim every one of them. A new PyInstaller, Qt or Python that changes the folder updates this list
+# from a real build, and COMPONENTS where a file is new.
+PYSIDE = "_internal/PySide6/"
+PLUGINS = PYSIDE + "plugins/"
+BUILD_FILES = [
+    "wholagged.exe", "wholagged-cli.exe", "_internal/base_library.zip",
+    *(f"_internal/{n}.pyd" for n in ("_bz2", "_ctypes", "_decimal", "_hashlib", "_lzma", "_multiprocessing", "_queue",
+                                       "_socket", "_ssl", "_wmi", "_zstd", "pyexpat", "select", "unicodedata")),
+    "_internal/libcrypto-3.dll", "_internal/libssl-3.dll", "_internal/libffi-8.dll",
+    "_internal/python3.dll", "_internal/python315.dll", "_internal/VCRUNTIME140.dll", "_internal/VCRUNTIME140_1.dll",
+    *(PYSIDE + n for n in ("MSVCP140.dll", "MSVCP140_1.dll", "MSVCP140_2.dll", "VCRUNTIME140.dll",
+                           "VCRUNTIME140_1.dll", "pyside6.abi3.dll", "QtCore.pyd", "QtGui.pyd", "QtWidgets.pyd")),
+    *(f"{PYSIDE}Qt6{n}.dll" for n in ("Core", "Gui", "Network", "Svg", "Widgets")),
+    PLUGINS + "generic/qtuiotouchplugin.dll", PLUGINS + "iconengines/qsvgicon.dll",
+    *(f"{PLUGINS}imageformats/q{n}.dll" for n in ("gif", "icns", "ico", "jpeg", "svg", "tga", "tiff", "wbmp", "webp")),
+    *(f"{PLUGINS}platforms/q{n}.dll" for n in ("direct2d", "minimal", "offscreen", "windows")),
+    PLUGINS + "styles/qmodernwindowsstyle.dll",
+    *(f"_internal/shiboken6/{n}" for n in ("MSVCP140.dll", "Shiboken.pyd", "shiboken6.abi3.dll", "VCRUNTIME140.dll",
+                                            "VCRUNTIME140_1.dll")),
+    *(f"_internal/wholagged/icons/wholagged-{px}.png" for px in (16, 20, 24, 32, 40, 48, 64, 128, 256)),
+]
+
+
+# store.yml builds with uv's managed Python, whose OpenSSL DLLs carry an -x64 suffix: the only difference between the
+# two builds (compared on 2026-12-06; the WL-125 audit caught it from the v0.9.8 Store package).
+UV_BUILD_FILES = [name.replace("-3.dll", "-3-x64.dll") for name in BUILD_FILES]
+PYTHON_MODULES = [PurePosixPath(name).name for name in BUILD_FILES if name.count("/") == 1 and name.endswith(".pyd")]
+
+
+@pytest.mark.parametrize("build", [BUILD_FILES, UV_BUILD_FILES], ids=["python.org", "uv"])
+def test_every_file_of_the_real_build_belongs_to_its_parts(tmp_path, monkeypatch, build):
+    assert len(build) == len(set(build)) == 68 and len(PYTHON_MODULES) == 14
+    home, app = tmp_path / "python", tmp_path / "app"
+    for name in [*build, *(f"DLLs/{module}" for module in PYTHON_MODULES)]:
+        path = (home if name.startswith("DLLs/") else app) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"")
+    monkeypatch.setattr(make_msix, "PYTHON_HOME", home)  # both Pythons ship these modules in DLLs/
+    files = make_msix.attribute(app)
+    owners = {name: sorted(key for key, found in files.items() if name in found) for name in build}
+    programs = ["pyinstaller", "pyside6", "python", "shiboken6", "wholagged"]
+    assert owners["wholagged.exe"] == owners["wholagged-cli.exe"] == programs
+    assert {name for name, keys in owners.items() if len(keys) > 1} == {"wholagged.exe", "wholagged-cli.exe"}
+    crypto = next(name for name in build if "libcrypto" in name)
+    assert crypto in make_msix.OPENSSL_CRYPTO  # the file the version is read from
+    expected = {
+        "_internal/_ssl.pyd": "python", crypto: "openssl", "_internal/libffi-8.dll": "libffi",
+        PYSIDE + "Qt6Core.dll": "qt", PLUGINS + "imageformats/qjpeg.dll": "qt", PYSIDE + "QtCore.pyd": "pyside6",
+        "_internal/shiboken6/Shiboken.pyd": "shiboken6", PYSIDE + "MSVCP140_2.dll": "msvc",
+        "_internal/VCRUNTIME140.dll": "msvc", "_internal/wholagged/icons/wholagged-16.png": "wholagged",
+    }
+    assert {name: owners[name] for name in expected} == {name: [key] for name, key in expected.items()}
+
+
+def test_notices_name_every_part_with_its_version_license_source_and_files(tmp_path, sdk):
+    app, out = _fake_app(tmp_path / "app"), tmp_path / "out"
+    assert make_msix.main(["--app", str(app), "--out", str(out)]) == 0
+    data = (out / "layout" / "licenses" / "NOTICES.txt").read_bytes()
+    assert data.isascii() and data.count(b"\n") == data.count(b"\r\n")  # CRLF only, Windows' own line ends
+    text = data.decode()
+    lines = text.splitlines()
+    assert lines[0] == f"wholagged {wholagged.__version__} for Windows: the parts inside it and their licenses"
+    assert max(map(len, lines)) <= make_msix.NOTICES_WIDTH
+    assert not [line for line in lines if line.endswith("-")]  # never broken at a hyphen ("run-time")
+    intro = " ".join(text.split("\r\n\r\n")[1].split())  # LGPL v3 §4(a): a prominent notice, first
+    assert intro.startswith("This program uses Qt 6.12.1, Qt for Python (PySide6) 6.12.1 and Shiboken 6.12.1, "
+                            "which are covered by the GNU Lesser General Public License version 3 (LGPL-3.0.txt")
+    for heading in (f"wholagged {wholagged.__version__}", f"Python {platform.python_version()}", "OpenSSL 3.5.9",
+                    f"libffi (the version Python {platform.python_version()} ships)", "Qt 6.12.1",
+                    "Qt for Python (PySide6) 6.12.1", "Shiboken 6.12.1", "PyInstaller 6.22.3",
+                    "Microsoft Visual C++ Runtime 14.44.35211, 14.51.36247"):
+        assert heading in lines, heading
+    for url in ("https://download.qt.io/archive/qt/6.12/6.12.1/single/",
+                "https://code.qt.io/cgit/qt/qt5.git/tag/?h=v6.12.1",
+                "https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v6.12.1",
+                f"https://github.com/cholakhyanerik/wholagged/tree/v{wholagged.__version__}"):
+        assert f"  Source: {url}" in lines, url
+    blocks = [block.split("\r\n  Files:\r\n")[1] for block in text.split("\r\n\r\n") if "\r\n  Files:\r\n" in block]
+    listed = {line.strip() for block in blocks for line in block.splitlines()}
+    assert len(blocks) == len(make_msix.COMPONENTS)
+    assert listed == {p.relative_to(app).as_posix() for p in app.rglob("*") if p.is_file()}
+    relink = " ".join(text.split("GNU LGPL v3, section 4)")[1].split())  # LGPL v3 §4(d): both ways to change them
+    assert "replace those files there (the ones listed above, other than the two programs)" in relink
+    assert f"start {wholagged.APP_NAME}.exe from it" in relink
+    assert (f"Their Python modules are inside {wholagged.APP_NAME}.exe and {wholagged.CLI_PROGRAM}: to change those, "
+            "build the programs again from wholagged's source (above) with packaging/windows/wholagged.spec") in relink
+    assert (ROOT / "packaging" / "windows" / "wholagged.spec").is_file()
+
+
+def test_every_license_text_a_part_names_ships():
+    shipped = {*make_msix.LICENSES, make_msix.PYTHON_LICENSE}
+    for part in make_msix.COMPONENTS.values():
+        assert set(part.texts) <= shipped, part.name
+    assert {key for key, part in make_msix.COMPONENTS.items() if part.license == make_msix.LGPL} == {
+        "qt", "pyside6", "shiboken6",
+    }
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "_internal/newlib.dll",
+        "helper.exe",  # the programs are claimed by name: a third one is nobody's
+        "_internal/_cffi_backend.cp315-win_amd64.pyd",  # a top-level module the packing Python doesn't ship
+        "_internal/PySide6/newlib.dll",
+    ],
+)
+def test_a_file_no_part_claims_stops_the_build(tmp_path, sdk, name):
+    app = _fake_app(tmp_path / "app")
+    (app / name).write_bytes(b"MZ")
+    with pytest.raises(SystemExit, match=re.escape(PurePosixPath(name).name) + " belongs to none of the parts"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("name", ["_internal/libcrypto-3.dll", "_internal/PySide6/Qt6Core.dll"])
+def test_a_part_whose_version_cant_be_read_stops_the_build(tmp_path, sdk, name):
+    app = _fake_app(tmp_path / "app")
+    (app / name).write_bytes(b"MZ no version resource")
+    with pytest.raises(SystemExit, match="no version found for (OpenSSL|Qt) in"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk
+
+
+def test_a_part_without_files_stops_the_build(tmp_path, sdk):
+    app = _fake_app(tmp_path / "app")
+    (app / "_internal" / "libffi-8.dll").unlink()
+    with pytest.raises(SystemExit, match="holds no file of libffi"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk
+
+
+@pytest.mark.parametrize(
+    "packages",
+    [
+        {**PACKAGES, "pyside6-essentials": "6.13.0", "shiboken6": "6.13.0"},  # PySide6 upgraded after the build
+        {**PACKAGES, "shiboken6": "6.12.2"},
+    ],
+)
+def test_versions_from_another_environment_stop_the_build(tmp_path, sdk, monkeypatch, packages):
+    monkeypatch.setattr(make_msix, "package_version", packages.__getitem__)
+    with pytest.raises(SystemExit, match="pack in the environment that built the folder"):
+        make_msix.main(["--app", str(_fake_app(tmp_path / "app")), "--out", str(tmp_path / "out")])
+    assert not sdk
+
+
+def test_pyside_versions_match_the_shipped_qt_exactly(tmp_path, sdk, monkeypatch):
+    """6.12.10 isn't 6.12.1 (a bare prefix match took it); a PySide-only release 6.12.1.1 of Qt 6.12.1 is fine."""
+    app = _fake_app(tmp_path / "app")
+    monkeypatch.setattr(make_msix, "package_version", {**PACKAGES, "pyside6-essentials": "6.12.10",
+                                                        "shiboken6": "6.12.10"}.__getitem__)
+    with pytest.raises(SystemExit, match="PySide6 6.12.10 and Shiboken 6.12.10 here, Qt 6.12.1 in the build"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    monkeypatch.setattr(make_msix, "package_version", {**PACKAGES, "pyside6-essentials": "6.12.1.1",
+                                                        "shiboken6": "6.12.1.1"}.__getitem__)
+    assert make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")]) == 0
+    assert "Qt for Python (PySide6) 6.12.1.1" in (tmp_path / "out" / "layout" / "licenses" / "NOTICES.txt").read_text(
+        encoding="ascii").splitlines()
+
+
+@pytest.mark.parametrize("odd", ["6.22.3 C:/Users/someone/secret", "6.22.3\r\nInjected: line", "", "6.x"])
+def test_a_version_notices_cant_print_stops_the_build(tmp_path, sdk, monkeypatch, odd):
+    """A package's Version header is free text, and a planted .dist-info next to the script wins (WL-125 audit)."""
+    monkeypatch.setattr(make_msix, "package_version", {**PACKAGES, "pyinstaller": odd}.__getitem__)
+    with pytest.raises(SystemExit, match="versions that NOTICES.txt can't print"):
+        make_msix.main(["--app", str(_fake_app(tmp_path / "app")), "--out", str(tmp_path / "out")])
+    assert not sdk
+
+
+def test_a_package_that_isnt_installed_stops_the_build():
+    with pytest.raises(SystemExit, match="isn't installed here"):
+        make_msix.package_version("wholagged-no-such-package")
+    assert make_msix.package_version("pyside6-essentials")  # a runtime dependency: always there
+
+
+@pytest.mark.parametrize(
+    ("data", "version"),
+    [
+        (_version_resource(6, 12, 1, 0), "6.12.1"),
+        (_version_resource(3, 15, 2150, 1013), "3.15.2150.1013"),
+        (b"MZ no version resource", ""),
+        (b"MZ" + struct.pack("<I", 0xFEEF04BD) + b"cut", ""),  # a signature too close to the end
+    ],
+)
+def test_file_version_reads_the_version_resource(tmp_path, data, version):
+    (tmp_path / "x.dll").write_bytes(data)
+    assert make_msix.file_version(tmp_path / "x.dll") == version
+
+
 @pytest.mark.parametrize(
     ("given", "error"),
     [
@@ -393,8 +623,6 @@ def test_what_the_spec_leaves_out_never_ships_even_if_it_comes_back(tmp_path, sd
     [
         "_internal/PySide6/plugins/platforms/qwindows.dll",
         "_internal/PySide6/plugins/styles/qmodernwindowsstyle.dll",
-        "_internal/opengl32.dll",  # only Qt's software OpenGL is matched, by its full name
-        "_internal/otherpackage/translations/strings.dll",  # only Qt's translations
         "_internal/PySide6/Qt6Network.dll",  # linked by nothing, but it comes with QtCore's package
     ],
 )
@@ -404,6 +632,24 @@ def test_the_rest_of_qt_still_ships(tmp_path, sdk, name):
     (app / name).write_bytes(b"MZ")
     assert make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")]) == 0
     assert (tmp_path / "out" / "layout" / name).is_file()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "_internal/opengl32.dll",  # only Qt's software OpenGL is matched, by its full name
+        "_internal/otherpackage/translations/strings.dll",  # only Qt's translations
+    ],
+)
+def test_lookalikes_pass_the_spec_check_but_belong_to_no_one(tmp_path, sdk, name):
+    """NEVER_SHIPPED matches only what the spec leaves out; a file no component claims stops the build anyway."""
+    app = _fake_app(tmp_path / "app")
+    (app / name).parent.mkdir(parents=True, exist_ok=True)
+    (app / name).write_bytes(b"MZ")
+    make_msix.check_app(app)  # the spec's filters don't refuse it
+    with pytest.raises(SystemExit, match="belongs to none of the parts NOTICES.txt names"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
 
 
 def _spec_left_out() -> tuple[set[str], tuple[str, ...]]:

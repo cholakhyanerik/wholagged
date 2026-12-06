@@ -1,11 +1,13 @@
-"""Packs the Windows build into an MSIX for the Microsoft Store (WL-82). From the repo root, after PyInstaller:
+"""Packs the Windows build into an MSIX for the Microsoft Store (WL-82). From the repo root, after PyInstaller, in
+the environment it built from (NOTICES.txt names PyInstaller's version):
 
-    uv run python packaging/windows/make_msix.py --app <dir>/dist/wholagged --out <dir>/msix
+    uv run --group build python packaging/windows/make_msix.py --app <dir>/dist/wholagged --out <dir>/msix
 
 It builds `<out>/layout`: PyInstaller's folder (`wholagged.spec`), the logos (`msix/Assets/`, from
 `packaging/icon/make_icons.py`), the manifest (`msix/AppxManifest.xml`, filled in) and `licenses/`: wholagged's
 own license, the bundled Python's, and the GNU LGPL and GPL that Qt, PySide6 and Shiboken come under, which ask
-for their text with every copy (WL-123). It indexes the logos and the description in the three languages into
+for their text with every copy (WL-123), and NOTICES.txt, which names every part with its version, license,
+source and files (WL-125). It indexes the logos and the description in the three languages into
 `resources.pri` (makepri), then packs `<out>/wholagged-<version>-x64.msix` (makeappx), with the newest Windows
 SDK's tools. It signs nothing: Partner Center signs the Store's copy, and the install test signs its own
 throwaway copy (WL-115).
@@ -15,10 +17,10 @@ of `--identity-name`, `--publisher` and `--publisher-display-name` for a Store b
 local test identity.
 
 Everything in `--app` ships in a public package, so the folder may hold only the build's own kinds of files,
-no links, nothing the spec leaves out (`NEVER_SHIPPED`) and no more than `APP_BUDGET_MB`: these catch what a
-new PyInstaller or Qt would change unnoticed. `--out` must be outside the repo (a Store build carries the
-identity, in forms the commit guard can't read), new or empty, or a folder this script made before: it clears
-only its own folders there.
+no links, nothing the spec leaves out (`NEVER_SHIPPED`), no more than `APP_BUDGET_MB`, and no file that no part
+in `COMPONENTS` claims: these catch what a new PyInstaller or Qt would change unnoticed. `--out` must be outside
+the repo (a Store build carries the identity, in forms the commit guard can't read), new or empty, or a folder
+this script made before: it clears only its own folders there.
 """
 
 from __future__ import annotations
@@ -26,15 +28,19 @@ from __future__ import annotations
 import argparse
 import filecmp
 import hashlib
+import importlib.metadata
 import os
+import platform
 import re
 import shutil
 import stat
 import struct
 import subprocess
 import sys
+import textwrap
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from xml.sax.saxutils import escape
 
 from wholagged import APP_NAME, CLI_PROGRAM, __version__
@@ -72,9 +78,78 @@ PYTHON_DLL = f"python{sys.version_info.major}{sys.version_info.minor}.dll"
 # (python.org's is 35 KB, uv's 24 KB) and hold no control character but line ends, tabs and form feeds.
 PYTHON_LICENSE_HEADING = b"PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2"
 PYTHON_LICENSE_MAX = 256 * 1024
-NOT_TEXT = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f�]")  # C0 and C1 controls but \t \n \f \r; not UTF-8
+# C0 and C1 controls but \t \n \f \r, and bytes that weren't UTF-8 (decoded to U+FFFD). Named, not escaped as
+# \u: an editor or a tool can turn that escape into the raw, invisible character (.claude/rules/tests.md).
+NOT_TEXT = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f\N{REPLACEMENT CHARACTER}]")
 # What make_msix.py adds at the layout's top level: a build folder holding one of these would clash with it.
 LAYOUT_NAMES = ("Assets", "licenses", "AppxManifest.xml", "resources.pri")
+NOTICES = "NOTICES.txt"
+NOTICES_WIDTH = 110  # Notepad doesn't wrap by default
+
+
+@dataclass(frozen=True)
+class Component:
+    """A part of the Windows build, as NOTICES.txt names it (WL-125)."""
+
+    name: str
+    license: str
+    files: tuple[str, ...]  # its files in PyInstaller's folder: PurePath.full_match patterns, any case
+    texts: tuple[str, ...] = ()  # its license texts in licenses/
+    source: tuple[str, ...] = ()  # where its source is: {version}, and {series} for the first two numbers
+
+
+LGPL = "GNU Lesser General Public License v3 (LGPL-3.0-only)"
+OPENSSL_CRYPTO = ("_internal/libcrypto-3.dll", "_internal/libcrypto-3-x64.dll")  # the one its version is read from
+# A version as NOTICES.txt may print it: the one free-form text from outside the repo that reaches the package.
+VERSION = re.compile(r"\d+(\.\d+){1,3}")
+LGPL_TEXTS = ("LGPL-3.0.txt", "GPL-3.0.txt")
+PYSIDE_SOURCE = ("https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v{version}",)
+PROGRAMS = (f"{APP_NAME}.exe", CLI_PROGRAM)  # by name: another program in the folder stays unclaimed
+# Every file of PyInstaller's folder belongs to one part or more (the programs hold five): a file none claims stops the
+# build, like a new file type, until someone finds whose it is and adds it here. A part without files stops it too.
+# Python also claims each top-level .pyd its own DLLs folder ships (python_modules()), and only those.
+# The source links were checked for the versions of 2026-12-06 (a wrong version gives 404 or no tag).
+COMPONENTS = {
+    "wholagged": Component(
+        APP_NAME, "PolyForm Noncommercial License 1.0.0", (*PROGRAMS, "_internal/wholagged/icons/*.png"),
+        (f"{APP_NAME}.txt",), ("https://github.com/cholakhyanerik/wholagged/tree/v{version}",),
+    ),
+    "python": Component(
+        "Python", "PSF License Version 2", (*PROGRAMS, "_internal/python3*.dll", "_internal/base_library.zip"),
+        (PYTHON_LICENSE,), ("https://www.python.org/ftp/python/{version}/",),
+    ),
+    "openssl": Component(  # python.org's names, then uv's managed Python's (store.yml), one by one: no wildcard
+        "OpenSSL", "Apache License 2.0", (*OPENSSL_CRYPTO, "_internal/libssl-3.dll", "_internal/libssl-3-x64.dll"),
+        source=("https://github.com/openssl/openssl/releases/tag/openssl-{version}",),
+    ),
+    "libffi": Component(
+        "libffi", "MIT License", ("_internal/libffi-*.dll",), source=("https://github.com/libffi/libffi",),
+    ),
+    "qt": Component(
+        "Qt", LGPL, ("_internal/PySide6/Qt6*.dll", "_internal/PySide6/plugins/**"), LGPL_TEXTS,
+        ("https://download.qt.io/archive/qt/{series}/{version}/single/",
+         "https://code.qt.io/cgit/qt/qt5.git/tag/?h=v{version}"),
+    ),
+    "pyside6": Component(
+        "Qt for Python (PySide6)", LGPL,
+        (*PROGRAMS, "_internal/PySide6/pyside6.abi3.dll", "_internal/PySide6/Qt*.pyd"), LGPL_TEXTS, PYSIDE_SOURCE,
+    ),
+    "shiboken6": Component(
+        "Shiboken", LGPL, (*PROGRAMS, "_internal/shiboken6/shiboken6.abi3.dll", "_internal/shiboken6/Shiboken.pyd"),
+        LGPL_TEXTS, PYSIDE_SOURCE,
+    ),
+    "pyinstaller": Component(
+        "PyInstaller",
+        "GNU GPL v2 or later with the Bootloader Exception (its bootloader); Apache License 2.0 (its run-time hooks)",
+        PROGRAMS, source=("https://github.com/pyinstaller/pyinstaller/tree/v{version}",),
+    ),
+    "msvc": Component(
+        "Microsoft Visual C++ Runtime",
+        "Distributable Code under the Microsoft Software License Terms for Visual Studio",
+        ("**/msvcp140*.dll", "**/vcruntime140*.dll"),
+    ),
+}
+VS_FIXEDFILEINFO = struct.pack("<I", 0xFEEF04BD)  # the signature of a version resource's fixed part
 
 # The languages the manifest declares, each with its catalogue: the description is the window's subtitle.
 LANGUAGES = {"en-US": en.MESSAGES, "hy-AM": hy.MESSAGES, "ru-RU": ru.MESSAGES}
@@ -155,7 +230,7 @@ def check_folders(app: Path, out: Path) -> None:
 def check_app(app: Path) -> None:
     """The folder ships whole in a public package: only the build's own file types, no links or junctions,
     nothing the spec leaves out, and no more than its size budget."""
-    for program in (f"{APP_NAME}.exe", CLI_PROGRAM):
+    for program in PROGRAMS:
         if not (app / program).is_file():
             raise SystemExit(f"{app} has no {program}: build it with wholagged.spec first")
     reserved = {name.lower() for name in LAYOUT_NAMES}
@@ -210,12 +285,139 @@ def python_license(app: Path) -> bytes:
 
 def license_texts(app: Path) -> dict[str, bytes]:
     """`licenses/`'s files by name, read and checked before anything is written: the GNU texts as gnu.org gives
-    them, and the bundled Python's own."""
+    them, the bundled Python's own, and NOTICES.txt."""
     texts = {name: read_license(path) for name, path in LICENSES.items()}
     for name, digest in VERBATIM.items():
         if hashlib.sha256(texts[name].replace(b"\r\n", b"\n")).hexdigest() != digest:
             raise SystemExit(f"{LICENSES[name]} isn't gnu.org's text, which must ship unchanged: restore it with git")
-    return {**texts, PYTHON_LICENSE: python_license(app)}
+    texts[PYTHON_LICENSE] = python_license(app)  # first: it proves the packing Python is the bundled one
+    texts[NOTICES] = notices(app)
+    return texts
+
+
+def python_modules() -> set[str]:
+    """`_internal/<name>.pyd`, in lower case, for each extension module the packing Python ships in its DLLs folder
+    (python.org's and uv's alike): a top-level .pyd is Python's only if it is one of these. python_license() has
+    proved this Python is the bundled one; another package's compiled module stays unclaimed."""
+    return {f"_internal/{path.name}".lower() for path in (PYTHON_HOME / "DLLs").glob("*.pyd")}
+
+
+def attribute(app: Path) -> dict[str, list[str]]:
+    """Each component's files in PyInstaller's folder, as paths inside it."""
+    found: dict[str, list[str]] = {key: [] for key in COMPONENTS}
+    modules = python_modules()
+    for path in sorted((p for p in app.rglob("*") if p.is_file()), key=lambda p: p.as_posix().lower()):
+        inside = PurePosixPath(path.relative_to(app).as_posix())
+        owners = [key for key, part in COMPONENTS.items()
+                  if any(inside.full_match(pattern, case_sensitive=False) for pattern in part.files)
+                  or key == "python" and inside.as_posix().lower() in modules]
+        if not owners:
+            raise SystemExit(f"{path} belongs to none of the parts NOTICES.txt names: find whose it is (a new "
+                             "PyInstaller or Qt brought it) and add it to COMPONENTS, with its license")
+        for key in owners:
+            found[key].append(inside.as_posix())
+    if gone := [COMPONENTS[key].name for key, files in found.items() if not files]:
+        raise SystemExit(f"{app} holds no file of {', '.join(gone)}: take it out of COMPONENTS")
+    return found
+
+
+def file_version(path: Path) -> str:
+    """The FileVersion of a Windows library's version resource, without a last ".0"; "" if it has none."""
+    data = path.read_bytes()
+    at = data.find(VS_FIXEDFILEINFO)
+    while 0 <= at <= len(data) - 16:
+        _, structure, high, low = struct.unpack_from("<4I", data, at)
+        if structure == 0x00010000:  # VS_FIXEDFILEINFO's own version: not a stray match in the code
+            numbers = [high >> 16, high & 0xFFFF, low >> 16, low & 0xFFFF]
+            return ".".join(map(str, numbers[:3] if numbers[3] == 0 else numbers))
+        at = data.find(VS_FIXEDFILEINFO, at + 1)
+    return ""
+
+
+def package_version(name: str) -> str:
+    """A package's version where make_msix.py runs: `uv run` shares the environment PyInstaller built from."""
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        raise SystemExit(f"{name} isn't installed here: pack in the environment that built the folder "
+                         "(uv run --group build)") from None
+
+
+def component_versions(app: Path, files: dict[str, list[str]]) -> dict[str, str]:
+    """Each component's version: from its shipped files where they carry one, else from the packing environment,
+    checked against the shipped Qt."""
+    def shipped(key: str, *only: str) -> str:
+        versions = {file_version(app / f) for f in files[key] if not only or PurePosixPath(f).name.lower() in only}
+        return ", ".join(sorted(versions - {""}, key=lambda v: tuple(map(int, v.split(".")))))
+
+    python = platform.python_version()  # the bundled one: python_license() compared its DLL
+    outside = {  # versions that aren't read from a shipped file's version resource (digits by construction)
+        "python": python,
+        "pyside6": package_version("pyside6-essentials"),
+        "shiboken6": package_version("shiboken6"),
+        "pyinstaller": package_version("pyinstaller"),
+    }
+    if odd := {key: version for key, version in outside.items() if not VERSION.fullmatch(version)}:
+        raise SystemExit(f"versions that NOTICES.txt can't print: {odd}")
+    found = {
+        **outside,
+        "wholagged": __version__,
+        "openssl": shipped("openssl", *(PurePosixPath(name).name.lower() for name in OPENSSL_CRYPTO)),
+        "libffi": f"(the version Python {python} ships)",  # its DLL carries no version
+        "qt": shipped("qt", "qt6core.dll"),
+        "msvc": shipped("msvc"),
+    }
+    if unknown := [COMPONENTS[key].name for key in COMPONENTS if not found[key]]:
+        raise SystemExit(f"no version found for {', '.join(unknown)} in {app}")
+    qt, pyside = found["qt"], found["pyside6"]
+    if not (pyside == qt or pyside.startswith(qt + ".")) or found["shiboken6"] != pyside:  # 6.12.1.1 fits 6.12.1
+        raise SystemExit(f"PySide6 {pyside} and Shiboken {found['shiboken6']} here, Qt {qt} in the build: pack in the "
+                         "environment that built the folder")
+    return {key: found[key] for key in COMPONENTS}
+
+
+def wrap(text: str, indent: str = "", hanging: str | None = None) -> list[str]:
+    """Lines of NOTICES.txt; never broken at a hyphen ("run-time")."""
+    return textwrap.wrap(text, NOTICES_WIDTH, initial_indent=indent, subsequent_indent=indent if hanging is None
+                         else hanging, break_on_hyphens=False, break_long_words=False)
+
+
+def notices(app: Path) -> bytes:
+    """NOTICES.txt: the LGPL's prominent notice, then every component with its version, license, source and files."""
+    files = attribute(app)
+    versions = component_versions(app, files)
+    lgpl = [f"{COMPONENTS[key].name} {versions[key]}" for key in ("qt", "pyside6", "shiboken6")]
+    lines = [
+        f"{APP_NAME} {__version__} for Windows: the parts inside it and their licenses",
+        "",
+        *wrap(
+            f"This program uses {', '.join(lgpl[:-1])} and {lgpl[-1]}, which are covered by the GNU Lesser General "
+            "Public License version 3 (LGPL-3.0.txt, which adds to GPL-3.0.txt). Each part below keeps its own "
+            "license; the license texts named are in this folder. Every program file is listed under the parts it "
+            f"comes from (the package's own manifest, logos and resources.pri are {APP_NAME}'s): {APP_NAME}.exe and "
+            f"{CLI_PROGRAM} are PyInstaller's bootloader with {APP_NAME}'s code and the Python modules it uses "
+            "attached."),
+    ]
+    for key, part in COMPONENTS.items():
+        version = versions[key]
+        lines += ["", f"{part.name} {version}", *wrap(f"License: {part.license}", "  ", " " * len("  License: "))]
+        if part.texts:
+            lines.append(f"  License text: {', '.join(part.texts)}")
+        series = ".".join(version.split(".")[:2])
+        lines += [f"  Source: {url.format(version=version, series=series)}" for url in part.source]
+        lines += ["  Files:", *(f"    {path}" for path in files[key])]
+    lines += [
+        "",
+        "Using your own build of Qt, Qt for Python or Shiboken (GNU LGPL v3, section 4)",
+        *wrap(
+            f"{APP_NAME} uses them unmodified. Their libraries are separate files that it loads when it starts: to run "
+            "it with your own build of them, copy the program's folder (the one that holds this licenses folder) to a "
+            "folder of your own, replace those files there (the ones listed above, other than the two programs) with "
+            f"interface-compatible builds of the same versions, and start {APP_NAME}.exe from it. Their Python modules "
+            f"are inside {APP_NAME}.exe and {CLI_PROGRAM}: to change those, build the programs again from {APP_NAME}'s "
+            "source (above) with packaging/windows/wholagged.spec, using your own build of them.", "  "),
+    ]
+    return "".join(line + "\r\n" for line in lines).encode("ascii")  # CRLF: Windows' own line ends
 
 
 def write_licenses(folder: Path, texts: dict[str, bytes]) -> None:

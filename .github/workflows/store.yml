@@ -59,7 +59,8 @@ jobs:
           uv run --no-sync pyinstaller packaging/windows/wholagged.spec --noconfirm --clean
           --distpath "$env:RUNNER_TEMP/dist" --workpath "$env:RUNNER_TEMP/work"
       # make_msix.py refuses anything unreviewed before it packs: an unknown file type, a link, a file the spec leaves
-      # out (Qt's software OpenGL, translations or TLS plugins, an app-local UCRT), or a folder past its size budget.
+      # out (Qt's software OpenGL, translations or TLS plugins, an app-local UCRT), a folder past its size budget, or
+      # a file no part in its NOTICES.txt claims (it needs this environment: PyInstaller's version goes in there).
       - name: Pack the MSIX with the Store identity
         if: steps.ref.outputs.store == 'true'
         env: # repository secrets (WL-116), masked in the log; an unset one is "" and stops make_msix.py
