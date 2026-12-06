@@ -357,12 +357,30 @@ def test_the_install_test_reads_what_the_terminal_program_prints():
 
 
 def test_the_install_test_never_exports_the_certificates_key():
-    """No .pfx exists to leak: the key stays in the runner's store, and only the public part is trusted."""
+    """No .pfx exists to leak: the key can't leave the runner's store, and only the public part is trusted."""
     assert "Export-PfxCertificate" not in INSTALL_TEST and ".Export(" not in INSTALL_TEST
+    assert "-KeyExportPolicy NonExportable" in INSTALL_TEST  # the default, ExportableEncrypted, would allow it
     assert r"-CertStoreLocation Cert:\CurrentUser\My" in INSTALL_TEST and "/sha1 $cert.Thumbprint /s My" in INSTALL_TEST
     assert "X509Store]::new('TrustedPeople', 'LocalMachine')" in INSTALL_TEST
     assert "X509Certificate2]::new($cert.RawData)" in INSTALL_TEST  # the public part only
     assert "-NotAfter (Get-Date).AddDays(1)" in INSTALL_TEST
+
+
+def test_the_install_test_installs_only_on_a_github_hosted_runner():
+    """Its key and the machine-wide trust stay behind for a day: never on a PC of one's own or a self-hosted runner.
+    Dot-sourced, it only defines its functions (WL-115 audit)."""
+    main = INSTALL_TEST[INSTALL_TEST.index("if ($MyInvocation.InvocationName -ne '.') {") :]
+    guard = "if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {"
+    assert main.index(guard) < main.index("Install-TestPackage")
+    assert "-File packaging/windows/install_test.ps1" not in INSTALL_TEST  # no ready-made command to run it locally
+
+
+def test_the_install_test_finds_the_terminal_program_only_on_its_path():
+    """cmd.exe looks in its current folder before PATH: a planted wholagged-cli.bat there would stand in for the
+    alias (WL-115 audit)."""
+    assert "$start.WorkingDirectory = (New-Item -ItemType Directory" in INSTALL_TEST  # a new, empty folder
+    assert "$start.EnvironmentVariables['NoDefaultCurrentDirectoryInExePath'] = '1'" in INSTALL_TEST
+    assert '"$env:SystemRoot\\System32\\cmd.exe", "/d /c $CommandLine"' in INSTALL_TEST  # by full path, no AutoRun
 
 
 def test_the_install_test_has_no_hidden_characters():

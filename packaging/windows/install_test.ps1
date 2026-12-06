@@ -1,15 +1,14 @@
 <#
 Installs the test-identity MSIX on this Windows and runs it as a player would (WL-115).
 
-For a throwaway machine only: .github/workflows/store.yml runs it on a hosted runner, which is admin and discarded
-after the job. It trusts a throwaway certificate machine-wide and installs the package. The certificate's private
-key stays in this machine's certificate store and is never exported, so there is no .pfx to leak.
-
-  powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/install_test.ps1 -Package <msix>
+For a throwaway machine only: .github/workflows/store.yml runs it on a GitHub-hosted runner, which is admin and
+discarded after the job, and it refuses to install anywhere else. It trusts a throwaway certificate machine-wide and
+installs the package. The certificate's private key is made non-exportable in this machine's certificate store, so
+there is no .pfx to leak.
 
 Windows PowerShell 5.1 on purpose: PowerShell 7 reaches the Appx module only through a compatibility session.
-Dot-sourced (`. .\install_test.ps1`), it only defines its functions, so the window checks can be tried on an
-unpacked build: Test-Window (Start-Process <dir>\wholagged.exe -PassThru).
+Dot-sourced (`. .\install_test.ps1`), it only defines its functions and installs nothing, so the terminal and
+window checks can be tried on an unpacked build: Test-Window (Start-Process <dir>\wholagged.exe -PassThru).
 #>
 param([string]$Package)
 
@@ -70,7 +69,7 @@ function Get-SdkTool([string]$Name) {
 function Install-TestPackage([string]$Path) {
     # A code-signing certificate for the test publisher, valid for a day; its key never leaves this store.
     $cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher -KeyUsage DigitalSignature `
-        -FriendlyName "$AppName install test (throwaway)" -CertStoreLocation Cert:\CurrentUser\My `
+        -KeyExportPolicy NonExportable -FriendlyName "$AppName install test (throwaway)" -CertStoreLocation Cert:\CurrentUser\My `
         -NotAfter (Get-Date).AddDays(1) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
     # To the log, not into this function's output: that is the installed package, and only it.
     & (Get-SdkTool signtool) sign /fd SHA256 /sha1 $cert.Thumbprint /s My $Path | Out-Host
@@ -90,8 +89,10 @@ function Install-TestPackage([string]$Path) {
 function Invoke-Terminal([string]$CommandLine, [string]$ProgramFolder) {
     # cmd.exe runs the command as a player's terminal would, finding it on a PATH of Windows' own folders and
     # $ProgramFolder only: no Python, no uv. Its output is read from cmd's handles, so it only arrives here if the
-    # program printed into the terminal that started it, not into a console window of its own.
+    # program printed into the terminal that started it, not into a console window of its own. It starts in a new
+    # empty folder and doesn't search its current folder, so no file there can stand in for the program.
     $start = [Diagnostics.ProcessStartInfo]::new("$env:SystemRoot\System32\cmd.exe", "/d /c $CommandLine")
+    $start.WorkingDirectory = (New-Item -ItemType Directory (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))).FullName
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
@@ -103,12 +104,16 @@ function Invoke-Terminal([string]$CommandLine, [string]$ProgramFolder) {
         $start.EnvironmentVariables[$name] = [Environment]::GetEnvironmentVariable($name)
     }
     $start.EnvironmentVariables['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot;$ProgramFolder"
-    $process = [Diagnostics.Process]::Start($start)
-    $out = $process.StandardOutput.ReadToEndAsync()
-    $err = $process.StandardError.ReadToEndAsync()
-    if (-not $process.WaitForExit(120000)) { $process.Kill(); throw "$CommandLine still runs after 120 s" }
-    $process.WaitForExit()  # and the output read to its end
-    [pscustomobject]@{ ExitCode = $process.ExitCode; Out = $out.Result; Err = $err.Result }
+    $start.EnvironmentVariables['NoDefaultCurrentDirectoryInExePath'] = '1'
+    try {
+        $process = [Diagnostics.Process]::Start($start)
+        $out = $process.StandardOutput.ReadToEndAsync()
+        $err = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(120000)) { $process.Kill(); throw "$CommandLine still runs after 120 s" }
+        $process.WaitForExit()  # and the output read to its end
+        [pscustomobject]@{ ExitCode = $process.ExitCode; Out = $out.Result; Err = $err.Result }
+    }
+    finally { Remove-Item -LiteralPath $start.WorkingDirectory -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 function Test-Cli([string]$ProgramFolder) {
@@ -182,6 +187,10 @@ function Test-MessageBox([Diagnostics.Process]$Process) {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
+    # The signing key and the machine-wide trust stay behind for a day: only a machine thrown away after the job.
+    if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+        throw 'only on a GitHub-hosted runner: it trusts a certificate machine-wide and installs the package'
+    }
     if (-not $Package) { throw 'give -Package <the test-identity .msix from make_msix.py>' }
     $installed = Install-TestPackage (Resolve-Path $Package).Path
     Test-Cli "$env:LOCALAPPDATA\Microsoft\WindowsApps"  # where Windows puts the app execution alias

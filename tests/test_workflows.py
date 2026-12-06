@@ -129,7 +129,6 @@ def test_the_store_identity_comes_from_secrets_through_env_only():
 
 
 STORE_ONLY = "if: steps.ref.outputs.store == 'true'"
-MANUAL_ONLY = "if: github.event_name == 'workflow_dispatch'"
 
 
 def test_the_store_package_is_made_only_on_the_release_tag_of_its_version():
@@ -151,17 +150,30 @@ def test_the_store_package_is_made_only_on_the_release_tag_of_its_version():
             assert STORE_ONLY in step, step
 
 
-def test_the_install_test_runs_on_manual_runs_only_and_ships_nothing():
-    """WL-115: the test identity's package, installed on the runner; never uploaded, never with the Store secrets."""
+def test_the_secrets_are_in_the_store_pack_steps_env_only():
+    """Not in a job's or the workflow's `env:`, which would hand the identity to every step of every run, a branch
+    run's included (WL-115 audit)."""
+    code = "\n".join(line.split("#", 1)[0] for line in STORE.splitlines())  # comments may say "secrets."
+    pack = _step(STORE, "--identity-name")
+    assert code.count("secrets.") == pack.count("secrets.") == len(SECRETS)
+    assert STORE_ONLY in pack and re.search(r"\n {8}env:( #.*)?\n", pack)  # the step's own env:
+
+
+def test_every_run_installs_the_test_package_and_ships_nothing_of_it():
+    """WL-115: the same build with the test identity, installed on the runner and run, on a release too (about 20 s),
+    so every Store package that ships comes from a build that was installed and started; never uploaded, never with
+    the Store secrets."""
     pack, install = _step(STORE, "--out \"$env:RUNNER_TEMP/msix-test\""), _step(STORE, "install_test.ps1")
-    assert MANUAL_ONLY in pack and MANUAL_ONLY in install
+    assert "if:" not in pack and "if:" not in install
     assert "--identity-name" not in pack and "secrets" not in pack + install  # make_msix.py's test identity
     assert "shell: powershell" in install  # Windows PowerShell 5.1: the Appx module, UI Automation
     assert _scripts(install) == [
         './packaging/windows/install_test.ps1 -Package (Get-Item "$env:RUNNER_TEMP/msix-test/*.msix").FullName'
     ]
-    assert STORE.count("upload-artifact@") == 1 and "msix-test" not in _step(STORE, "upload-artifact@")
-    assert _steps(STORE).index(install) == len(_steps(STORE)) - 1  # after the Store package is safely uploaded
+    upload = _step(STORE, "upload-artifact@")
+    assert STORE.count("upload-artifact@") == 1 and "msix-test" not in upload
+    # the upload is last: a build that failed its install test leaves no Store package to download
+    assert _steps(STORE).index(install) < _steps(STORE).index(upload) == len(_steps(STORE)) - 1
 
 
 def test_the_store_build_installs_only_locked_code_on_uvs_own_python():
