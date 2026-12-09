@@ -174,6 +174,9 @@ FAKE_FILES = {
     "_internal/PySide6/Qt6Gui.dll": b"MZ",
     "_internal/PySide6/plugins/platforms/qwindows.dll": b"MZ",
     "_internal/PySide6/plugins/platforms/qdirect2d.dll": b"MZ",
+    "_internal/PySide6/plugins/imageformats/qjpeg.dll": b"MZ",  # WL-128
+    "_internal/PySide6/plugins/imageformats/qtiff.dll": b"MZ",
+    "_internal/PySide6/plugins/imageformats/qwebp.dll": b"MZ",
     "_internal/PySide6/pyside6.abi3.dll": b"MZ",
     "_internal/shiboken6/shiboken6.abi3.dll": b"MZ",
 }
@@ -362,6 +365,28 @@ COMMITTED_TEXTS = {
         "3a946598a9f674d44df764279ca0b85b5d6faba08f3bc75d8e0fcf6cd729a9bd",
     ),
     "Qt-ICC.txt": ("For the file sRGB2014.icc:", "9e34ff47b3a44814e183342e7e198d127a6740e29d20e8381fba7688dafc79dd"),
+    # the image plugins' (WL-128): qtbase's libjpeg-turbo, qtimageformats' libtiff and libwebp
+    "Qt-libjpeg-turbo.txt": (
+        "libjpeg-turbo Licenses", "ba6bceebcba0fdd35488477c2cca8c4632ce82c74dbfbc87d886ce6fc4433579",
+    ),
+    "Qt-IJG.txt": (
+        "The authors make NO WARRANTY or representation",
+        "1cb448f5e2e6d3aca60943f4eee1a04675628dc0266a074a42bc1560ebc28d61",
+    ),
+    "Qt-libtiff.txt": (
+        "Copyright (c) 1988-1997 Sam Leffler", "fbd6fed7938541d2c809c0826225fc85e551fdbfa8732b10f0c87e0847acafd7",
+    ),
+    "Qt-libwebp.txt": (
+        "Copyright (c) 2010, Google Inc.", "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+    ),
+    # comments in two of libtiff's sources (WL-128 audit): the lines QT_TEXT_SOURCES names, " * " taken off
+    "Qt-libtiff-LZW.txt": (
+        "Copyright (c) 1985, 1986 The Regents of the University of California.",
+        "911327b43d609ddbfe91c634a3f67537801a6affa2ddb65e67cf45ae5a3be723",
+    ),
+    "Qt-libtiff-hash-set.txt": (
+        "Copyright (c) 2008-2009, Even Rouault", "056d1d9e9cadfe02abb94bcedad32d3b75065605171a42a23c729dbcc61186ad",
+    ),
 }
 
 
@@ -525,8 +550,8 @@ BUILD_FILES = [
     "_internal/python3.dll", "_internal/python315.dll", "_internal/VCRUNTIME140.dll", "_internal/VCRUNTIME140_1.dll",
     *(PYSIDE + n for n in ("MSVCP140.dll", "MSVCP140_1.dll", "MSVCP140_2.dll", "VCRUNTIME140.dll",
                            "VCRUNTIME140_1.dll", "pyside6.abi3.dll", "QtCore.pyd", "QtGui.pyd", "QtWidgets.pyd")),
-    *(f"{PYSIDE}Qt6{n}.dll" for n in ("Core", "Gui", "Network", "Svg", "Widgets")),
-    PLUGINS + "generic/qtuiotouchplugin.dll", PLUGINS + "iconengines/qsvgicon.dll",
+    *(f"{PYSIDE}Qt6{n}.dll" for n in ("Core", "Gui", "Svg", "Widgets")),  # Network and the TUIO plugin: WL-128
+    PLUGINS + "iconengines/qsvgicon.dll",
     *(f"{PLUGINS}imageformats/q{n}.dll" for n in ("gif", "icns", "ico", "jpeg", "svg", "tga", "tiff", "wbmp", "webp")),
     *(f"{PLUGINS}platforms/q{n}.dll" for n in ("direct2d", "minimal", "offscreen", "windows")),
     PLUGINS + "styles/qmodernwindowsstyle.dll",
@@ -544,7 +569,7 @@ PYTHON_MODULES = [PurePosixPath(name).name for name in BUILD_FILES if name.count
 
 @pytest.mark.parametrize("build", [BUILD_FILES, UV_BUILD_FILES], ids=["python.org", "uv"])
 def test_every_file_of_the_real_build_belongs_to_its_parts(tmp_path, monkeypatch, build):
-    assert len(build) == len(set(build)) == 68 and len(PYTHON_MODULES) == 14
+    assert len(build) == len(set(build)) == 66 and len(PYTHON_MODULES) == 14
     home, app = tmp_path / "python", tmp_path / "app"
     for name in [*build, *(f"DLLs/{module}" for module in PYTHON_MODULES)]:
         path = (home if name.startswith("DLLs/") else app) / name
@@ -621,6 +646,11 @@ def test_notices_name_every_part_with_its_version_license_source_and_files(tmp_p
             "(https://freetype.org). Portions of this software are copyright © 2026 The FreeType Project "
             "(www.freetype.org). All rights reserved. HarfBuzz-NG (in Qt6Gui.dll)") in inside
     assert "Wintab API (in qwindows.dll, qdirect2d.dll) License: LCS-Telegraphics License" in inside
+    assert ("LibJPEG-turbo (in qjpeg.dll, qtiff.dll) License: Independent JPEG Group License and BSD 3-clause "
+            '"New" or "Revised" License License text: Qt-libjpeg-turbo.txt, Qt-IJG.txt Copyright (C) 2009-2026 D. R. '
+            "Commander") in inside
+    assert inside.endswith("WebP (libwebp) (in qwebp.dll) License: BSD 3-clause \"New\" or \"Revised\" License License "
+                           "text: Qt-libwebp.txt Copyright (c) 2010, Google Inc. All rights reserved.")
     assert "      Copyright © 2010-2022  Google, Inc." in lines  # verbatim, Qt's double space too
     assert text.count("Third-party code built into its files") == 1  # only Qt names any yet
     relink = " ".join(text.split("GNU LGPL v3, section 4)")[1].split())  # LGPL v3 §4(d): both ways to change them
@@ -654,7 +684,7 @@ def test_qt_names_the_third_party_code_in_qt_core():
     """WL-126: qtbase's qt_attribution.json files at v6.12.1 list these for Qt Core; a Windows build has all but
     forkfd (Unix), the macOS event dispatcher and tl::expected (Android only)."""
     inside = make_msix.COMPONENTS["qt"].inside
-    assert inside is make_msix.QT_INSIDE and len(inside) == len({library.name for library in inside}) == 38
+    assert inside is make_msix.QT_INSIDE and len(inside) == len({library.name for library in inside}) == 43
     assert [library.files for library in inside[:17]] == [("Qt6Core.dll",)] * 17  # Qt Core's come first
     assert make_msix.CORE not in [library.files for library in inside[17:]]
     assert [library.name for library in inside if library.name.startswith(("PCRE2", "Unicode"))] == [
@@ -672,41 +702,61 @@ def test_qt_names_the_third_party_code_in_qt_core():
     qt_texts = {text for library in inside for text in library.texts}
     assert make_msix.QT_TEXT_SOURCES.keys() == qt_texts - {"Apache-2.0.txt"}
     assert make_msix.QT_TEXT_SOURCES.keys() <= make_msix.VERBATIM.keys()
-    assert all(re.fullmatch(r"qtbase/[\w./-]+", path) for path in make_msix.QT_TEXT_SOURCES.values())
+    source = re.compile(r"(qtbase|qtimageformats)/[\w./-]+(#L\d+-L\d+)?")  # a line range: an excerpt (WL-128)
+    assert all(source.fullmatch(path) for path in make_msix.QT_TEXT_SOURCES.values())
 
 
-def test_qt_names_the_third_party_code_in_qt_gui_and_the_windows_platform_plugins():
+def test_qt_names_the_third_party_code_in_qt_gui_and_the_plugins():
     """WL-127: Qt GUI's list on Qt's page at 6.12, in its order, less what a Windows x64 build lacks; XSVG's arc code
-    is in Qt GUI too (the page leaves it out). The shipped Qt6Gui.dll holds each; only Wintab is a plugin's."""
+    is in Qt GUI too (the page leaves it out). WL-128: Qt Image Formats' after it. The shipped Qt6Gui.dll holds each
+    of Qt GUI's but Wintab (two platform plugins) and LibJPEG-turbo (the JPEG and TIFF plugins)."""
     gui = [library for library in make_msix.QT_INSIDE if library.files != make_msix.CORE]
     assert [library.name for library in gui] == [
         "Adobe Glyph List For New Fonts", "Anti-aliasing rasterizer from FreeType 2", "D3D12 Memory Allocator",
         "Emoji Segmenter", "Freetype 2 - Bitmap Distribution Format (BDF) support",
-        "Freetype 2 - Portable Compiled Format (PCF) support", "Freetype 2", "HarfBuzz-NG", "LibPNG", "MD4C",
-        "Mipmap generator for D3D12", "OpenGL ES 2 Headers", "OpenGL Headers", "Smooth Scaling Algorithm",
+        "Freetype 2 - Portable Compiled Format (PCF) support", "Freetype 2", "HarfBuzz-NG", "LibJPEG-turbo", "LibPNG",
+        "MD4C", "Mipmap generator for D3D12", "OpenGL ES 2 Headers", "OpenGL Headers", "Smooth Scaling Algorithm",
         "Vulkan API Registry", "Vulkan Memory Allocator", "WebGradients", "Wintab API", "X Server helper", "XSVG",
         "sRGB color profile icc file",
+        "TIFF Software Distribution (libtiff)", "TIFF Software Distribution (libtiff) - LZW compression",
+        "TIFF Software Distribution (libtiff) - hash set", "WebP (libwebp)",  # Qt Image Formats
     ]
     files = {library.name: library.files for library in gui}
     assert files.pop("Wintab API") == ("qwindows.dll", "qdirect2d.dll")  # the platform plugins that load tablets
+    assert files.pop("LibJPEG-turbo") == ("qjpeg.dll", "qtiff.dll")  # libtiff's JPEG compression has its own copy
+    for part in ("", " - LZW compression", " - hash set"):  # libtiff's own licenses, beyond Qt's JSON (WL-128 audit)
+        assert files.pop(f"TIFF Software Distribution (libtiff){part}") == ("qtiff.dll",)
+    assert files.pop("WebP (libwebp)") == ("qwebp.dll",)
     assert set(files.values()) == {("Qt6Gui.dll",)}
     # Not in a Windows x64 build: macOS's and Android's code, Linux's XCB, ARM's Pixman, fonts (none ship), and
-    # FreeType's own zlib (Qt's FreeType uses Qt Core's). LibJPEG-turbo is qjpeg.dll's (WL-128).
+    # FreeType's own zlib (Qt's FreeType uses Qt Core's). Qt Network's are left out with it (WL-128).
     left_out = {"Cocoa Platform Plugin", "Native Style for Android", "XCB-XInput", "Pixman", "DejaVu Fonts",
-                "Freetype 2 - zlib", "LibJPEG-turbo"}
+                "Freetype 2 - zlib", "The Public Suffix List",
+                "libpsl - C library to handle the Public Suffix List"}
     assert not left_out & {library.name for library in make_msix.QT_INSIDE}
+    assert not {"qt6network.dll", "qtuiotouchplugin.dll"} & {PurePosixPath(name).name.lower() for name in BUILD_FILES}
     texts = {library.name: library.texts for library in gui}
     assert texts["Freetype 2"] == texts["Anti-aliasing rasterizer from FreeType 2"] == ("Qt-FreeType.txt",)
     assert texts["Emoji Segmenter"] == ("Apache-2.0.txt",)  # apache.org's copy: Qt's has no file of its own
     assert texts["OpenGL Headers"] == texts["OpenGL ES 2 Headers"] == ("Qt-OpenGL.txt",)
     assert make_msix.QT_TEXT_SOURCES["Qt-Wintab.txt"] == "qtbase/LICENSES/LicenseRef-Lcs-Telegraphics.txt"
+    assert texts["LibJPEG-turbo"] == ("Qt-libjpeg-turbo.txt", "Qt-IJG.txt")  # the JSON's two LicenseFiles
     # The FTL: "Redistribution in binary form must provide a disclaimer that states that the software is based in
-    # part of the work of the FreeType Team, in the distribution documentation." Only FreeType's license asks one.
+    # part of the work of the FreeType Team, in the distribution documentation." The IJG License: "If only executable
+    # code is distributed, then the accompanying documentation must state that". Berkeley's LZW license asks one too.
     notices = {library.name: library.notice for library in make_msix.QT_INSIDE if library.notice}
-    assert notices == {"Freetype 2": (
-        f"{wholagged.APP_NAME} is based in part on the work of the FreeType Team (https://freetype.org).",
-        "Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.",
-    )}
+    assert notices == {
+        "Freetype 2": (
+            f"{wholagged.APP_NAME} is based in part on the work of the FreeType Team (https://freetype.org).",
+            ("Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights "
+             "reserved."),
+        ),
+        "LibJPEG-turbo": (f"{wholagged.APP_NAME} is based in part on the work of the Independent JPEG Group.",),
+        # tif_lzw.c's: "documentation ... acknowledge that the software was developed by the University of California"
+        "TIFF Software Distribution (libtiff) - LZW compression": (
+            f"{wholagged.APP_NAME} includes software developed by the University of California, Berkeley.",
+        ),
+    }
 
 
 def test_the_qt_list_is_the_installed_qts_release():
@@ -906,6 +956,9 @@ def test_files_that_arent_the_builds_never_ship(tmp_path, sdk, name):
         "_internal/ucrtbase.dll",
         "_internal/API-MS-WIN-CRT-RUNTIME-L1-1-0.DLL",
         "_internal/PySide6/api-ms-win-core-file-l1-1-0.dll",
+        "_internal/PySide6/Qt6Network.dll",
+        "_internal/PySide6/plugins/generic/qtuiotouchplugin.dll",
+        "_internal/PySide6/plugins/imageformats/Qt6Network.dll",  # Qt claims plugins/**: refused anywhere
     ],
 )
 def test_what_the_spec_leaves_out_never_ships_even_if_it_comes_back(tmp_path, sdk, name):
@@ -923,7 +976,7 @@ def test_what_the_spec_leaves_out_never_ships_even_if_it_comes_back(tmp_path, sd
     [
         "_internal/PySide6/plugins/platforms/qwindows.dll",
         "_internal/PySide6/plugins/styles/qmodernwindowsstyle.dll",
-        "_internal/PySide6/Qt6Network.dll",  # linked by nothing, but it comes with QtCore's package
+        "_internal/PySide6/Qt6Svg.dll",  # the SVG image and icon plugins link it
     ],
 )
 def test_the_rest_of_qt_still_ships(tmp_path, sdk, name):
@@ -967,7 +1020,7 @@ def test_everything_the_spec_leaves_out_is_refused_in_the_built_folder():
     """The spec matches PyInstaller's destinations; the built folder has them under `_internal/`."""
     files, prefixes = _spec_left_out()
     samples = [*files, *(prefix + "x.dll" for prefix in prefixes)]
-    assert len(samples) == 4
+    assert len(samples) == 6
     for sample in samples:
         inside = "/_internal/" + sample.lower()
         assert any(fnmatch.fnmatchcase(inside, pattern) for pattern in make_msix.NEVER_SHIPPED), sample
@@ -985,7 +1038,7 @@ def test_a_build_past_its_size_budget_is_refused(tmp_path, sdk, monkeypatch):
 
 
 def test_the_size_budget_leaves_room_but_not_much():
-    """70.7 MB today (WL-83): room for a patch release of Qt, not for a new Qt module or a software renderer."""
+    """68.9 MB today (WL-128): room for a patch release of Qt, not for a new Qt module or a software renderer."""
     assert make_msix.APP_BUDGET_MB == 80 and make_msix.MB == 1024 * 1024
 
 

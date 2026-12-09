@@ -5,6 +5,37 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-09
 
+- **Qt Network and the TUIO touch plugin are left out of the Windows build, not named (WL-128).** WL-83 thought
+  nothing linked `Qt6Network.dll`; its import names show that `plugins/generic/qtuiotouchplugin.dll` does, and only
+  it. TUIO (touch input over UDP) is loaded only when asked for with `-plugin TuioTouch` or `QT_QPA_GENERIC_PLUGINS`,
+  and the app never asks: leaving both out drops a way to open a network listener, 1.8 MB, and the Public Suffix
+  List (MPL 2.0) and libpsl the notices would have had to name. Checked on a real build: all 33 Qt, PySide6 and
+  Shiboken files load without it (the TUIO plugin put back fails with error 126), and the install test's window and
+  terminal checks pass. The whole `plugins/generic/` folder goes, since Qt's other generic plugins are for Linux
+  input devices and none would ever be asked for.
+- **libjpeg-turbo is named for `qtiff.dll` too, and stands in Qt GUI's place on Qt's page (WL-128).** The TIFF plugin
+  links Qt's bundled libjpeg-turbo for JPEG-compressed TIFFs (its CMake's `JPEG_SUPPORT`; the same messages and
+  copyright string as `qjpeg.dll`). qtbase's JSON files it under `qtgui`, so it sits between HarfBuzz and LibPNG, and
+  Qt Image Formats' libtiff and libwebp follow Qt GUI's list. Its JSON has no `Copyright` field but a
+  `CopyrightFile`, whose 15 lines are printed; both of its `LicenseFiles` ship.
+- **libjpeg-turbo's entry carries the IJG notice (WL-128).** The IJG License's condition (2), repeated in libjpeg-turbo's
+  LICENSE: a product distributed as executable code must say in its documentation that it "is based in part on the
+  work of the Independent JPEG Group". It goes in `Library.notice`, like FreeType's.
+- **libtiff is named beyond what Qt's JSON says (WL-128 audit and review).** Qt names only libtiff's `COPYRIGHT`,
+  and its `REUSE.toml` labels every file `libtiff`, but `qtiff.dll` compiles `tif_lzw.c`, whose 1985 Berkeley license
+  wants its notice "duplicated in all such forms" and documentation to "acknowledge that the software was developed
+  by the University of California, Berkeley", and `tif_hash_set.c` (MIT, Even Rouault). Both become parts of their
+  own with a `notice` for Berkeley, as Qt splits FreeType's BDF and PCF code; the copyright lines the compiled files
+  add (Pixar, Greg Ward Larson, Frank D. Cringle, Even Rouault 2022) join libtiff's. Sam Leffler's and SGI's other
+  year ranges fall inside Qt's two lines, so they aren't repeated.
+- **A license found only in a source comment ships as an excerpt (WL-128).** Neither text exists as a file anywhere
+  in Qt; the comment's lines are the license as its authors wrote it. Only the C comment markers (` * `) are taken
+  off, and `QT_TEXT_SOURCES` names the exact lines (`#L1463-L1480`), so anyone can take them again. The hash set's
+  own block, not a generic `MIT.txt`: MIT asks for "this permission notice", with its holder.
+- **`NEVER_SHIPPED` refuses `Qt6Network.dll` and `plugins/generic/` anywhere in the build (WL-128 audit).** Qt's part
+  claims `plugins/**`, so a copy under another plugin folder would have shipped as Qt's.
+- **libwebp's PATENTS file isn't shipped (WL-128).** It is Google's patent grant to users, not a condition on
+  redistribution, and Qt's JSON names only `COPYING`.
 - **What Qt GUI holds was read from the shipped DLLs, not assumed from Qt's defaults (WL-127).** The wheel has no
   `qtgui-config.h` or SBOM, so each library was matched against the shipped (byte-identical to the wheel's)
   `Qt6Gui.dll` and plugins: FreeType's driver names and BDF/PCF property names, `HB_SHAPER_LIST`, libpng's messages

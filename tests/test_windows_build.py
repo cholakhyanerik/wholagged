@@ -76,6 +76,10 @@ def _spec_function(name: str):
         ("API-MS-WIN-CORE-FILE-L1-1-0.DLL", False),
         ("PySide6/Qt6Core.dll", True),
         ("PySide6/plugins/platforms/qwindows.dll", True),
+        ("PySide6/Qt6Network.dll", False),  # only the TUIO plugin links it (WL-128): the PSL and libpsl stay out
+        ("PySide6/plugins/generic/qtuiotouchplugin.dll", False),  # TUIO touch listens on UDP when asked for
+        ("PySide6/plugins/imageformats/qjpeg.dll", True),
+        ("PySide6/Qt6NetworkAuth.dll", True),  # only Qt Network itself is matched, by its full name
         ("wholagged/locales/ru.py", True),  # the app's own translations stay
         ("python315.dll", True),
         ("VCRUNTIME140.dll", True),  # the MSVC runtime does ship: Windows doesn't always have it

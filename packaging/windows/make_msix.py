@@ -116,6 +116,12 @@ VERBATIM = {
     "Qt-XConsortium.txt": "a216b01291eb38fc1af93cfccf1fc67b48d9923612e517c2a695e95b3f03c22c",
     "Qt-XSVG.txt": "3a946598a9f674d44df764279ca0b85b5d6faba08f3bc75d8e0fcf6cd729a9bd",
     "Qt-ICC.txt": "9e34ff47b3a44814e183342e7e198d127a6740e29d20e8381fba7688dafc79dd",
+    "Qt-libjpeg-turbo.txt": "ba6bceebcba0fdd35488477c2cca8c4632ce82c74dbfbc87d886ce6fc4433579",
+    "Qt-IJG.txt": "1cb448f5e2e6d3aca60943f4eee1a04675628dc0266a074a42bc1560ebc28d61",
+    "Qt-libtiff.txt": "fbd6fed7938541d2c809c0826225fc85e551fdbfa8732b10f0c87e0847acafd7",
+    "Qt-libwebp.txt": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+    "Qt-libtiff-LZW.txt": "911327b43d609ddbfe91c634a3f67537801a6affa2ddb65e67cf45ae5a3be723",
+    "Qt-libtiff-hash-set.txt": "056d1d9e9cadfe02abb94bcedad32d3b75065605171a42a23c729dbcc61186ad",
 }
 LICENSES = {f"{APP_NAME}.txt": ROOT / "LICENSE", **{name: HERE / "licenses" / name for name in VERBATIM}}
 # The third-party code inside Qt's files (QT_INSIDE), as the qt_attribution.json files of Qt's modules at this tag
@@ -158,6 +164,15 @@ QT_TEXT_SOURCES = {
     "Qt-XConsortium.txt": "qtbase/src/gui/painting/LICENSE.XCONSORTIUM.txt",
     "Qt-XSVG.txt": "qtbase/src/gui/util/LICENSE.XSVG.txt",
     "Qt-ICC.txt": "qtbase/src/3rdparty/icc/LICENSE.txt",
+    # the Modified BSD text, and which code the IJG's and the zlib License cover (zlib's: SIMD code Qt's copy lacks)
+    "Qt-libjpeg-turbo.txt": "qtbase/src/3rdparty/libjpeg/LICENSE",
+    "Qt-IJG.txt": "qtbase/src/3rdparty/libjpeg/ijg-license.txt",
+    "Qt-libtiff.txt": "qtimageformats/src/3rdparty/libtiff/COPYRIGHT",
+    "Qt-libwebp.txt": "qtimageformats/src/3rdparty/libwebp/COPYING",
+    # Two of libtiff's files carry a license of their own, only in a comment: these lines of it, each one's leading
+    # " * " (" *" when empty) taken off (WL-128 audit). Qt's qt_attribution.json and REUSE.toml name neither.
+    "Qt-libtiff-LZW.txt": "qtimageformats/src/3rdparty/libtiff/libtiff/tif_lzw.c#L1463-L1480",
+    "Qt-libtiff-hash-set.txt": "qtimageformats/src/3rdparty/libtiff/libtiff/tif_hash_set.c#L8-L26",
 }
 # The Python release the committed Python texts were taken from (the sources above). A build with another minor
 # stops until they are taken again, since a minor changes what Python incorporates. A patch can change a text too (a
@@ -211,12 +226,12 @@ class Component:
     inside: tuple[Library, ...] = ()  # third-party code built into its files
 
 
-# Qt's third-party code in Qt Core (WL-126) and Qt GUI (WL-127), in the order of Qt's "Third-Party Code Used in Qt" page
-# (by module, then the page's own order), with the names, license labels and copyright lines of qtbase's
-# qt_attribution.json files at QT_TEXTS_RELEASE (the UCD's label from its LicenseId, Unicode-3.0, the text shipped;
-# BSD 3-Clause spelled one way). The shipped Qt6Core.dll holds each of Qt Core's: their strings or constants are in it,
-# or QCryptographicHash runs them (BLAKE2). Left out, as a Windows build has none of them: forkfd (Unix),
-# QEventDispatcher on macOS, tl::expected (only Qt's Android code uses it).
+# Qt's third-party code in Qt Core (WL-126), Qt GUI (WL-127) and the image plugins (WL-128), in the order of Qt's
+# "Third-Party Code Used in Qt" page (by module, then the page's own order), with the names, license labels and
+# copyright lines of the qt_attribution.json files of qtbase and qtimageformats at QT_TEXTS_RELEASE (the UCD's label
+# from its LicenseId, Unicode-3.0, the text shipped; BSD 3-Clause spelled one way). The shipped Qt6Core.dll holds each
+# of Qt Core's: their strings or constants are in it, or QCryptographicHash runs them (BLAKE2). Left out, as a Windows
+# build has none of them: forkfd (Unix), QEventDispatcher on macOS, tl::expected (only Qt's Android code uses it).
 CORE = ("Qt6Core.dll",)
 # Qt6Gui.dll holds each of Qt GUI's (its strings, class names, exports or a compiled shader; QRegion, QImage's smooth
 # scaling and the raster engine's anti-aliasing always build). The platform plugins only call Qt GUI's FreeType, but
@@ -224,11 +239,21 @@ CORE = ("Qt6Core.dll",)
 # Android style, XCB-XInput (Linux), Pixman (ARM NEON only), DejaVu Fonts (the build ships no fonts) and FreeType's own
 # copy of zlib (Qt builds FreeType with FT_CONFIG_OPTION_SYSTEM_ZLIB: Qt6Gui.dll calls Qt Core's z_inflate instead).
 # XSVG's arc code is in qtbase's Qt GUI (qguisvg.cpp, QGuiSvg::pathArc), though Qt's page leaves it out (its JSON
-# says QDocModule qtsvg): it goes where the page's order would put it. LibJPEG-turbo, in the page's Qt GUI list, is
-# the qjpeg.dll plugin's (WL-128), and Qt Widgets, qminimal.dll, qoffscreen.dll, qtuiotouchplugin.dll and
-# qmodernwindowsstyle.dll name none.
+# says QDocModule qtsvg): it goes where the page's order would put it, and Qt6Svg.dll calls Qt GUI's. Qt Widgets,
+# qminimal.dll, qoffscreen.dll and qmodernwindowsstyle.dll name none.
 GUI = ("Qt6Gui.dll",)
 WINDOWS_PLATFORMS = ("qwindows.dll", "qdirect2d.dll")
+# The image plugins' (WL-128). LibJPEG-turbo is in the page's Qt GUI list, so it stands there: qtbase's copy, built
+# into qjpeg.dll and also into qtiff.dll (libtiff's JPEG compression); its JSON names a CopyrightFile, whose lines are
+# taken. Then Qt Image Formats' libtiff and libwebp. qtiff.dll calls Qt Core's zlib and has no LZMA, ZSTD or JBIG code
+# (only libtiff's codec names). Qt's JSON names libtiff's COPYRIGHT alone, but the sources qtiff.dll compiles say more
+# (WL-128 audit): their copyright lines beyond Qt's two (Pixar's PixarLog, Greg Ward Larson's LogLuv, Frank Cringle's
+# fax decoder, Even Rouault's LZW changes), the LZW code's 1985 Berkeley license and the hash set's MIT License, each
+# a part of its own, as Qt splits FreeType's. qgif, qico, qicns, qtga, qwbmp, qsvg and qsvgicon hold no third-party
+# code, and Qt6Svg.dll's SVG arcs are Qt GUI's XSVG code (it imports QGuiSvg; qtsvg's REUSE.toml still names the USC
+# notice for a file that no longer has it).
+JPEG = ("qjpeg.dll", "qtiff.dll")
+TIFF = ("qtiff.dll",)
 BSD_2 = 'BSD 2-clause "Simplified" License'
 BSD_3 = 'BSD 3-clause "New" or "Revised" License'
 CC0 = "Creative Commons Zero v1.0 Universal"
@@ -345,6 +370,27 @@ QT_INSIDE = (
              "Copyright © 2018,2021  Khaled Hosny",
              "Copyright © 2018,2019,2020  Adobe, Inc",
              "Copyright © 2013-2015  Alexei Podtelezhnikov")),
+    Library(
+        "LibJPEG-turbo", f"Independent JPEG Group License and {BSD_3}", JPEG, ("Qt-libjpeg-turbo.txt", "Qt-IJG.txt"),
+        ("Copyright (C) 2009-2026 D. R. Commander",
+         "Copyright (C) 1991-1998 Thomas G. Lane",
+         "Copyright (C) 2009 Pierre Ossman for Cendio AB",
+         "Copyright (C) 1999-2006 MIYASAKA Masaru",
+         "Copyright (C) 1999 Ken Murchison",
+         "Copyright (C) 2015-2016, 2018, 2022 Matthieu Darbois",
+         "Copyright (C) 2018 Matthias Räncker",
+         "Copyright (C) 2019-2020 Arm Limited",
+         "Copyright (C) 2022 Felix Hanau",
+         "Copyright (C) 1997-1998 Thomas G. Lane, Todd Newman",
+         "Copyright (C) 2021 Alex Richardson",
+         "Copyright (C) 2015, 2020 Google, Inc.",
+         "Copyright (C) 2013 Linaro Limited",
+         "Copyright (C) 2014 Olle Liljenzin",
+         "Copyright (C) 1991-2020 Thomas G. Lane, Guido Vollbeding"),
+        # The IJG License's condition (2), "If only executable code is distributed, then the accompanying
+        # documentation must state that", which libjpeg-turbo's LICENSE repeats for "your product documentation".
+        notice=(f"{APP_NAME} is based in part on the work of the Independent JPEG Group.",),
+    ),
     Library("LibPNG", "libpng License and PNG Reference Library version 2", GUI, ("Qt-libpng.txt",),
             ("Copyright (c) 1995-2026 The PNG Reference Library Authors", "Copyright (c) 2000-2026 Cosmin Truta",
              "Copyright (c) 1998-2018 Glenn Randers-Pehrson", "Copyright (c) 1996-1997 Andreas Dilger",
@@ -380,6 +426,20 @@ QT_INSIDE = (
             ("Copyright 2002 USC/Information Sciences Institute",)),
     Library("sRGB color profile icc file", "International Color Consortium License", GUI, ("Qt-ICC.txt",),
             ("Copyright International Color Consortium, 2015",)),
+    Library("TIFF Software Distribution (libtiff)", "libtiff License", TIFF, ("Qt-libtiff.txt",),
+            ("Copyright (c) 1988-1997 Sam Leffler", "Copyright (c) 1991-1997 Silicon Graphics, Inc.",
+             # the compiled sources' own (tif_pixarlog.c, tif_luv.c, tif_fax3.c, tif_lzw.c), under the same license
+             "Copyright (c) 1996 Pixar", "Copyright (c) 1997 Greg Ward Larson",
+             "Copyright (C) 1990, 1995  Frank D. Cringle.", "Copyright (c) 2022 Even Rouault")),
+    Library("TIFF Software Distribution (libtiff) - LZW compression", "University of California, Berkeley license",
+            TIFF, ("Qt-libtiff-LZW.txt",), ("Copyright (c) 1985, 1986 The Regents of the University of California.",),
+            # "any documentation ... related to such distribution and use acknowledge that the software was developed
+            # by the University of California, Berkeley"
+            notice=(f"{APP_NAME} includes software developed by the University of California, Berkeley.",)),
+    Library("TIFF Software Distribution (libtiff) - hash set", MIT, TIFF, ("Qt-libtiff-hash-set.txt",),
+            ("Copyright (c) 2008-2009, Even Rouault <even dot rouault at spatialys.com>",)),
+    Library("WebP (libwebp)", BSD_3, ("qwebp.dll",), ("Qt-libwebp.txt",),
+            ("Copyright (c) 2010, Google Inc. All rights reserved.",)),
 )
 
 LGPL = "GNU Lesser General Public License v3 (LGPL-3.0-only)"
@@ -464,11 +524,14 @@ NEVER_SHIPPED = {
     "*/opengl32sw.dll": "Qt's software OpenGL",
     "*/pyside6/translations/*": "one of Qt's own translations",
     "*/pyside6/plugins/tls/*": "a Qt TLS plugin (the app's HTTPS is Python's ssl)",
+    # anywhere, not only in PySide6/: Qt's part claims all of plugins/** (WL-128 audit)
+    "*/qt6network.dll": "Qt Network (only Qt's TUIO touch plugin links it)",
+    "*/plugins/generic/*": "a Qt generic input plugin (TUIO touch would listen on the network)",
     "*/ucrtbase.dll": "an app-local Universal CRT",
     "*/api-ms-win-*.dll": "an app-local Universal CRT",
 }
 MB = 1024 * 1024
-APP_BUDGET_MB = 80  # the folder is 70.7 MB (PySide6 6.12, PyInstaller 6); growing past this needs a look first
+APP_BUDGET_MB = 80  # the folder is 68.9 MB (PySide6 6.12, PyInstaller 6); growing past this needs a look first
 # Escapes for a value inside a "…" attribute (quoteattr would switch to '…' and leave a " raw).
 ATTRIBUTE = {'"': "&quot;", "'": "&apos;", "\n": "&#10;", "\r": "&#13;", "\t": "&#9;"}
 # A path inside the build folder: NOTICES.txt lists every one (WL-126 audit). All of the real build's are ASCII.

@@ -4,6 +4,25 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.14] - 2026-12-09
+
+### Added
+- The Microsoft Store package's `NOTICES.txt` now also names the third-party code inside Qt's image plugins, with
+  the license, the license text and the copyright lines of each. (WL-128)
+  - libjpeg-turbo, in the JPEG and TIFF plugins (`qjpeg.dll`, `qtiff.dll`). Its entry says that the app is based in
+    part on the work of the Independent JPEG Group, as its license asks.
+  - libtiff, in the TIFF plugin (`qtiff.dll`), and libwebp, in the WebP plugin (`qwebp.dll`).
+  - libtiff's parts that have a license of their own, which Qt's list leaves out: its LZW code, from the
+    University of California, Berkeley (its entry acknowledges that, as the license asks), and its hash set
+    (MIT License), plus the copyright lines of its PixarLog, LogLuv and fax code.
+  - Their license texts are in the `licenses` folder, word for word from Qt's source: `Qt-libjpeg-turbo.txt`,
+    `Qt-IJG.txt`, `Qt-libtiff.txt`, `Qt-libtiff-LZW.txt`, `Qt-libtiff-hash-set.txt` and `Qt-libwebp.txt`.
+
+### Security
+- The Windows app no longer ships Qt's TUIO touch plugin, which would listen for touch input on the network if
+  started with `-plugin`, nor `Qt6Network.dll`, which only that plugin used. The app never needed either, and it is
+  1.8 MB smaller. (WL-128)
+
 ## [0.9.13] - 2026-12-09
 
 ### Added
@@ -656,6 +675,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.14]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.13...v0.9.14
 [0.9.13]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.12...v0.9.13
 [0.9.12]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.11...v0.9.12
 [0.9.11]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.10...v0.9.11

@@ -89,20 +89,26 @@ paths:
   planted DLL from its folder. UPX stays off too.
 - `packaging/windows/wholagged.spec` + `entry.py` (WL-81): one folder `wholagged/` with two programs on one
   Analysis, `wholagged.exe` (windowed) and `wholagged-cli.exe` (console; `entry.py` adds `--cli` when it
-  runs under that name). Their names come from `APP_NAME` / `CLI_PROGRAM`. About 71 MB, about 65 s.
+  runs under that name). Their names come from `APP_NAME` / `CLI_PROGRAM`. About 69 MB, about 55 s.
 - PyInstaller is in the `build` dependency group: `uv add` installs it, a plain `uv sync` removes it. Build
   from the repo root into the scratchpad, never inside the repo:
   `uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --clean --distpath <dir>/dist --workpath <dir>/work`
-- The spec's `wanted()` leaves out Qt's `opengl32sw.dll` and `translations/` and an app-local UCRT
-  (`ucrtbase.dll`, `api-ms-win-*`), matched by their place in the build; Qt's DLLs stay separate files
-  (LGPL). `foreign()` stops the build on any file from outside the Python install, the venv,
-  PyInstaller's `workpath` and the window's icon folder (`WINDOW_ICONS`: `src/` in an editable install):
-  PyInstaller fills gaps from the builder's PATH. `tests/test_windows_build.py` pins both, the two programs
-  and the group; it doesn't build, so `make_msix.py` checks the built folder (`NEVER_SHIPPED`, below).
+- The spec's `wanted()` leaves out Qt's `opengl32sw.dll` and `translations/`, an app-local UCRT (`ucrtbase.dll`,
+  `api-ms-win-*`), Qt's generic input plugins (`plugins/generic/`: TUIO touch, which listens on UDP when asked for
+  with `-plugin`) and `Qt6Network.dll`, which only that plugin links (WL-128), matched by their place in the build;
+  Qt's DLLs stay separate files (LGPL). `foreign()` stops the build on any file from outside the Python install, the
+  venv, PyInstaller's `workpath` and the window's icon folder (`WINDOW_ICONS`: `src/` in an editable install):
+  PyInstaller fills gaps from the builder's PATH. `tests/test_windows_build.py` pins both, the two programs and the
+  group; it doesn't build, so `make_msix.py` checks the built folder (`NEVER_SHIPPED`, below).
 - `excludes` drops `PySide6.QtNetwork`: the PySide6 package lists it, the app never uses it (its HTTPS is
   Python's `ssl`). Its `tls` plugins made PyInstaller look for Qt's OpenSSL (`libssl-3-x64.dll`) on PATH,
-  and from Git Bash it found Git's, so `foreign()` stopped the build. `Qt6Network.dll` still comes along,
-  linked by nothing. The build now works from PowerShell and Git Bash alike.
+  and from Git Bash it found Git's, so `foreign()` stopped the build. The build now works from PowerShell and
+  Git Bash alike. `Qt6Network.dll` still came along: not for QtCore, as WL-83 thought, but because the TUIO plugin
+  imports it. Find who links a DLL in the import names (`grep -a -o -i -E "Qt6[A-Za-z]+\.dll" <file>`).
+  - Check that a build without a DLL still loads: map every shipped Qt file with `LoadLibraryExW` (absolute paths,
+    `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS`, repeated until nothing more loads):
+    a missing import fails with error 126 (WL-128 put the TUIO plugin back as the control). Then
+    `install_test.ps1`'s `Test-Window` and `Test-Cli` on the folder.
 - Both exes get `icon=str(ICON)` (`packaging/windows/wholagged.ico`) and `version=version_info(name)`:
   `ProductName` = `APP_NAME`, `FileDescription` = the program's name (Task Manager shows it), versions from
   `__version__` (`version_numbers()`: four numbers, a part's leading digits). Language-neutral table; no
@@ -143,10 +149,11 @@ paths:
   junctions, and `wholagged.exe` must be x64 (its PE `Machine`), as the manifest says. A new kind of file
   from a new PyInstaller or Qt stops the build until it is reviewed and added to `APP_FILE_TYPES`.
 - It also checks what the spec only filters (WL-83): `NEVER_SHIPPED` refuses Qt's `opengl32sw.dll`,
-  `PySide6/translations/`, `PySide6/plugins/tls/`, `ucrtbase.dll` and `api-ms-win-*.dll` anywhere in the
-  folder (they sit under `_internal/`), and `APP_BUDGET_MB` (80, in MiB) refuses a bigger folder. The real
-  build was 70.7 MiB in 68 files (PySide6 6.12). Raise the budget only after finding what grew;
-  `test_msix.py` checks that every `LEFT_OUT_*` entry of the spec is covered.
+  `PySide6/translations/`, `PySide6/plugins/tls/`, any `plugins/generic/` and any `Qt6Network.dll` (Qt claims
+  `plugins/**`, so a pattern tied to `PySide6/` would miss one moved into a plugin folder), `ucrtbase.dll` and
+  `api-ms-win-*.dll` anywhere in the folder (they sit under `_internal/`), and `APP_BUDGET_MB` (80, in MiB) refuses
+  a bigger folder. The real build is 68.9 MiB in 66 files (PySide6 6.12, WL-128). Raise the budget only after
+  finding what grew; `test_msix.py` checks that every `LEFT_OUT_*` entry of the spec is covered.
 - `licenses/` (WL-123, WL-124) goes into the layout, not into `--app` (which still refuses `.txt`): `wholagged.txt`
   (`LICENSE`), `Python.txt` (from the build, below) and the texts committed under `packaging/windows/licenses/`,
   each from the source `LICENSES`' comment names:
@@ -191,7 +198,7 @@ paths:
   (`python_modules()`).
   - A file no part claims stops the build, like a new file type, and so does a part with no files left: find whose
     the file is, then add or change the part (and its text, WL-124) and the Store listing's license terms.
-    `test_msix.py`'s `BUILD_FILES` pins the real build's 68 paths: update it from a real build when the folder
+    `test_msix.py`'s `BUILD_FILES` pins the real build's 66 paths: update it from a real build when the folder
     changes.
   - Pitfall: python.org's and uv's managed Python (CI) name OpenSSL differently (`libcrypto-3.dll` /
     `libcrypto-3-x64.dll`, the same for libssl), and that is the only difference between their builds
@@ -212,8 +219,10 @@ paths:
 - Third-party code built into a part's files (WL-126) is a `Library` in the part's `inside`, printed in its block
   before `Files:`: the files that hold it (by name; a name the build doesn't hold as that part's stops the packer,
   `check_inside()`), the license, the texts and the makers' copyright lines verbatim. `notice` holds what a license
-  asks a binary's documentation to say beyond them: today only FreeType's (the FTL's "based in part on the work of
-  the FreeType Team", WL-127).
+  asks a binary's documentation to say beyond them: FreeType's (the FTL's "based in part on the work of the
+  FreeType Team", WL-127) and libjpeg-turbo's (the IJG License's "based in part on the work of the Independent JPEG
+  Group", WL-128) and libtiff's LZW code's (Berkeley's "developed by the University of California, Berkeley",
+  WL-128 audit). Read every new license for such a clause.
   - Qt's (`QT_INSIDE`) comes from the `qt_attribution.json` files of Qt's modules at `QT_TEXTS_RELEASE` (6.12.1;
     `gh api repos/qt/<module>/git/trees/v<version>?recursive=1` finds them; some hold a raw tab, so read them with
     `json.loads(…, strict=False)`): their names, license labels and copyright lines (the UCD's label from its
@@ -223,8 +232,18 @@ paths:
     exports, a compiled shader (`DXBC`), or imports (`z_inflate` from Qt Core shows Qt GUI has no zlib of its own);
     code that always builds (QRegion, smooth scaling) counts too. A plugin that only imports Qt GUI's FreeType
     doesn't hold it. Today Qt Core's 17 (WL-126) and Qt GUI's 20 plus Wintab in `qwindows.dll` and `qdirect2d.dll`
-    (WL-127); the left-out ones and why are in the comment above `QT_INSIDE`. The image plugins' and Qt Network's
-    are WL-128.
+    (WL-127), then the image plugins' (WL-128): libjpeg-turbo, built into `qjpeg.dll` and `qtiff.dll` (libtiff's
+    JPEG compression), at its place in the Qt GUI list, then Qt Image Formats' libtiff and libwebp. The left-out
+    ones and why are in the comments above `QT_INSIDE`. Qt SVG holds none: its arc code is Qt GUI's XSVG
+    (`Qt6Svg.dll` imports `QGuiSvg`), though qtsvg's `REUSE.toml` still names the USC notice.
+  - Qt's JSON can miss a license inside the library (WL-128 audit): libtiff's names only `COPYRIGHT`, yet `tif_lzw.c`
+    holds a 1985 Berkeley license and `tif_hash_set.c` an MIT one, and other files add copyright lines. Grep the
+    sources the plugin's `CMakeLists.txt` compiles (headers too) for `Copyright` and license words. A license that
+    lives only in a source comment ships as an excerpt: `QT_TEXT_SOURCES` gives the path with `#L<first>-L<last>`,
+    and the text is those lines with each one's leading ` * ` (` *` when empty) taken off. Such a license is a part
+    of its own (`libtiff - LZW compression`), as Qt splits FreeType's BDF and PCF code.
+  - libjpeg-turbo's JSON names a `CopyrightFile` (`COPYRIGHT.txt`) instead of `Copyright`: its lines are taken from
+    that file. Its two `LicenseFiles` both ship.
   - Texts from code.qt.io (`QT_TEXT_SOURCES`; the GitHub mirror has the same bytes): the library's own license file
     where `qt_attribution.json` names one holding its license alone, as `Qt-<library>.txt` (FreeType's own file
     holds the FTL and the GPL v2 together); a license several share, or one with no file of its own (Wintab's), from
@@ -232,8 +251,8 @@ paths:
     `Unicode-3.0.txt`; `LicenseRef-Lcs-Telegraphics.txt` as `Qt-Wintab.txt`, as SHA-1's was taken), and Apache 2.0
     as apache.org's `Apache-2.0.txt`. Public-domain and CC0 code names a text too: every library does (a test).
     Pinned in `VERBATIM` like the rest.
-  - `_fake_app` in `test_msix.py` holds every file a library names (`Qt6Gui.dll`, the two platform plugins), or
-    `check_inside()` stops every test run of the packer.
+  - `_fake_app` in `test_msix.py` holds every file a library names (`Qt6Gui.dll`, two platform plugins, the JPEG,
+    TIFF and WebP plugins), or `check_inside()` stops every test run of the packer.
   - Any other Qt release, a patch too, stops the packer and fails `test_the_qt_list_is_the_installed_qts_release`
     (a PySide-only 6.12.1.1 ships Qt 6.12.1 and passes). Unlike Python's minor gate this never stops a release by
     surprise: `uv.lock` pins Qt and `store.yml` syncs `--locked`, so only `update-deps` moves it (WL-126 audit).

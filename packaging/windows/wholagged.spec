@@ -22,9 +22,11 @@ WINDOW_ICONS = Path(wholagged.__file__).parent / "icons"
 # Files the app never loads, matched on their place in the build, case-insensitively:
 # - Qt's software OpenGL (19.7 MB) and Qt's own translations (6.7 MB; the app's texts are in wholagged.locales);
 # - an app-local Universal CRT (ucrtbase.dll, api-ms-win-*.dll). Windows 10 and 11 always load their own, and
-#   PyInstaller takes these from whatever folder on the builder's PATH has them.
-LEFT_OUT_FILES = {"pyside6/opengl32sw.dll", "ucrtbase.dll"}
-LEFT_OUT_PREFIXES = ("pyside6/translations/", "api-ms-win-")
+#   PyInstaller takes these from whatever folder on the builder's PATH has them;
+# - Qt's generic input plugins (TUIO touch, which listens for touch events on UDP when asked for with -plugin) and
+#   Qt Network, which only that plugin links (WL-128): it would bring the Public Suffix List (MPL 2.0) and libpsl.
+LEFT_OUT_FILES = {"pyside6/opengl32sw.dll", "ucrtbase.dll", "pyside6/qt6network.dll"}
+LEFT_OUT_PREFIXES = ("pyside6/translations/", "api-ms-win-", "pyside6/plugins/generic/")
 
 
 def wanted(entry):
@@ -87,7 +89,8 @@ a = Analysis(
     [str(HERE / "entry.py")],
     datas=[(str(WINDOW_ICONS / "*.png"), "wholagged/icons")],
     # QtNetwork comes in only because the PySide6 package lists it; the app's HTTPS is Python's ssl. Its TLS
-    # plugins made PyInstaller look for Qt's OpenSSL DLLs on PATH, and take Git's from a Git Bash PATH.
+    # plugins made PyInstaller look for Qt's OpenSSL DLLs on PATH, and take Git's from a Git Bash PATH. Qt6Network.dll
+    # still came along for the TUIO plugin: LEFT_OUT_* drops both.
     excludes=["tkinter", "PySide6.QtNetwork"],
     noarchive=False,
 )

@@ -35,14 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-128 · Third-party notices for Qt's image plugins and Qt6Network.dll
-`security` · `P1` · `S` · STORE · depends on: WL-126
-- [ ] libjpeg-turbo (`qjpeg.dll`; qtbase), libtiff and libwebp (`qtiff.dll`, `qwebp.dll`; qtimageformats'
-      `qt_attribution.json` at v6.12.1) in `COMPONENTS["qt"].inside`, with their texts; qtsvg has no attribution
-      file at v6.12.1: confirm that `Qt6Svg.dll`, `qsvg.dll` and `qsvgicon.dll` hold no third-party code
-- [ ] `Qt6Network.dll` holds the Public Suffix List (MPL 2.0) and libpsl, yet nothing links it (WL-83): leave it out
-      in `wholagged.spec` if the window and the image plugins still load without it, else name both
-
 ### WL-120 · Store screenshots in en, hy and ru
 `docs` · `P1` · `S` · STORE · depends on: —
 Split from WL-85. A listing needs at least one desktop screenshot: PNG, 1366 × 768 or larger, up to 10, a
@@ -72,6 +64,14 @@ guides and fills in the texts.
       green); *Submission options*: why the app needs `runFullTrust` (a restricted capability): a desktop
       program that pings and reads the routing table
 - [ ] *Store listings* in en, hy and ru from `packaging/store/` (WL-119 to WL-121), then submit for certification
+
+### WL-129 · Qt's part claims only the Qt files whose third-party code was reviewed
+`security` · `P2` · `XS` · STORE · depends on: —
+Found in the WL-128 review: `COMPONENTS["qt"]` claims `PySide6/Qt6*.dll` and `PySide6/plugins/**`, so a new Qt
+module or plugin (a new PyInstaller hook can bring one without a Qt upgrade) ships as Qt's and its third-party code
+goes unnamed in NOTICES.txt. The release gate catches a new Qt, not a new file of the same Qt.
+- [ ] Qt's files listed by name (the 19 of `BUILD_FILES`), so any other stops the packer like an unclaimed file,
+      with a message that says to check its `qt_attribution.json` first; tests
 
 ### WL-118 · Store secrets in a `store` environment that only `v*` tags may use
 `security` · `P2` · `XS` · STORE · depends on: —
