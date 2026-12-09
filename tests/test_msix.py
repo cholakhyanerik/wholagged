@@ -170,6 +170,10 @@ FAKE_FILES = {
     "_internal/VCRUNTIME140.dll": _version_resource(14, 51, 36247, 0),
     "_internal/PySide6/VCRUNTIME140.dll": _version_resource(14, 44, 35211, 0),
     "_internal/PySide6/Qt6Core.dll": _version_resource(6, 12, 1, 0),
+    # the other Qt files that hold third-party code (QT_INSIDE), so check_inside() finds them (WL-127)
+    "_internal/PySide6/Qt6Gui.dll": b"MZ",
+    "_internal/PySide6/plugins/platforms/qwindows.dll": b"MZ",
+    "_internal/PySide6/plugins/platforms/qdirect2d.dll": b"MZ",
     "_internal/PySide6/pyside6.abi3.dll": b"MZ",
     "_internal/shiboken6/shiboken6.abi3.dll": b"MZ",
 }
@@ -302,6 +306,62 @@ COMMITTED_TEXTS = {
     "Qt-zlib.txt": (
         "This software is provided 'as-is'", "d7e3139972874dc8abdbbfce27ec1e6f942b28279dd7d27453630a8b4610e080",
     ),
+    # Qt GUI's and the Windows platform plugins' (WL-127), from the same tag
+    "Qt-AGLFN.txt": (
+        "Redistribution and use in source and binary forms",
+        "40818155548ff41c67d3a40edf355e9658992b292c227f4c1147425cedc746c6",
+    ),
+    "Qt-FreeType.txt": ("FREETYPE LICENSES", "bf543cdda11864477b8d2ca2aa9afc2aaa8f9133461b4d962ed6ec73646256a1"),
+    "Qt-D3D12MA.txt": (
+        "Copyright (c) 2019-2026 Advanced Micro Devices",
+        "5478a2f36b736e13dd3250b9c71a4ab521bc327fb9d112a92c647bf3e69ddb68",
+    ),
+    "Qt-FreeType-BDF.txt": (
+        "Copyright (C) 2001-2002 by Francesco Zappa Nardelli",
+        "e4e792f29e66750f2e410fd7b50a567652c180f6ee15e1a4dfa0bb5cde524537",
+    ),
+    "Qt-FreeType-PCF.txt": (
+        "Copyright (C) 2000 by Francesco Zappa Nardelli",
+        "6938597bfdeca0db191a8f9ede52eaf2482c2c71a0094c084747a1235f9958fe",
+    ),
+    "Qt-HarfBuzz.txt": (
+        'HarfBuzz is licensed under the so-called "Old MIT" license.',
+        "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+    ),
+    "Qt-libpng.txt": (
+        "COPYRIGHT NOTICE, DISCLAIMER, and LICENSE", "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526",
+    ),
+    "Qt-MD4C.txt": ("# The MIT License (MIT)", "e547c9a66c120b19f9838a1f7c2f51137f5c71ba27b70c3611b673f2cdb4e02e"),
+    "Qt-MiniEngine.txt": ("The MIT License (MIT)", "cf248820bf1178370bb4f1670a59f8748d46bc96d0f64080cd631511c6046409"),
+    "Qt-OpenGL.txt": (
+        "Copyright (c) 2013-2014 The Khronos Group Inc.",
+        "2e484f3c26ff5008c704a3ca9dd809d43f24a004a1abb6c202660fbff0d19715",
+    ),
+    "Qt-QImageTransform.txt": (
+        "qimagetransform.cpp was contributed by Daniel M. Duley",
+        "46b3cbfa2f2946b93291506351e9be1dd0a28d2a53260f5aa488abd36fbeca9d",
+    ),
+    "Qt-Vulkan.txt": (
+        "Copyright (c) 2015-2020 The Khronos Group Inc.",
+        "5f618873b0cdd1e84c611c5529212c2524bfc887bdfd7d1f3b568bad3c649612",
+    ),
+    "Qt-VMA.txt": (
+        "Copyright (c) 2017-2019 Advanced Micro Devices",
+        "846d97c8b74ccaa92b9ad031140a04363b3b3985f318094552f297b8bda1c68e",
+    ),
+    "Qt-WebGradients.txt": ("MIT License", "9be732e45b638c74f9c0e5248541dd54dc7e8e9a5545df96b5c4b7c9ac0c68ba"),
+    "Qt-Wintab.txt": (
+        "The text and information contained in this file may be freely used",
+        "c10225ebbd5191bfdd761b0d7752c785f2453ab665d6c454473fb12d254668aa",
+    ),
+    "Qt-XConsortium.txt": (
+        "Copyright (c) 1987, 1988  X Consortium", "a216b01291eb38fc1af93cfccf1fc67b48d9923612e517c2a695e95b3f03c22c",
+    ),
+    "Qt-XSVG.txt": (
+        "Copyright  2002 USC/Information Sciences Institute",
+        "3a946598a9f674d44df764279ca0b85b5d6faba08f3bc75d8e0fcf6cd729a9bd",
+    ),
+    "Qt-ICC.txt": ("For the file sRGB2014.icc:", "9e34ff47b3a44814e183342e7e198d127a6740e29d20e8381fba7688dafc79dd"),
 }
 
 
@@ -546,12 +606,22 @@ def test_notices_name_every_part_with_its_version_license_source_and_files(tmp_p
     qt = next(block for block in text.split("\r\n\r\n") if block.startswith("Qt 6.12.1\r\n"))
     inside = qt.split("\r\n  Third-party code built into its files, each under its own license:\r\n")[1]
     inside = " ".join(inside.split("\r\n  Files:\r\n")[0].split())
-    for library in make_msix.QT_INSIDE:
-        assert (f"{library.name} (in {', '.join(library.files)}) License: {library.license} "
-                f"License text: {', '.join(library.texts)} {' '.join(library.copyright)}") in inside, library.name
+    for library in make_msix.QT_INSIDE:  # whitespace-blind on both sides: HarfBuzz's lines keep Qt's double spaces
+        block = (f"{library.name} (in {', '.join(library.files)}) License: {library.license} "
+                 f"License text: {', '.join(library.texts)} {' '.join((*library.copyright, *library.notice))}")
+        assert " ".join(block.split()) in inside, library.name
     assert inside.startswith("Apache Tika MimeType Definitions (in Qt6Core.dll) License: Apache License 2.0 ")
     assert "Data Compression Library (zlib) (in Qt6Core.dll) License: zlib License License text: Qt-zlib.txt (C) " \
            "1995-2026 Jean-loup Gailly and Mark Adler" in inside
+    # WL-127: Qt GUI's after Qt Core's, as on Qt's page; the FreeType License's binary-form disclaimer, in its entry
+    assert inside.index("(in Qt6Core.dll)") < inside.index("Adobe Glyph List For New Fonts (in Qt6Gui.dll)")
+    assert ("Freetype 2 (in Qt6Gui.dll) License: Freetype Project License or GNU General Public License v2.0 only "
+            "License text: Qt-FreeType.txt Copyright (c) 2007-2014 Adobe Systems Incorporated") in inside
+    assert ("Copyright (C) 2009, 2023 Red Hat, Inc. wholagged is based in part on the work of the FreeType Team "
+            "(https://freetype.org). Portions of this software are copyright © 2026 The FreeType Project "
+            "(www.freetype.org). All rights reserved. HarfBuzz-NG (in Qt6Gui.dll)") in inside
+    assert "Wintab API (in qwindows.dll, qdirect2d.dll) License: LCS-Telegraphics License" in inside
+    assert "      Copyright © 2010-2022  Google, Inc." in lines  # verbatim, Qt's double space too
     assert text.count("Third-party code built into its files") == 1  # only Qt names any yet
     relink = " ".join(text.split("GNU LGPL v3, section 4)")[1].split())  # LGPL v3 §4(d): both ways to change them
     assert "replace those files there (the ones listed above, other than the two programs)" in relink
@@ -584,7 +654,9 @@ def test_qt_names_the_third_party_code_in_qt_core():
     """WL-126: qtbase's qt_attribution.json files at v6.12.1 list these for Qt Core; a Windows build has all but
     forkfd (Unix), the macOS event dispatcher and tl::expected (Android only)."""
     inside = make_msix.COMPONENTS["qt"].inside
-    assert inside is make_msix.QT_INSIDE and len(inside) == len({library.name for library in inside}) == 17
+    assert inside is make_msix.QT_INSIDE and len(inside) == len({library.name for library in inside}) == 38
+    assert [library.files for library in inside[:17]] == [("Qt6Core.dll",)] * 17  # Qt Core's come first
+    assert make_msix.CORE not in [library.files for library in inside[17:]]
     assert [library.name for library in inside if library.name.startswith(("PCRE2", "Unicode"))] == [
         "PCRE2 - Stack-less Just-In-Time Compiler", "PCRE2", "Unicode Character Database (UCD)",
         "Unicode Common Locale Data Repository (CLDR)",
@@ -601,6 +673,40 @@ def test_qt_names_the_third_party_code_in_qt_core():
     assert make_msix.QT_TEXT_SOURCES.keys() == qt_texts - {"Apache-2.0.txt"}
     assert make_msix.QT_TEXT_SOURCES.keys() <= make_msix.VERBATIM.keys()
     assert all(re.fullmatch(r"qtbase/[\w./-]+", path) for path in make_msix.QT_TEXT_SOURCES.values())
+
+
+def test_qt_names_the_third_party_code_in_qt_gui_and_the_windows_platform_plugins():
+    """WL-127: Qt GUI's list on Qt's page at 6.12, in its order, less what a Windows x64 build lacks; XSVG's arc code
+    is in Qt GUI too (the page leaves it out). The shipped Qt6Gui.dll holds each; only Wintab is a plugin's."""
+    gui = [library for library in make_msix.QT_INSIDE if library.files != make_msix.CORE]
+    assert [library.name for library in gui] == [
+        "Adobe Glyph List For New Fonts", "Anti-aliasing rasterizer from FreeType 2", "D3D12 Memory Allocator",
+        "Emoji Segmenter", "Freetype 2 - Bitmap Distribution Format (BDF) support",
+        "Freetype 2 - Portable Compiled Format (PCF) support", "Freetype 2", "HarfBuzz-NG", "LibPNG", "MD4C",
+        "Mipmap generator for D3D12", "OpenGL ES 2 Headers", "OpenGL Headers", "Smooth Scaling Algorithm",
+        "Vulkan API Registry", "Vulkan Memory Allocator", "WebGradients", "Wintab API", "X Server helper", "XSVG",
+        "sRGB color profile icc file",
+    ]
+    files = {library.name: library.files for library in gui}
+    assert files.pop("Wintab API") == ("qwindows.dll", "qdirect2d.dll")  # the platform plugins that load tablets
+    assert set(files.values()) == {("Qt6Gui.dll",)}
+    # Not in a Windows x64 build: macOS's and Android's code, Linux's XCB, ARM's Pixman, fonts (none ship), and
+    # FreeType's own zlib (Qt's FreeType uses Qt Core's). LibJPEG-turbo is qjpeg.dll's (WL-128).
+    left_out = {"Cocoa Platform Plugin", "Native Style for Android", "XCB-XInput", "Pixman", "DejaVu Fonts",
+                "Freetype 2 - zlib", "LibJPEG-turbo"}
+    assert not left_out & {library.name for library in make_msix.QT_INSIDE}
+    texts = {library.name: library.texts for library in gui}
+    assert texts["Freetype 2"] == texts["Anti-aliasing rasterizer from FreeType 2"] == ("Qt-FreeType.txt",)
+    assert texts["Emoji Segmenter"] == ("Apache-2.0.txt",)  # apache.org's copy: Qt's has no file of its own
+    assert texts["OpenGL Headers"] == texts["OpenGL ES 2 Headers"] == ("Qt-OpenGL.txt",)
+    assert make_msix.QT_TEXT_SOURCES["Qt-Wintab.txt"] == "qtbase/LICENSES/LicenseRef-Lcs-Telegraphics.txt"
+    # The FTL: "Redistribution in binary form must provide a disclaimer that states that the software is based in
+    # part of the work of the FreeType Team, in the distribution documentation." Only FreeType's license asks one.
+    notices = {library.name: library.notice for library in make_msix.QT_INSIDE if library.notice}
+    assert notices == {"Freetype 2": (
+        f"{wholagged.APP_NAME} is based in part on the work of the FreeType Team (https://freetype.org).",
+        "Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.",
+    )}
 
 
 def test_the_qt_list_is_the_installed_qts_release():

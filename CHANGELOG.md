@@ -4,6 +4,25 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.13] - 2026-12-09
+
+### Added
+- The Microsoft Store package's `NOTICES.txt` now also names the third-party code built into Qt GUI
+  (`Qt6Gui.dll`) and Qt's Windows platform plugins, with the license, the license text and the copyright lines
+  of each, as Qt itself lists them. (WL-127)
+  - Qt GUI: FreeType (with its BDF and PCF drivers and Qt's anti-aliasing rasterizer based on it), HarfBuzz,
+    libpng, MD4C, the Emoji Segmenter, the D3D12 and Vulkan memory allocators, Microsoft's D3D12 mipmap shader,
+    the OpenGL and OpenGL ES headers, the Vulkan API registry, the smooth scaling algorithm, the X Server region
+    code, XSVG's arc code, the Adobe Glyph List, WebGradients and the sRGB colour profile.
+  - `qwindows.dll` and `qdirect2d.dll`: the Wintab API, for graphics tablets.
+  - FreeType's entry says that the app is based in part on the work of the FreeType Team, as the FreeType License
+    asks.
+  - Their license texts are in the `licenses` folder, word for word from Qt's source: `Qt-FreeType.txt`,
+    `Qt-FreeType-BDF.txt`, `Qt-FreeType-PCF.txt`, `Qt-HarfBuzz.txt`, `Qt-libpng.txt`, `Qt-MD4C.txt`,
+    `Qt-D3D12MA.txt`, `Qt-VMA.txt`, `Qt-MiniEngine.txt`, `Qt-OpenGL.txt`, `Qt-Vulkan.txt`,
+    `Qt-QImageTransform.txt`, `Qt-XConsortium.txt`, `Qt-XSVG.txt`, `Qt-AGLFN.txt`, `Qt-WebGradients.txt`,
+    `Qt-ICC.txt` and `Qt-Wintab.txt`.
+
 ## [0.9.12] - 2026-12-09
 
 ### Dependencies
@@ -637,6 +656,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.13]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.12...v0.9.13
 [0.9.12]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.11...v0.9.12
 [0.9.11]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.9...v0.9.10

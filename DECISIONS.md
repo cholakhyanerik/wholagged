@@ -5,6 +5,33 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-09
 
+- **What Qt GUI holds was read from the shipped DLLs, not assumed from Qt's defaults (WL-127).** The wheel has no
+  `qtgui-config.h` or SBOM, so each library was matched against the shipped (byte-identical to the wheel's)
+  `Qt6Gui.dll` and plugins: FreeType's driver names and BDF/PCF property names, `HB_SHAPER_LIST`, libpng's messages
+  and `1.6.59`, MD4C's URL, the embedded `sRGB2014.icc`, AGL glyph names, the WebGradients presets, D3D12MA's and
+  VMA's RTTI, the D3D12 shader's `DXBC`, `QGuiSvg::pathArc`, `disableEmojiSegmenter`, and `WTInfoW` in two platform
+  plugins. Code Qt GUI always compiles (QRegion's X Server helper, the smooth scaling, the gray rasterizer, the GL
+  and Vulkan function tables) counts as held.
+- **Left out of Qt GUI's list (WL-127):** the Cocoa plugin, the Android style, XCB-XInput, Pixman (ARM NEON only),
+  DejaVu Fonts (no fonts ship), and "Freetype 2 - zlib": Qt's CMake builds FreeType with
+  `FT_CONFIG_OPTION_SYSTEM_ZLIB`, and `Qt6Gui.dll` imports `z_inflate…` from `Qt6Core.dll`, whose zlib Qt Core's
+  list names already. LibJPEG-turbo stays WL-128's (`qjpeg.dll`), though Qt's page lists it under Qt GUI.
+- **XSVG goes in, though Qt's page doesn't list it under Qt GUI (WL-127).** Its JSON says `QDocModule: qtsvg`, but
+  the file is qtbase's `src/gui/util/qguisvg.cpp` and `QGuiSvg::pathArc` is exported from `Qt6Gui.dll`. Placed in
+  the page's case-sensitive order, between "X Server helper" and "sRGB".
+- **FreeType's entry carries the FTL's disclaimer and credit line (WL-127).** The FTL asks a binary distribution's
+  documentation to say the software "is based in part of the work of the FreeType Team"; copyright lines don't say
+  that. `Library.notice` holds it, with the credit the FTL encourages, its `<year>` set to 2026 (FreeType 2.15.0,
+  whose copyright lines run to 2026). NOTICES.txt in the package is the documentation; the Store listing's license
+  terms already point to the `licenses` folder, so they are unchanged. One disclaimer covers the gray rasterizer,
+  which is derived from FreeType.
+- **Every library keeps its own license file, even when several are MIT (WL-127):** seven MIT texts differ only in
+  their copyright lines, but `qt_attribution.json` names a file for each, and WL-126's rule ships that file. The two
+  OpenGL header sets share theirs (`LICENSE.KHRONOS.txt`). Wintab has none (its terms are in `wintab.h`), so it
+  takes Qt's REUSE text `LicenseRef-Lcs-Telegraphics.txt`, as SHA-1 did. The emoji segmenter's Apache 2.0 is the
+  apache.org copy that ships already; Qt's copy has no NOTICE file to pass on.
+- **The AGLFN's label is spelled as the other BSD 3-clause entries (WL-127).** Its JSON says "BSD 3-Clause", Qt Core's
+  "BSD 3-clause": the same license, so NOTICES.txt spells it one way (`BSD_3`).
 - **The Wrangler update ships as its own patch, 0.9.12, ahead of WL-127.** Rule 2 puts dependencies first, and
   finish-task gives every shipped change a version; one GitHub release at the end of the session covers both tags.
   The site is redeployed with the new Wrangler although its pages didn't change (`web.md`: deploy after every

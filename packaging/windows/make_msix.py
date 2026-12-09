@@ -73,7 +73,7 @@ MARKER = ".make_msix"  # written into --out, so a later run knows the folder is 
 #                                 (hashlib's SHA-2/3, BLAKE2, MD5 in python3XX.dll), which license.rst leaves out
 #   Apache-2.0.txt                https://www.apache.org/licenses/LICENSE-2.0.txt (OpenSSL, PyInstaller's
 #                                 run-time hooks, Qt's copy of Apache Tika's MIME types)
-#   Qt-*.txt, CC0-1.0.txt,        the third-party code inside Qt's files (WL-126), each from QT_TEXT_SOURCES
+#   Qt-*.txt, CC0-1.0.txt,        the third-party code inside Qt's files (WL-126, WL-127), each from QT_TEXT_SOURCES
 #   Unicode-3.0.txt
 #
 # The SHA-256 of each committed text with LF line ends (Git may check them out with CRLF): "changing it is not
@@ -98,6 +98,24 @@ VERBATIM = {
     "Qt-RFC6234.txt": "7ccebd514aaabc86192f957d773cebf06577c12fe9f25ecd419c6cac5da7a14c",
     "Qt-TinyCBOR.txt": "3c6ba0b5bfa7830505301ffb336a17b0748e0d61c4d34216e9dc98f10e40395e",
     "Qt-zlib.txt": "d7e3139972874dc8abdbbfce27ec1e6f942b28279dd7d27453630a8b4610e080",
+    "Qt-AGLFN.txt": "40818155548ff41c67d3a40edf355e9658992b292c227f4c1147425cedc746c6",
+    "Qt-FreeType.txt": "bf543cdda11864477b8d2ca2aa9afc2aaa8f9133461b4d962ed6ec73646256a1",
+    "Qt-D3D12MA.txt": "5478a2f36b736e13dd3250b9c71a4ab521bc327fb9d112a92c647bf3e69ddb68",
+    "Qt-FreeType-BDF.txt": "e4e792f29e66750f2e410fd7b50a567652c180f6ee15e1a4dfa0bb5cde524537",
+    "Qt-FreeType-PCF.txt": "6938597bfdeca0db191a8f9ede52eaf2482c2c71a0094c084747a1235f9958fe",
+    "Qt-HarfBuzz.txt": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+    "Qt-libpng.txt": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526",
+    "Qt-MD4C.txt": "e547c9a66c120b19f9838a1f7c2f51137f5c71ba27b70c3611b673f2cdb4e02e",
+    "Qt-MiniEngine.txt": "cf248820bf1178370bb4f1670a59f8748d46bc96d0f64080cd631511c6046409",
+    "Qt-OpenGL.txt": "2e484f3c26ff5008c704a3ca9dd809d43f24a004a1abb6c202660fbff0d19715",
+    "Qt-QImageTransform.txt": "46b3cbfa2f2946b93291506351e9be1dd0a28d2a53260f5aa488abd36fbeca9d",
+    "Qt-Vulkan.txt": "5f618873b0cdd1e84c611c5529212c2524bfc887bdfd7d1f3b568bad3c649612",
+    "Qt-VMA.txt": "846d97c8b74ccaa92b9ad031140a04363b3b3985f318094552f297b8bda1c68e",
+    "Qt-WebGradients.txt": "9be732e45b638c74f9c0e5248541dd54dc7e8e9a5545df96b5c4b7c9ac0c68ba",
+    "Qt-Wintab.txt": "c10225ebbd5191bfdd761b0d7752c785f2453ab665d6c454473fb12d254668aa",
+    "Qt-XConsortium.txt": "a216b01291eb38fc1af93cfccf1fc67b48d9923612e517c2a695e95b3f03c22c",
+    "Qt-XSVG.txt": "3a946598a9f674d44df764279ca0b85b5d6faba08f3bc75d8e0fcf6cd729a9bd",
+    "Qt-ICC.txt": "9e34ff47b3a44814e183342e7e198d127a6740e29d20e8381fba7688dafc79dd",
 }
 LICENSES = {f"{APP_NAME}.txt": ROOT / "LICENSE", **{name: HERE / "licenses" / name for name in VERBATIM}}
 # The third-party code inside Qt's files (QT_INSIDE), as the qt_attribution.json files of Qt's modules at this tag
@@ -106,8 +124,10 @@ LICENSES = {f"{APP_NAME}.txt": ROOT / "LICENSE", **{name: HERE / "licenses" / na
 QT_TEXTS_RELEASE = "6.12.1"
 # Where each Qt text was copied from: https://code.qt.io/cgit/qt/<module>.git/plain/<path>?h=v<QT_TEXTS_RELEASE> (the
 # GitHub mirror gives the same bytes). The library's own license file where its qt_attribution.json names one that
-# holds its license alone; a license several share as the module's REUSE copy (LICENSES/: CC0 for BLAKE2's and
-# Keccak's own files, which say the same; Unicode), and Apache 2.0 as apache.org's copy, which ships already.
+# holds its license alone (FreeType's holds both of its licenses, the FTL and the GPL v2, and its rasterizer in Qt GUI
+# names it too); a license several share as the module's REUSE copy (LICENSES/: CC0 for BLAKE2's and Keccak's own
+# files, which say the same; Unicode), and so is one with no file of its own (Wintab's is only in its header); Apache
+# 2.0 as apache.org's copy, which ships already.
 QT_TEXT_SOURCES = {
     "CC0-1.0.txt": "qtbase/LICENSES/CC0-1.0.txt",
     "Unicode-3.0.txt": "qtbase/LICENSES/Unicode-3.0.txt",
@@ -120,6 +140,24 @@ QT_TEXT_SOURCES = {
     "Qt-RFC6234.txt": "qtbase/src/3rdparty/rfc6234/LICENSE",
     "Qt-TinyCBOR.txt": "qtbase/src/3rdparty/tinycbor/LICENSE",
     "Qt-zlib.txt": "qtbase/src/3rdparty/zlib/LICENSE",  # it has no copyright line: Qt's comes in NOTICES.txt
+    "Qt-AGLFN.txt": "qtbase/src/gui/text/LICENSE.AGLFN.txt",
+    "Qt-FreeType.txt": "qtbase/src/3rdparty/freetype/LICENSE.txt",
+    "Qt-D3D12MA.txt": "qtbase/src/3rdparty/D3D12MemoryAllocator/LICENSE.txt",
+    "Qt-FreeType-BDF.txt": "qtbase/src/3rdparty/freetype/BDF-LICENSE.txt",
+    "Qt-FreeType-PCF.txt": "qtbase/src/3rdparty/freetype/PCF-LICENSE.txt",
+    "Qt-HarfBuzz.txt": "qtbase/src/3rdparty/harfbuzz-ng/COPYING",
+    "Qt-libpng.txt": "qtbase/src/3rdparty/libpng/LICENSE",
+    "Qt-MD4C.txt": "qtbase/src/3rdparty/md4c/LICENSE.md",
+    "Qt-MiniEngine.txt": "qtbase/src/gui/rhi/LICENSE.MiniEngine.txt",
+    "Qt-OpenGL.txt": "qtbase/src/gui/opengl/LICENSE.KHRONOS.txt",
+    "Qt-QImageTransform.txt": "qtbase/src/gui/painting/LICENSE.QIMAGETRANSFORM.txt",
+    "Qt-Vulkan.txt": "qtbase/src/gui/vulkan/LICENSE.txt",  # MIT, then Apache 2.0: the registry is under either
+    "Qt-VMA.txt": "qtbase/src/3rdparty/VulkanMemoryAllocator/LICENSE.txt",
+    "Qt-WebGradients.txt": "qtbase/util/gradientgen/LICENSE.WEBGRADIENTS.txt",
+    "Qt-Wintab.txt": "qtbase/LICENSES/LicenseRef-Lcs-Telegraphics.txt",
+    "Qt-XConsortium.txt": "qtbase/src/gui/painting/LICENSE.XCONSORTIUM.txt",
+    "Qt-XSVG.txt": "qtbase/src/gui/util/LICENSE.XSVG.txt",
+    "Qt-ICC.txt": "qtbase/src/3rdparty/icc/LICENSE.txt",
 }
 # The Python release the committed Python texts were taken from (the sources above). A build with another minor
 # stops until they are taken again, since a minor changes what Python incorporates. A patch can change a text too (a
@@ -157,6 +195,7 @@ class Library:
     files: tuple[str, ...]  # the part's files that hold it, by name
     texts: tuple[str, ...]  # its license texts in licenses/
     copyright: tuple[str, ...]  # its makers' lines, verbatim
+    notice: tuple[str, ...] = ()  # what its license asks a binary's documentation to say, beyond the lines above
 
 
 @dataclass(frozen=True)
@@ -172,16 +211,29 @@ class Component:
     inside: tuple[Library, ...] = ()  # third-party code built into its files
 
 
-# Qt's third-party code in Qt Core (WL-126), in the order of Qt's "Third-Party Code Used in Qt" page, with the names,
-# license labels and copyright lines of qtbase's qt_attribution.json files at QT_TEXTS_RELEASE (the UCD's label from
-# its LicenseId, Unicode-3.0, the text shipped). The shipped Qt6Core.dll holds each: their strings or constants are in
-# it, or QCryptographicHash runs them (BLAKE2). Left out, as a Windows build has none of them: forkfd (Unix),
-# QEventDispatcher on macOS, tl::expected (only Qt's Android code uses it). Qt GUI's and the plugins' follow (WL-127,
-# WL-128).
+# Qt's third-party code in Qt Core (WL-126) and Qt GUI (WL-127), in the order of Qt's "Third-Party Code Used in Qt" page
+# (by module, then the page's own order), with the names, license labels and copyright lines of qtbase's
+# qt_attribution.json files at QT_TEXTS_RELEASE (the UCD's label from its LicenseId, Unicode-3.0, the text shipped;
+# BSD 3-Clause spelled one way). The shipped Qt6Core.dll holds each of Qt Core's: their strings or constants are in it,
+# or QCryptographicHash runs them (BLAKE2). Left out, as a Windows build has none of them: forkfd (Unix),
+# QEventDispatcher on macOS, tl::expected (only Qt's Android code uses it).
 CORE = ("Qt6Core.dll",)
+# Qt6Gui.dll holds each of Qt GUI's (its strings, class names, exports or a compiled shader; QRegion, QImage's smooth
+# scaling and the raster engine's anti-aliasing always build). The platform plugins only call Qt GUI's FreeType, but
+# qwindows.dll and qdirect2d.dll load Wintab tablets through its header. Left out: the Cocoa plugin (macOS), the
+# Android style, XCB-XInput (Linux), Pixman (ARM NEON only), DejaVu Fonts (the build ships no fonts) and FreeType's own
+# copy of zlib (Qt builds FreeType with FT_CONFIG_OPTION_SYSTEM_ZLIB: Qt6Gui.dll calls Qt Core's z_inflate instead).
+# XSVG's arc code is in qtbase's Qt GUI (qguisvg.cpp, QGuiSvg::pathArc), though Qt's page leaves it out (its JSON
+# says QDocModule qtsvg): it goes where the page's order would put it. LibJPEG-turbo, in the page's Qt GUI list, is
+# the qjpeg.dll plugin's (WL-128), and Qt Widgets, qminimal.dll, qoffscreen.dll, qtuiotouchplugin.dll and
+# qmodernwindowsstyle.dll name none.
+GUI = ("Qt6Gui.dll",)
+WINDOWS_PLATFORMS = ("qwindows.dll", "qdirect2d.dll")
 BSD_2 = 'BSD 2-clause "Simplified" License'
 BSD_3 = 'BSD 3-clause "New" or "Revised" License'
 CC0 = "Creative Commons Zero v1.0 Universal"
+FTL = "Freetype Project License or GNU General Public License v2.0 only"
+MIT = "MIT License"
 UNICODE = "Unicode License v3"
 QT_INSIDE = (
     Library("Apache Tika MimeType Definitions", "Apache License 2.0", CORE, ("Apache-2.0.txt",),
@@ -221,6 +273,113 @@ QT_INSIDE = (
             ("Copyright (C) 1991-2025 Unicode, Inc.",)),
     Library("Unicode Common Locale Data Repository (CLDR)", UNICODE, CORE, ("Unicode-3.0.txt",),
             ("Copyright (C) 2004-2025 Unicode, Inc.",)),
+    Library("Adobe Glyph List For New Fonts", BSD_3, GUI, ("Qt-AGLFN.txt",),
+            ("Copyright 2002, 2003, 2005, 2006, 2008, 2010, 2015 Adobe Systems",)),
+    Library("Anti-aliasing rasterizer from FreeType 2", FTL, GUI, ("Qt-FreeType.txt",),
+            ("Copyright 2000-2016 by David Turner, Robert Wilhelm, and Werner Lemberg.",)),
+    Library("D3D12 Memory Allocator", MIT, GUI, ("Qt-D3D12MA.txt",),
+            ("Copyright (c) 2019-2026 Advanced Micro Devices, Inc. All rights reserved.",)),
+    Library("Emoji Segmenter", "Apache License 2.0", GUI, ("Apache-2.0.txt",), ("Copyright 2019 Google LLC",)),
+    Library("Freetype 2 - Bitmap Distribution Format (BDF) support", MIT, GUI, ("Qt-FreeType-BDF.txt",),
+            ("Copyright (c) 2000 Computing Research Labs, New Mexico State University",
+             "Copyright (c) 2001-2014 Francesco Zappa Nardelli")),
+    Library("Freetype 2 - Portable Compiled Format (PCF) support", "MIT License and MIT Open Group variant", GUI,
+            ("Qt-FreeType-PCF.txt",),
+            ("Copyright (c) 2001, 2012 David Turner, Robert Wilhelm, and Werner Lemberg",
+             "Copyright (c) 2000-2014 Francesco Zappa Nardelli", "Copyright (c) 1990, 1994, 1998 The Open Group")),
+    Library(
+        "Freetype 2", FTL, GUI, ("Qt-FreeType.txt",),
+        ("Copyright (c) 2007-2014 Adobe Systems Incorporated",
+         "Copyright (c) 2004-2026 Albert Chin-A-Young",
+         "Copyright (c) 2018-2026 Armin Hasitzka, David Turner, Robert Wilhelm, and Werner Lemberg",
+         "Copyright (c) 2000 Computing Research Labs, New Mexico State University",
+         "Copyright (c) 1996-2026 David Turner, Robert Wilhelm, Dominik Röttsches, and Werner Lemberg",
+         "Copyright (c) 2004-2026 David Turner, Robert Wilhelm, Werner Lemberg and George Williams",
+         "Copyright (c) 2022-2026 David Turner, Robert Wilhelm, Werner Lemberg, and Moazin Khatti",
+         "Copyright (c) 2008-2026 David Turner, Robert Wilhelm, Werner Lemberg, and suzuki toshiya",
+         "Copyright (c) 2003-2026 David Turner, Robert Wilhelm, and Werner Lemberg",
+         "Copyright (c) 2005-2026 David Turner",
+         "Copyright (c) 2007-2026 Derek Clegg and Michael Toftdal",
+         "Copyright (c) 2007 Dmitry Timoshkov for Codeweavers",
+         "Copyright (c) 2001-2015 Francesco Zappa Nardelli",
+         "Copyright (c) 2005, 2007, 2008, 2013 George Williams",
+         "Copyright (c) 2013-2026 Google, Inc. Google Author(s) Behdad Esfahbod and Stuart Gill",
+         "Copyright (c) 2013-2022 Google, Inc.",
+         "Copyright (c) 2003 Huw D M Davies for Codeweavers",
+         "Copyright (c) 2010-2026 Joel Klinghed",
+         "Copyright (c) 1996-2026 Just van Rossum, David Turner, Robert Wilhelm, and Werner Lemberg",
+         "Copyright (c) 2003-2026 Masatake YAMATO and Redhat K.K.",
+         "Copyright (c) 2004-2026 Masatake YAMATO, Redhat K.K, David Turner, Robert Wilhelm, and Werner Lemberg",
+         "Copyright (c) 2019-2026 Nikhil Ramakrishnan, David Turner, Robert Wilhelm, and Werner Lemberg",
+         "Copyright (c) 2009-2026 Oran Agra and Mickey Gabel",
+         "Copyright (c) 2007-2026 Rahul Bhalerao <rahul.bhalerao@redhat.com>",
+         "Copyright (c) 2002-2026 Roberto Alameda",
+         "Copyright (c) 2015-2026 Werner Lemberg",
+         ("Copyright (c) 2004-2026 suzuki toshiya, Masatake YAMATO, Red Hat K.K., David Turner, Robert Wilhelm, and "
+          "Werner Lemberg"),
+         "Copyright (c) 2019 nyorain",
+         ("Copyright (c) 2022-2026 David Turner, Robert Wilhelm, Werner Lemberg, George Williams, and Dominik "
+          "Röttsches"),
+         "Copyright (C) 2009, 2023  Red Hat, Inc."),
+        # The FreeType License's "Redistribution in binary form" clause, then the credit it encourages, with the year
+        # of the release Qt bundles (2.15.0, 2026): it also covers the rasterizer above, which is derived from it.
+        notice=(f"{APP_NAME} is based in part on the work of the FreeType Team (https://freetype.org).",
+                ("Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights "
+                 "reserved.")),
+    ),
+    Library("HarfBuzz-NG", MIT, GUI, ("Qt-HarfBuzz.txt",),
+            ("Copyright © 2010-2022  Google, Inc.",
+             "Copyright © 2015-2020  Ebrahim Byagowi",
+             "Copyright © 2019,2020  Facebook, Inc.",
+             "Copyright © 2012,2015  Mozilla Foundation",
+             "Copyright © 2011  Codethink Limited",
+             "Copyright © 2008,2010  Nokia Corporation and/or its subsidiary(-ies)",
+             "Copyright © 2009  Keith Stribley",
+             "Copyright © 2011  Martin Hosken and SIL International",
+             "Copyright © 2007  Chris Wilson",
+             "Copyright © 2005,2006,2020,2021,2022,2023  Behdad Esfahbod",
+             "Copyright © 2004,2007,2008,2009,2010,2013,2021,2022,2023  Red Hat, Inc.",
+             "Copyright © 1998-2005  David Turner and Werner Lemberg",
+             "Copyright © 2016  Igalia S.L.",
+             "Copyright © 2022  Matthias Clasen",
+             "Copyright © 2018,2021  Khaled Hosny",
+             "Copyright © 2018,2019,2020  Adobe, Inc",
+             "Copyright © 2013-2015  Alexei Podtelezhnikov")),
+    Library("LibPNG", "libpng License and PNG Reference Library version 2", GUI, ("Qt-libpng.txt",),
+            ("Copyright (c) 1995-2026 The PNG Reference Library Authors", "Copyright (c) 2000-2026 Cosmin Truta",
+             "Copyright (c) 1998-2018 Glenn Randers-Pehrson", "Copyright (c) 1996-1997 Andreas Dilger",
+             "Copyright (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc.",
+             "Copyright (c) 2000-2017 Simon-Pierre Cadieux", "Copyright (c) 2000-2017 Eric S. Raymond",
+             "Copyright (c) 2000-2017 Mans Rullgard", "Copyright (c) 2000-2017 Gilles Vollant",
+             "Copyright (c) 2000-2017 James Yu", "Copyright (c) 2000-2017 Mandar Sahastrabuddhe",
+             "Copyright (c) 1998-2000 Tom Lane", "Copyright (c) 1998-2000 Willem van Schaik",
+             "Copyright (c) 1996-1997 John Bowler", "Copyright (c) 1996-1997 Kevin Bracey",
+             "Copyright (c) 1996-1997 Sam Bushell", "Copyright (c) 1996-1997 Magnus Holmgren",
+             "Copyright (c) 1996-1997 Greg Roelofs", "Copyright (c) 1996-1997 Tom Tanner",
+             "Copyright (c) 1995-1996 Dave Martindale", "Copyright (c) 1995-1996 Paul Schmidt",
+             "Copyright (c) 1995-1996 Tim Wegner")),
+    Library("MD4C", MIT, GUI, ("Qt-MD4C.txt",), ("Copyright © 2016-2026 Martin Mitáš",)),
+    Library("Mipmap generator for D3D12", MIT, GUI, ("Qt-MiniEngine.txt",), ("Copyright (c) 2015 Microsoft",)),
+    Library("OpenGL ES 2 Headers", MIT, GUI, ("Qt-OpenGL.txt",), ("Copyright (c) 2013-2014 The Khronos Group Inc.",)),
+    Library("OpenGL Headers", MIT, GUI, ("Qt-OpenGL.txt",), ("Copyright (c) 2013-2014 The Khronos Group Inc.",)),
+    Library("Smooth Scaling Algorithm", f"{BSD_2} and Imlib2 License", GUI, ("Qt-QImageTransform.txt",),
+            ("Copyright (C) 2004, 2005 Daniel M. Duley.", "(C) Carsten Haitzler and various contributors.",
+             "(C) Willem Monsuwe <willem@stack.nl>")),
+    Library("Vulkan API Registry", "Apache License 2.0 or MIT License", GUI, ("Qt-Vulkan.txt",),
+            ("Copyright (c) 2015-2025 The Khronos Group Inc.",)),
+    Library("Vulkan Memory Allocator", MIT, GUI, ("Qt-VMA.txt",),
+            ("Copyright (c) 2017-2025 Advanced Micro Devices, Inc. All rights reserved.",)),
+    Library("WebGradients", MIT, GUI, ("Qt-WebGradients.txt",), ("Copyright (c) 2017 itmeo",)),
+    Library("Wintab API", "LCS-Telegraphics License", WINDOWS_PLATFORMS, ("Qt-Wintab.txt",),
+            ("Copyright 1991-1998 by LCS/Telegraphics.",)),
+    Library("X Server helper", "X11 License and Historical Permission Notice and Disclaimer", GUI,
+            ("Qt-XConsortium.txt",),
+            ("Copyright (c) 1987, 1988 X Consortium",
+             "Copyright 1987, 1988 by Digital Equipment Corporation, Maynard, Massachusetts.")),
+    Library("XSVG", "Historical Permission Notice and Disclaimer - sell variant", GUI, ("Qt-XSVG.txt",),
+            ("Copyright 2002 USC/Information Sciences Institute",)),
+    Library("sRGB color profile icc file", "International Color Consortium License", GUI, ("Qt-ICC.txt",),
+            ("Copyright International Color Consortium, 2015",)),
 )
 
 LGPL = "GNU Lesser General Public License v3 (LGPL-3.0-only)"
@@ -584,7 +743,8 @@ def notices(app: Path) -> bytes:
             lines += wrap(f"{library.name} (in {', '.join(library.files)})", "    ", "      ")
             lines += wrap(f"License: {library.license}", "      ", " " * len("      License: "))
             lines += wrap(f"License text: {', '.join(library.texts)}", "      ", " " * len("      License text: "))
-            lines += [line for text in library.copyright for line in wrap(text, "      ", "        ")]
+            lines += [line for text in (*library.copyright, *library.notice)
+                      for line in wrap(text, "      ", "        ")]
         lines += ["  Files:", *(f"    {path}" for path in files[key])]
     lines += [
         "",

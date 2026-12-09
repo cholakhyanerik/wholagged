@@ -311,7 +311,7 @@ wholagged-ը **source-available** է և տարածվում է [PolyForm Noncomme
 - 📦 **Windows-ի համար app-ը ներառում է մասեր՝ իրենց սեփական license-ներով.** Python (PSF License), ինչպես նաև
   Qt և Qt for Python (GNU LGPL v3)։ Դրանց license-ների տեքստերը տեղադրվում են app-ի հետ՝ `licenses` թղթապանակում,
   որտեղ կա նաև `NOTICES.txt`-ը, որը թվարկում է ամեն մասը՝ իր տարբերակով, license-ով և աղբյուրով, ինչպես նաև
-  Qt-ի ներսում եղած երրորդ կողմի կոդը (օրինակ՝ zlib և PCRE2)՝ յուրաքանչյուրն իր license-ով։
+  Qt-ի ներսում եղած երրորդ կողմի կոդը (օրինակ՝ zlib, PCRE2, FreeType և HarfBuzz)՝ յուրաքանչյուրն իր license-ով։
 
 Commercial license-ի համար [բաց արա issue](https://github.com/cholakhyanerik/wholagged/issues) կամ կապվիր հեղինակի հետ GitHub-ում։
 

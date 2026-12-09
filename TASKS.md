@@ -35,19 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-127 · Third-party notices for the code inside Qt6Gui.dll and Qt's Windows plugins
-`security` · `P1` · `S` · STORE · depends on: WL-126
-Like WL-126 did for Qt Core (`QT_INSIDE`, `.claude/rules/packaging.md`). qtbase's `qt_attribution.json` at v6.12.1
-names, for Qt GUI: FreeType (and its zlib, BDF and PCF parts, if built
-in), HarfBuzz-NG, libpng, MD4C, the Emoji Segmenter, the D3D12 and Vulkan memory allocators, the sRGB ICC profile,
-FreeType's anti-aliasing rasterizer, the smooth scaling algorithm, the X Server helper, the D3D12 mipmap shader, the
-Adobe Glyph List, XSVG, WebGradients, the OpenGL (ES) headers and the Vulkan API registry; for `qwindows.dll` the
-Wintab API.
-- [ ] each one that the shipped `Qt6Gui.dll`, `Qt6Widgets.dll` or a plugin really holds (strings or behaviour)
-      added to `COMPONENTS["qt"].inside` with its files, its license and Qt's copyright lines
-- [ ] its verbatim texts in `licenses/` (the library's own file where `qt_attribution.json` names one), pinned in
-      `VERBATIM`, sources in `QT_TEXT_SOURCES`
-
 ### WL-128 · Third-party notices for Qt's image plugins and Qt6Network.dll
 `security` · `P1` · `S` · STORE · depends on: WL-126
 - [ ] libjpeg-turbo (`qjpeg.dll`; qtbase), libtiff and libwebp (`qtiff.dll`, `qwebp.dll`; qtimageformats'

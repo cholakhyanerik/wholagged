@@ -211,19 +211,29 @@ paths:
     PyInstaller puts inside them.
 - Third-party code built into a part's files (WL-126) is a `Library` in the part's `inside`, printed in its block
   before `Files:`: the files that hold it (by name; a name the build doesn't hold as that part's stops the packer,
-  `check_inside()`), the license, the texts and the makers' copyright lines verbatim.
+  `check_inside()`), the license, the texts and the makers' copyright lines verbatim. `notice` holds what a license
+  asks a binary's documentation to say beyond them: today only FreeType's (the FTL's "based in part on the work of
+  the FreeType Team", WL-127).
   - Qt's (`QT_INSIDE`) comes from the `qt_attribution.json` files of Qt's modules at `QT_TEXTS_RELEASE` (6.12.1;
-    `gh api repos/qt/<module>/git/trees/v<version>?recursive=1` finds them): their names, license labels and
-    copyright lines (the UCD's label from its `LicenseId`, `Unicode-3.0`: the JSON's still says the 2016 agreement),
-    in the order of Qt's "Third-Party Code Used in Qt" page, which lists the same. Kept: what the shipped DLL holds (its strings or constants, or behaviour:
-    BLAKE2 through `QCryptographicHash`); left out: forkfd (Unix), the macOS event dispatcher, tl::expected
-    (Android only). Today Qt Core's 17; Qt GUI's and the Windows plugins' are WL-127, the image plugins' and Qt
-    Network's WL-128.
+    `gh api repos/qt/<module>/git/trees/v<version>?recursive=1` finds them; some hold a raw tab, so read them with
+    `json.loads(…, strict=False)`): their names, license labels and copyright lines (the UCD's label from its
+    `LicenseId`, `Unicode-3.0`: the JSON's still says the 2016 agreement), by module in the order of Qt's
+    "Third-Party Code Used in Qt" page (`doc.qt.io/qt-6/licenses-used-in-qt.html`: an `<h2>` per module).
+  - Kept: what the shipped file holds. Check the DLL itself: printable strings, RTTI class names (`.?AV…@@`),
+    exports, a compiled shader (`DXBC`), or imports (`z_inflate` from Qt Core shows Qt GUI has no zlib of its own);
+    code that always builds (QRegion, smooth scaling) counts too. A plugin that only imports Qt GUI's FreeType
+    doesn't hold it. Today Qt Core's 17 (WL-126) and Qt GUI's 20 plus Wintab in `qwindows.dll` and `qdirect2d.dll`
+    (WL-127); the left-out ones and why are in the comment above `QT_INSIDE`. The image plugins' and Qt Network's
+    are WL-128.
   - Texts from code.qt.io (`QT_TEXT_SOURCES`; the GitHub mirror has the same bytes): the library's own license file
-    where `qt_attribution.json` names one holding its license alone, as `Qt-<library>.txt`; a license several share
-    under its SPDX id from the module's REUSE folder (`LICENSES/`: `CC0-1.0.txt`, also for BLAKE2's and Keccak's
-    own CC0 files; `Unicode-3.0.txt`), and Apache 2.0 as apache.org's `Apache-2.0.txt`. Public-domain and CC0 code
-    names a text too: every library does (a test). Pinned in `VERBATIM` like the rest.
+    where `qt_attribution.json` names one holding its license alone, as `Qt-<library>.txt` (FreeType's own file
+    holds the FTL and the GPL v2 together); a license several share, or one with no file of its own (Wintab's), from
+    the module's REUSE folder (`LICENSES/`: `CC0-1.0.txt`, also for BLAKE2's and Keccak's own CC0 files;
+    `Unicode-3.0.txt`; `LicenseRef-Lcs-Telegraphics.txt` as `Qt-Wintab.txt`, as SHA-1's was taken), and Apache 2.0
+    as apache.org's `Apache-2.0.txt`. Public-domain and CC0 code names a text too: every library does (a test).
+    Pinned in `VERBATIM` like the rest.
+  - `_fake_app` in `test_msix.py` holds every file a library names (`Qt6Gui.dll`, the two platform plugins), or
+    `check_inside()` stops every test run of the packer.
   - Any other Qt release, a patch too, stops the packer and fails `test_the_qt_list_is_the_installed_qts_release`
     (a PySide-only 6.12.1.1 ships Qt 6.12.1 and passes). Unlike Python's minor gate this never stops a release by
     surprise: `uv.lock` pins Qt and `store.yml` syncs `--locked`, so only `update-deps` moves it (WL-126 audit).
