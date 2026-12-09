@@ -4,6 +4,13 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.12] - 2026-12-09
+
+### Dependencies
+- The website's Wrangler 4.172.1 (from 4.171.0); `npm audit` finds no known vulnerabilities and every package's
+  registry signature checks out. The uv build backend stays at `>=0.13.12`: CI's `setup-uv` 10.4.2 doesn't
+  know uv 0.13.13 yet. (update-deps)
+
 ## [0.9.11] - 2026-12-06
 
 ### Added
@@ -630,6 +637,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.12]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.11...v0.9.12
 [0.9.11]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.10...v0.9.11
 [0.9.10]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.8...v0.9.9

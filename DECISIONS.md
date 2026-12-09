@@ -3,6 +3,16 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-09
+
+- **The Wrangler update ships as its own patch, 0.9.12, ahead of WL-127.** Rule 2 puts dependencies first, and
+  finish-task gives every shipped change a version; one GitHub release at the end of the session covers both tags.
+  The site is redeployed with the new Wrangler although its pages didn't change (`web.md`: deploy after every
+  change to `web/`), so the live site is always what the locked tool produces.
+- **The `uv_build` floor stays at 0.13.12 with uv 0.13.13 installed.** The newest `setup-uv` (10.4.2) has no
+  checksum for uv 0.13.13, so CI would run an older uv than the floor and the offline builds in `release.yml` and
+  `store.yml` would fail. Raise it when a `setup-uv` release knows 0.13.13.
+
 ## 2026-12-06
 
 - **WL-126 is split by file into three cards.** qtbase's and qtimageformats' `qt_attribution.json` files at v6.12.1
