@@ -368,6 +368,11 @@ paths:
   - Repair with `uv sync --reinstall-package wholagged`.
 - This shell has `.venv\Scripts` on PATH, so `uv run <cmd>` in another checkout silently falls back to
   this venv's script. Take it off PATH when reproducing install problems elsewhere.
+- A new system Python patch (3.15.2 → 3.15.3) makes the next `uv sync` / `uv add` rebuild `.venv`. VS Code's
+  Python tool extensions (Black, isort, autopep8) run from `.venv\Scripts\python.exe`, so the rebuild deletes
+  `Lib` and stops at "Access is denied" on `Scripts`. Don't stop their processes (they are the owner's): move the
+  left-over `.exe` files from `.venv\Scripts` to the scratchpad (a running exe can be moved on the same drive)
+  and run `uv sync` in the same command. The hooks survive the half-built venv (`claude-tooling.md`).
 - `uv build` writes a `.gitignore` (`*`) into the output folder; upload-artifact leaves it out (hidden file).
 - uv 0.13 writes a normalised `pyproject.toml` into the sdist and keeps the original next to it as
   `pyproject.toml.orig` (like Cargo): expected, and only our own comments are in it.

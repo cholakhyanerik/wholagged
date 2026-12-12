@@ -3,6 +3,49 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-12
+
+- **The hooks run as `VIRTUAL_ENV= uv run --no-project --directory "${CLAUDE_PROJECT_DIR}"`.** Rebuilding the venv
+  for Python 3.15.3 stopped at "Access is denied" (VS Code's Black, isort and autopep8 extensions run from
+  `.venv\Scripts\python.exe`). Once the left-over launchers were moved away, uv exited 2 on the broken venv that
+  VIRTUAL_ENV names, Claude Code read that as "block", and every Bash, Edit, Write and Monitor call was refused
+  until the owner ran `uv sync`. Tested alternatives: `--python-preference only-system` and `--isolated` still
+  fail on a broken active venv, and `--project` doesn't steer discovery under `--no-project`. Clearing VIRTUAL_ENV
+  alone let a `.venv` planted in the session's folder (`c:\tmp`) run the guard, so `--directory` pins the search
+  to the repo, and the guard moves to the event's `cwd` so relative paths are judged as before. The security
+  audit added `--no-config` (user-level `uv.toml`) and `python -I` (`PYTHON*` variables); every hook was run with
+  them before the switch.
+- **A `python.exe` that exists but can't run still blocks every call.** The audit suggested ending each hook with
+  `|| exit 0` and having the guard block through a JSON "deny" instead of exit 2. Not done: any uv failure would
+  then switch the guard off without a word, for a state (a truncated or wrong-architecture launcher) far rarer
+  than the missing one fixed here; the rules name the way out (`uv sync` from a terminal).
+- **The owner's processes were left running.** Stopping VS Code's extension servers would have freed the venv at
+  once, but they were not started by this session. The launchers were moved instead (a running exe can be moved on
+  the same drive); doing that and `uv sync` in one command is the documented way now (`packaging.md`).
+- **The guard's gaps found in review are fixed here, not filed** (rule 6): a folder that holds the repo or home,
+  wildcards and brace lists, Git Bash and local UNC drive paths, `$env:` / `${env:}` variables, PowerShell's comma
+  lists and a `cd` earlier in the command. A first version matched each wildcard with `fnmatch`; the audit beat it
+  with `[^x]*` (bash's "not x", a literal `^` to fnmatch), `~/?*` and `/c/*/wholagged`. Now a wildcard is judged by
+  the path before its first part, which blocks `rm -rf build*` in the repo root too: the guard already asks for
+  exact paths, and a missed home folder costs far more than naming two folders.
+- **A command's deletes are judged from every folder it may be in**, not from the last `cd`: the second audit round
+  showed that following the last `cd` let through `cd /missing; rm -rf ../wholagged`, `(cd x) && …` and `cd -`,
+  which HEAD blocked (rule 4). Keeping the session's folder plus every destination can only block more than HEAD.
+  The price, found in the third round: `cd /c/tmp && rm -rf build*` is blocked while the session is in the repo.
+  Dropping the earlier folders after a `cd` joined by `&&` to an existing folder would fix it, but needs the
+  operators from `split_commands()`; no workflow here deletes that way, and the guard's message asks for the full
+  path, which works. Revisit if it gets in the way.
+- **The guard stops crafted commands from crashing or stalling it** (third round): brace expansion is iterative
+  with a 64-word cap, the folder list keeps the newest `cd`s, and a recursive delete with more than 2000 target ×
+  folder checks is blocked, since a hook that crashes or passes its 30 s timeout lets the call run.
+- **Bash backslash escapes stay unmodelled** (`rm -rf \.\./wholagged`). The tokenizer keeps backslashes so that
+  Windows paths survive (`C:\dev`), and telling the two apart needs the shell that runs the command; the audit
+  rated it low, and a deliberate disguise has easier ways past any static check (`uv run python -c …`).
+- **The `uv_build` floor stays at 0.13.12 with uv 0.13.14 installed**, for the same reason as on 2026-12-09:
+  `setup-uv` 10.4.2 is still the newest and knows no later uv.
+- **The dependency update and the hook fix ship together as 0.9.15**, ahead of WL-120: both are tooling, and one
+  version and one release cover them.
+
 ## 2026-12-09
 
 - **Qt Network and the TUIO touch plugin are left out of the Windows build, not named (WL-128).** WL-83 thought

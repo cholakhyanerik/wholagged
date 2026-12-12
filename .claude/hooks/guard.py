@@ -5,7 +5,7 @@ Shell commands (Bash, PowerShell), including commands nested in `uv run`, `bash 
 - pip / venv / poetry / conda and bare `python`: this project uses uv only;
 - force / mirror / delete pushes, skipped git hooks, and commands that throw work away
   (`reset --hard`, `clean`, `checkout .`, `restore .`, `stash drop|clear`, `branch -D`);
-- recursive deletes of a root, the home folder, the repo or `.git`;
+- recursive deletes of a root, the home folder, the repo, `.git` or a folder that holds them;
 - running a download directly (`curl ... | sh`, `iex (irm ...)`, `bash <(curl ...)`);
 - deleting the repo or changing its visibility (gh repo / gh api);
 - secrets and the owner's private details in the command, in what `git commit` would record and in
@@ -87,6 +87,29 @@ DANGEROUS_TARGETS = {
     "/", "/*", "~", "~/*", "$home", "${home}", "$env:userprofile", "%userprofile%", "*", ".", "..", ":/",
 }
 DRIVE_ROOT = re.compile(r"^(?:[a-z]:/?|/[a-z]/?)\*?$", re.IGNORECASE)
+MSYS_DRIVE = re.compile(r"^/(?:cygdrive/)?([a-z])(?:/|$)", re.IGNORECASE)  # Git Bash / Cygwin: /c/dev
+# A drive by another name: //?/C:/ and //./C:/ (device paths), //?/UNC/host/c$/, and any host's admin share //host/c$/
+# (this PC answers to 127.x, its LAN address and its names alike, so every host counts).
+DRIVE_SHARE = re.compile(r"^//(?:[?.]/(?:unc/[^/]+/([a-z])\$|([a-z]):)|[^/?.][^/]*/([a-z])\$)(?:/|$)", re.IGNORECASE)
+PS_ENV = re.compile(r"\$(?:env:(\w+)|\{env:(\w+)\})", re.IGNORECASE)  # PowerShell's $env:X / ${env:X}
+WILDCARD = re.compile(r"[*?\[{]")  # glob characters and bash's {a,b}
+BRACE_LIST = re.compile(r"\{([^{}]*,[^{}]*)\}")
+CD_COMMANDS = {"cd", "chdir", "set-location", "sl", "pushd", "push-location"}
+MAX_FOLDERS = 16  # folders a command may be in after its `cd`s
+MAX_PATH_CHECKS = 2000  # targets × folders in one recursive delete: well under the hook's 30 s
+# Wrapper options that take a value, so the value isn't taken for the program (`sudo -u root rm`).
+WRAPPER_VALUE_OPTS = {
+    "sudo": {"-u", "--user", "-g", "--group", "-h", "--host", "-p", "--prompt", "-C", "--close-from", "-D",
+             "--chdir", "-r", "--role", "-t", "--type", "-U", "--other-user", "-T", "--command-timeout"},
+    "env": {"-u", "--unset", "-C", "--chdir"},
+    "nice": {"-n", "--adjustment"},
+    "xargs": {"-a", "--arg-file", "-d", "--delimiter", "-E", "-I", "-L", "--max-lines", "-n", "--max-args", "-P",
+              "--max-procs", "-s", "--max-chars"},
+    "time": {"-f", "--format", "-o", "--output"},
+    "exec": {"-a"},
+}
+WRAPPER_CHDIR_OPTS = {"sudo": {"-D", "--chdir"}, "env": {"-C", "--chdir"}}  # they move where the program starts
+ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 DOWNLOAD_EXEC = [
     re.compile(
         r"(?i)\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^\n]*?\|\s*(?:sudo\s+(?:-\S+\s+)*|env\s+)*"
@@ -297,17 +320,60 @@ def tokens_of(segment: str, powershell: bool = False) -> list[str]:
         return segment.split()
 
 
-def strip_wrappers(tokens: list[str]) -> list[str]:
+def unwrap(tokens: list[str]) -> tuple[list[str], list[str]]:
+    """The command under assignments and wrappers (`sudo -u root rm …` → `rm …`, `env -S "rm …"` → `rm …`), and
+    the folders the wrappers start it in (`env -C /c/dev`, `sudo -D /c/dev`)."""
+    folders: list[str] = []
     while tokens:
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
+        if ENV_ASSIGNMENT.match(tokens[0]):
             tokens = tokens[1:]
-        elif program(tokens[0]) in WRAPPERS:
-            tokens = tokens[1:]
-            while tokens and tokens[0].startswith("-"):
-                tokens = tokens[1:]
-        else:
+            continue
+        name = program(tokens[0])
+        if name not in WRAPPERS:
             break
-    return tokens
+        tokens = tokens[1:]
+        values, chdirs = WRAPPER_VALUE_OPTS.get(name, set()), WRAPPER_CHDIR_OPTS.get(name, set())
+        while tokens and tokens[0].startswith("-"):
+            option, has_inline, inline = tokens[0].partition("=")
+            takes = option in values and not has_inline
+            value = inline if has_inline else (tokens[1] if takes and len(tokens) > 1 else "")
+            if option in chdirs:
+                folders.append(value)
+            if name == "env" and option in ("-S", "--split-string"):  # the value is the command line itself
+                value = inline if has_inline else (tokens[1] if len(tokens) > 1 else "")
+                tokens = tokens_of(value) + tokens[1 if has_inline else 2 :]
+                break
+            tokens = tokens[2:] if takes else tokens[1:]
+    return tokens, folders
+
+
+def strip_wrappers(tokens: list[str]) -> list[str]:
+    return unwrap(tokens)[0]
+
+
+def option_values(options: list[str], names: set[str]) -> list[str]:
+    """The values given to `names` in an option list: `--directory X` and `--directory=X`."""
+    values = []
+    for i, option in enumerate(options):
+        name, has_inline, inline = option.partition("=")
+        if name in names:
+            values.append(inline if has_inline else (options[i + 1] if i + 1 < len(options) else ""))
+    return values
+
+
+def moved(folders: tuple[Path | None, ...], targets: list[str]) -> tuple[Path | None, ...]:
+    """`folders` plus where each target leads from each of them. Every folder a command may be in is kept (a `cd`
+    can fail, run in a subshell or be undone by `cd -` / `popd`), and a delete is judged from all of them."""
+    found = list(folders)
+    for target in targets:
+        for folder in folders:
+            try:
+                path = shell_path(target, folder)
+            except (OSError, RuntimeError, ValueError):
+                continue
+            if path not in found:
+                found.append(path)
+    return (found[0], *found[1:][-(MAX_FOLDERS - 1) :])  # the session's folder and the newest ones
 
 
 def program(token: str) -> str:
@@ -350,8 +416,46 @@ def nested_command(name: str, args: list[str]) -> tuple[str, bool] | None:
     return None
 
 
-def dangerous_target(target: str) -> bool:
+def expand_path(raw: str) -> str:
+    """A path as the shell reads it: variables (`$HOME`, `${HOME}`, `%USERPROFILE%`, `$env:USERPROFILE`) and `~`
+    expanded, and on Windows `/` separators, with Git Bash's `/c/dev` and the admin-share and device forms
+    (`//host/c$/`, `//?/C:/`, `//?/UNC/host/c$/`) written as `C:/dev`."""
+    expanded = PS_ENV.sub(lambda m: "${" + (m[1] or m[2]) + "}", raw)
+    expanded = os.path.expanduser(os.path.expandvars(expanded))
+    if os.name == "nt":  # on Linux `\` is never a separator and `/c/dev` is a real path
+        expanded = expanded.replace("\\", "/")
+        expanded = DRIVE_SHARE.sub(lambda m: next(g for g in m.groups() if g) + ":/", expanded)
+        expanded = MSYS_DRIVE.sub(r"\1:/", expanded)
+    return expanded
+
+
+def expand_braces(word: str, limit: int = 64) -> list[str]:
+    """Bash's brace lists, innermost first: `{x,/c/dev}` is `x` and `/c/dev`, `a{b,c}d` is `abd` and `acd`. Past
+    `limit` words it gives the word back as it is, and its `{` makes it count as a wildcard (no recursion: a chain
+    of 1200 lists once crashed the guard, and a crash lets the call run)."""
+    pending, words = [word], []
+    while pending:
+        current = pending.pop()
+        match = BRACE_LIST.search(current)
+        if not match:
+            words.append(current)
+            continue
+        pending += [current[: match.start()] + choice + current[match.end() :] for choice in match[1].split(",")]
+        if len(pending) + len(words) > limit:
+            return [word]
+    return words
+
+
+def shell_path(raw: str, cwd: Path | None = None) -> Path:
+    """The absolute path a shell acts on. Relative paths start at `cwd` (where a `cd` earlier in the command
+    may have moved to) or at the session's folder."""
+    return ((cwd or Path.cwd()) / expand_path(raw)).resolve()
+
+
+def dangerous_target(target: str, cwd: Path | None = None) -> bool:
     raw = target.strip("'\"")
+    if not raw:
+        return False  # `a, b` leaves an empty piece: nothing is named
     norm = raw.replace("\\", "/").casefold()
     while norm.startswith("./") and len(norm) > 2:
         norm = norm[2:]
@@ -360,10 +464,28 @@ def dangerous_target(target: str) -> bool:
     if norm in DANGEROUS_TARGETS or DRIVE_ROOT.match(norm) or PurePosixPath(norm).name == ".git":
         return True
     try:
-        path = Path(os.path.expandvars(raw)).expanduser().resolve()
+        path = judged_folder(Path(expand_path(raw)), cwd)
     except (OSError, RuntimeError, ValueError):
         return False
-    return path in (ROOT, ROOT / ".git", Path.home().resolve(), Path(path.anchor))
+    # A folder that holds the repo or the home folder (`C:/dev`, `C:/Users`) deletes them too.
+    kept = (ROOT, ROOT / ".git", Path.home().resolve())
+    return path == Path(path.anchor) or any(folder.is_relative_to(path) for folder in kept)
+
+
+def judged_folder(path: Path, cwd: Path | None) -> Path:
+    """The folder a delete of `path` reaches. A wildcard can name anything in its folder (`C:/d*`, `~/[^x]*`,
+    `/c/*/wholagged`), so the path counts up to its first part with one; a `..` after it climbs from there
+    (`/c/tmp/*/../../dev` reaches `C:/`)."""
+    parts = path.parts
+    first = next((i for i, part in enumerate(parts) if WILDCARD.search(part)), len(parts))
+    folder = ((cwd or Path.cwd()) / (Path(*parts[:first]) if first else Path("."))).resolve()
+    depth = lowest = 0
+    for part in parts[first:]:
+        depth += -1 if part == ".." else 0 if part == "." else 1
+        lowest = min(lowest, depth)
+    for _ in range(-lowest):
+        folder = folder.parent
+    return folder
 
 
 # --------------------------------------------------------------------------- #
@@ -436,7 +558,7 @@ def check_gh(args: list[str]) -> None:
                 raise Blocked("Changing the repository visibility or archiving it is not allowed.")
 
 
-def check_delete(name: str, args: list[str]) -> None:
+def check_delete(name: str, args: list[str], folders: tuple[Path | None, ...] = (None,)) -> None:
     if name in ("rd", "rmdir", "del", "erase"):
         switches = {a.lower() for a in args if re.match(r"^/[a-z]$", a, re.IGNORECASE)}
         recursive = "/s" in switches or "r" in short_flags(args) or any(a.lower().startswith("-recurse") for a in args)
@@ -446,13 +568,33 @@ def check_delete(name: str, args: list[str]) -> None:
         recursive = bool(flags & {"r", "R"}) or any(a.lower() in ("--recursive",) or a.lower().startswith("-recurse")
                                                      for a in args)
         targets = [a for a in args if not a.startswith("-")]
-    if recursive and any(dangerous_target(t) for t in targets):
-        raise Blocked("Recursive delete of a root, the home folder, the repo or `.git` is not allowed. "
-                      "Name the exact paths to delete.")
+    # Bash's `{x,/c/dev}` names both; PowerShell's `Remove-Item C:\x,C:\dev` too (`a, b` leaves an empty piece).
+    targets = [piece for t in targets for word in expand_braces(t) for piece in word.split(",") if piece.strip()]
+    if recursive and len(targets) * len(folders) > MAX_PATH_CHECKS:  # a hook that times out lets the call run
+        raise Blocked(f"Too many paths to check in one recursive delete ({len(targets)}). Split it up.")
+    if recursive and any(dangerous_target(t, folder) for t in targets for folder in folders):
+        raise Blocked("Recursive delete of a root, the home folder, the repo, `.git` or a folder that holds them "
+                      "is not allowed. Name the exact paths to delete.")
 
 
-def check_tokens(tokens: list[str], powershell: bool, depth: int) -> None:
+def cd_target(tokens: list[str]) -> list[str]:
+    """Where a `cd` / `Set-Location` / `pushd` segment may move to ([] for anything else, `cd -` and `popd`, which
+    only go back to a folder the command was already in)."""
     tokens = strip_wrappers(tokens)
+    if not tokens or program(tokens[0]) not in CD_COMMANDS or tokens[1:] == ["-"]:
+        return []
+    for arg in tokens[1:]:
+        option, has_value, value = arg.partition(":")
+        if has_value and option.lower() in ("-path", "-literalpath"):  # Set-Location -Path:C:\dev
+            return [value]
+        if not arg.startswith("-") and arg.lower() != "/d":  # cmd's `cd /d C:\dev`
+            return [arg]
+    return ["~"]  # bash's bare `cd` goes home (PowerShell's stays, and the folder it was in is still judged)
+
+
+def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple[Path | None, ...] = (None,)) -> None:
+    tokens, wrapper_folders = unwrap(tokens)
+    folders = moved(folders, wrapper_folders)  # env -C /c/dev rm -rf wholagged
     if not tokens:
         return
     name, args = program(tokens[0]), tokens[1:]
@@ -464,25 +606,33 @@ def check_tokens(tokens: list[str], powershell: bool, depth: int) -> None:
             "or `uv run --no-project python ...` (stand-alone scripts)."
         )
     if name == "uv":
+        start = 0
+        while start < len(args) and args[start].startswith("-"):  # global options: `uv --quiet run …`
+            option, has_inline, _ = args[start].partition("=")
+            start += 2 if option in UV_RUN_VALUE_OPTS and not has_inline else 1
+        options, args = args[:start], args[start:]
         if args[:1] == ["pip"] and args[1:2] and args[1] in ("install", "uninstall", "sync"):
             raise Blocked("`uv pip install` bypasses uv.lock. Use `uv add` / `uv remove` / `uv sync`.")
         if args[:1] == ["run"]:
             inner = after_uv_run(args[1:])
             if inner and not PY_INTERPRETERS.match(program(inner[0])):
-                check_tokens(inner, powershell, depth + 1)
+                options += args[1 : len(args) - len(inner)]
+                uv_folders = moved(folders, option_values(options, {"--directory"}))  # uv run --directory /c/dev
+                check_tokens(inner, powershell, depth + 1, uv_folders)
         return
     nested = nested_command(name, args)
     if nested is not None:
-        check_command(nested[0], powershell=nested[1], depth=depth + 1)
+        check_command(nested[0], powershell=nested[1], depth=depth + 1, folders=folders)
     elif name == "git":
         check_git(args)
     elif name == "gh":
         check_gh(args)
     elif name in ("rm", "remove-item", "ri", "del", "rd", "rmdir", "erase"):
-        check_delete(name, args)
+        check_delete(name, args, folders)
 
 
-def check_command(command: str, powershell: bool = False, depth: int = 0) -> None:
+def check_command(command: str, powershell: bool = False, depth: int = 0,
+                  folders: tuple[Path | None, ...] = (None,)) -> None:
     if depth > MAX_DEPTH:
         return
     scan_text(command, "The command")
@@ -492,7 +642,9 @@ def check_command(command: str, powershell: bool = False, depth: int = 0) -> Non
         if pattern.search(plain):
             raise Blocked("Never run a download directly. Download it, read it, then decide.")
     for segment in split_commands(body, powershell):
-        check_tokens(tokens_of(segment, powershell), powershell, depth)
+        tokens = tokens_of(segment, powershell)
+        check_tokens(tokens, powershell, depth, folders)
+        folders = moved(folders, cd_target(tokens))  # `cd /c/dev && rm -rf wholagged`
 
 
 # --------------------------------------------------------------------------- #
@@ -532,9 +684,21 @@ def decide(event: dict) -> None:
                 pass
 
 
+def enter_session_cwd(event: dict) -> None:
+    """The hook starts in the repo (`uv run --directory`, so uv never takes an interpreter from a `.venv` where the
+    session happens to be), but a command's relative paths are the session's: judge them from its folder."""
+    cwd = event.get("cwd")
+    if isinstance(cwd, str) and cwd:
+        try:
+            os.chdir(cwd)
+        except (OSError, ValueError):
+            pass  # a folder that is gone (or a NUL in the name): relative paths are judged from the repo
+
+
 def main() -> int:
     try:
         event = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
+        enter_session_cwd(event)
         decide(event)
     except Blocked as exc:
         if exc.private and EXTERNAL_TOOLS.match(str(event.get("tool_name", ""))):

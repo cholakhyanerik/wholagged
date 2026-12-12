@@ -24,7 +24,7 @@ paths:
 - `cf` (Cloudflare's newer CLI) keeps its own login and can't sign in unattended; Wrangler uses the owner's
   saved login and refreshes it by itself. Don't mix the two in this project.
 - Install exactly the lock, without install scripts (a static deploy needs none):
-  `npm ci --ignore-scripts --prefix web`
+  `npm ci --ignore-scripts --prefix web`. Wrangler 4.173 needs Node 22.19 or newer (its `engines`).
 - Deploy after every change to `web/` (finish-task), from `web/`:
   `node node_modules/wrangler/bin/wrangler.js deploy`, then check the live headers with
   `curl -sI https://wholagged.cholakhyanerik.workers.dev/privacy/`. CI never deploys: no Cloudflare token lives

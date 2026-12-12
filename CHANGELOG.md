@@ -4,6 +4,34 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.15] - 2026-12-12
+
+### Dependencies
+- ruff 0.17.7 (from 0.17.6), and the website's Wrangler 4.173.1 (from 4.172.1), which needs Node 22.19 or newer.
+  `npm audit` and `uv audit` find no known vulnerabilities, and every package's registry signature checks out.
+  The uv build backend stays at `>=0.13.12`: CI's `setup-uv` 10.4.2 doesn't know uv 0.13.13 or 0.13.14 yet.
+  (update-deps)
+
+### Development
+- For contributors using Claude Code: a half-rebuilt `.venv` no longer blocks every tool call. The hooks clear
+  VS Code's `VIRTUAL_ENV`, so uv skips a venv without an interpreter and runs them on the system Python. (update-deps)
+
+### Security
+- For contributors using Claude Code: the hooks choose their Python from the repo only. A `.venv`,
+  `.python-version` or `uv.toml` left in a folder the session moved into can no longer pick the interpreter that
+  runs the guard, and `PYTHON*` variables no longer reach it. (update-deps)
+- The guard hook now also blocks a recursive delete of a folder that holds the repo or the home folder (`C:/dev`,
+  `C:/Users`), however it is written. (update-deps)
+  - Through a wildcard or a brace list (`C:/d*`, `~/[^x]*`, `/c/*/wholagged`, `{x,/c/dev}`, `/c/tmp/*/../../dev`);
+    a wildcard in the repo's own folder (`build*`) is blocked too, so name the paths exactly.
+  - In Git Bash's (`/c/dev`) or UNC spelling (`//?/C:/dev`, `//localhost/c$/dev`), through `$env:` / `${env:}`
+    variables, or as one item of PowerShell's `Remove-Item a,b`.
+  - After a `cd`, `pushd` or `Set-Location` earlier in the same command (`cd /c/dev && rm -rf wholagged`), or
+    started in another folder by `env -C`, `sudo -D` or `uv run --directory`.
+- The guard hook now also checks the command behind wrapper options that take a value (`sudo -u root rm …`,
+  `nice -n 5 rm …`), behind `env -S "…"`, and behind uv's global options (`uv --quiet run rm …`), which it used to
+  let through unchecked. (update-deps)
+
 ## [0.9.14] - 2026-12-09
 
 ### Added
@@ -675,6 +703,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.15]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.14...v0.9.15
 [0.9.14]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.13...v0.9.14
 [0.9.13]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.12...v0.9.13
 [0.9.12]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.11...v0.9.12
