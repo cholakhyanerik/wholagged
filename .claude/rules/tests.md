@@ -78,7 +78,10 @@ paths:
   both programs' `icon=` / `version=`, `version_numbers()` and the icon `datas`.
 - `test_store_listing.py` reads `packaging/store/<language>.md` (the languages from the manifest template): each
   `## Field` heading's one ```` ```text ```` block, against Partner Center's limits and the Store policy
-  (`.claude/rules/packaging.md`).
+  (`.claude/rules/packaging.md`). It also loads `packaging/store/make_screenshots.py` with `importlib` (no Qt at
+  import, so on Linux too) and checks `screenshots/<language>/` against its `file_names()`: PNG sizes from the
+  IHDR chunk, image chunks only (IHDR, pHYs, IDAT, IEND, nothing after IEND, as `test_icons.py` does for the
+  icons), and a caption per image. Nothing checks yet that the images show the current texts (WL-130).
 - `test_msix.py` loads `packaging/windows/make_msix.py` with `importlib` and needs no Windows SDK: it parses the
   filled-in manifest (capabilities, entry point, alias, tiles, languages, MinVersion, escaping), checks the logos
   and `priconfig.xml`, and runs `main()` on a fake build folder with `sdk_tool` / `run` replaced (the layout,

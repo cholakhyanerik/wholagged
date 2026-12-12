@@ -4,7 +4,9 @@ pasted into Partner Center field by field. Checked offline against Partner Cente
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import re
+import struct
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -17,12 +19,14 @@ ROOT = Path(__file__).parents[1]
 STORE = ROOT / "packaging" / "store"
 MANIFEST = ROOT / "packaging" / "windows" / "msix" / "AppxManifest.xml"
 LICENSE = ROOT / "LICENSE"
+SCREENSHOTS = STORE / "screenshots"
 
 # Partner Center's Store listing fields, in the order of its page; each file has them in this order.
 FIELDS = (
     "Description",
     "Short description",
     "Product features",
+    "Screenshot captions",
     "Search terms",
     "Copyright and trademark info",
     "Additional license terms",
@@ -34,6 +38,9 @@ FEATURES_MAX, FEATURE_MAX = 20, 200
 # kept because they are the stricter reading.
 SEARCH_TERMS_MAX, SEARCH_TERM_MAX, SEARCH_WORDS_MAX = 7, 30, 21
 COPYRIGHT_MAX = 200
+# Desktop screenshots: PNG, 1366 x 768 or larger, at most 10 per language and 50 MB each, captions of 200 characters.
+SCREENSHOT_MIN = (1366, 768)
+SCREENSHOTS_MAX, SCREENSHOT_BYTES_MAX, CAPTION_MAX = 10, 50_000_000, 200
 LICENSE_TERMS_MAX = 10_000
 BULLET = "• "
 # Store policy 10.1.3: search terms name no other product (unless it is ours) and no price, in any of the scripts.
@@ -181,6 +188,59 @@ def test_the_translations_keep_the_english_layout():
         fields = _fields(language)
         assert _shape(fields["Description"]) == _shape(english["Description"]), language
         assert len(_lines(fields["Product features"])) == len(_lines(english["Product features"])), language
+
+
+# The screenshots (WL-120): packaging/store/make_screenshots.py, loaded without Qt (it imports the window lazily).
+_shots_spec = importlib.util.spec_from_file_location("make_screenshots", STORE / "make_screenshots.py")
+shots = importlib.util.module_from_spec(_shots_spec)
+_shots_spec.loader.exec_module(shots)
+
+
+def _png_size(path: Path) -> tuple[int, int]:
+    head = path.read_bytes()[:24]
+    assert head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR", path.name
+    return struct.unpack(">II", head[16:24])
+
+
+def test_the_script_makes_screenshots_for_every_listing_language():
+    assert sorted(shots.LANGUAGES) == sorted(LANGUAGES)
+    assert set(shots.LANGUAGES.values()) <= set(wholagged.i18n.LANGUAGES)
+    assert sorted(p.name for p in SCREENSHOTS.iterdir()) == sorted(LANGUAGES)  # no folder left from a renamed one
+    assert 1 <= len(shots.file_names()) <= SCREENSHOTS_MAX
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_listing_has_its_screenshots_in_partner_centers_size(language):
+    folder = SCREENSHOTS / language
+    assert sorted(p.name for p in folder.iterdir()) == sorted(shots.file_names()), "run make_screenshots.py"
+    for name in shots.file_names():
+        width, height = _png_size(folder / name)
+        assert width >= SCREENSHOT_MIN[0] and height >= SCREENSHOT_MIN[1], name
+        assert (folder / name).stat().st_size <= SCREENSHOT_BYTES_MAX, name
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_screenshots_hold_image_chunks_only(language):
+    """No text, time or EXIF chunk that could carry a path or a machine name into the public repo and the Store
+    (the guard reads diffs as text and skips images), and nothing after IEND."""
+    for image in (SCREENSHOTS / language).glob("*.png"):
+        data, kinds, at = image.read_bytes(), [], 8
+        while at < len(data):
+            length, kind = struct.unpack(">I4s", data[at : at + 8])
+            kinds.append(kind)
+            at += 12 + length  # length, type, data, CRC
+            if kind == b"IEND":
+                assert at == len(data), f"{image.name}: bytes after IEND"
+        assert set(kinds) <= {b"IHDR", b"pHYs", b"IDAT", b"IEND"}, (image.name, kinds)
+        assert kinds[0] == b"IHDR" and kinds[-1] == b"IEND", image.name
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_screenshot_has_a_caption(language):
+    """One caption per image, in the images' order, each within Partner Center's limit."""
+    captions = _lines(_fields(language)["Screenshot captions"])
+    assert len(captions) == len(shots.file_names()), language
+    assert all(0 < len(caption) <= CAPTION_MAX for caption in captions), language
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

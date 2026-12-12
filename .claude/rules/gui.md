@@ -55,6 +55,9 @@ paths:
 ## App, icon and taskbar
 - `_application()` is the one place that makes the `QApplication` and gives it the name and the icon, for
   `run_gui()` and for `show_error()`'s box alike.
+- `style_app()` gives the app its font (Segoe UI 10 on Windows) and `STYLE`: `run_gui()` and the Store screenshots
+  (`packaging/store/make_screenshots.py`) both call it. A visible change to the window means running that script
+  again (`.claude/rules/packaging.md`).
 - `app_icon()`: every `ICONS/wholagged-<px>.png` (generated: `.claude/rules/packaging.md`), the size taken
   from the name; a name that isn't a number is skipped, never an error. Qt checks each file's format here and
   decodes a size only when it is drawn.

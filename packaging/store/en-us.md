@@ -51,6 +51,18 @@ No administrator rights, no account, no data collected
 A terminal version too: wholagged-cli
 ```
 
+## Screenshot captions
+
+One caption per line, for the images in `screenshots/en-us/` in file order (`<n>-<scenario>.png`): upload each image and paste
+its line into its caption box. `packaging/store/make_screenshots.py` makes the images.
+
+```text
+Your router answers quickly and without loss, but packets get lost past it: the trouble is on the provider's side, and here is what to try
+Packets get lost on the way to the router already: the trouble starts at home, most often with Wi-Fi, the cable or the router itself
+Valve's Web API says Dota 2's Game Coordinator isn't answering: the problem is most likely on Valve's side, not in your connection
+Every check passes: the network is fine and Valve is answering too, so check the PC and the Steam client
+```
+
 ## Search terms
 
 One search term per line, each into its own box.

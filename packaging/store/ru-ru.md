@@ -51,6 +51,18 @@ One feature per line, each into its own box.
 Есть и версия для терминала: wholagged-cli
 ```
 
+## Screenshot captions
+
+One caption per line, for the images in `screenshots/ru-ru/` in file order (`<n>-<scenario>.png`): upload each image and paste
+its line into its caption box. `packaging/store/make_screenshots.py` makes the images.
+
+```text
+Твой роутер отвечает быстро и без потерь, а пакеты теряются за ним: проблема на стороне провайдера, и вот что стоит попробовать
+Пакеты теряются уже на пути к роутеру: проблема начинается дома, и чаще всего виноваты Wi-Fi, кабель или сам роутер
+По данным Web API Valve, Dota 2 Game Coordinator не отвечает: проблема, скорее всего, на стороне Valve, а не в твоём соединении
+Все проверки пройдены: сеть в порядке, и Valve тоже отвечает, так что проверь компьютер и клиент Steam
+```
+
 ## Search terms
 
 One search term per line, each into its own box.

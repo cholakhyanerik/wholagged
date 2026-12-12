@@ -257,7 +257,7 @@ packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagg
                       their .ico, and make_msix.py, which packs them for the Microsoft Store (msix/: the
                       manifest and the logos; licenses/: the license texts the package carries);
                       install_test.ps1 installs the package on a CI machine and runs it
-packaging/store/      the Microsoft Store listing in English, Armenian and Russian
+packaging/store/      the Microsoft Store listing in English, Armenian and Russian, and its screenshots (make_screenshots.py)
 web/                  the website on Cloudflare: the privacy policy in three languages
 ```
 

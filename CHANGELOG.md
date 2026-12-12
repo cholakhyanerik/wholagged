@@ -4,6 +4,15 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.16] - 2026-12-12
+
+### Added
+- Screenshots for the Microsoft Store listing in English, Armenian and Russian: the real window after four runs,
+  one per verdict side (the provider, your home network, Valve, everything fine), with a caption for each in the
+  listing of its language. (WL-120)
+  - For contributors: `packaging/store/make_screenshots.py` draws them on Windows from offline runs, so no packet
+    is sent and every run gives the same images. Run it after a visible change to the window.
+
 ## [0.9.15] - 2026-12-12
 
 ### Dependencies
@@ -703,6 +712,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.16]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.15...v0.9.16
 [0.9.15]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.14...v0.9.15
 [0.9.14]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.13...v0.9.14
 [0.9.13]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.12...v0.9.13

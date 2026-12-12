@@ -5,6 +5,22 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-12
 
+- **The Store screenshots are the whole window at twice its size, 1520 × 1720 (WL-120).** Partner Center takes
+  1366 × 768 or larger; the 760 × 860 window at 100 % is too small, and stretching it to a landscape 1366 × 768
+  would show a layout no player sees. `QT_SCALE_FACTOR=2` draws the real one sharp, like a 200 % display, and
+  meets the size either way round.
+- **Four scenarios, the three blamed sides first** (provider, home network, Valve, all fine): the first image is the
+  one the Store shows largest, and "whose side is it" is the app's question. The card's order put "all fine"
+  third; nothing depended on it.
+- **The screenshot folders are named like the listings (`en-us`, `hy-am`, `ru-ru`)**, not like the app's languages,
+  so each listing file and its images pair by name, as Partner Center pairs them.
+- **`run_gui()`'s font and style sheet became `gui.style_app()`**, so the screenshots can't drift from the real
+  look: the first render without them showed Qt's grey default window.
+- **The captions follow the window's own wording**, "most often Wi-Fi, the cable or the router" included, after
+  the translator noticed the first English draft was firmer than the app (Store policy 10.1: no claim the app
+  doesn't make).
+- **The script reuses `tests/fakes.py`** rather than a second set of fake results: the scenarios are the ones the
+  verdict tests pin, and a change to FakeNet shows up in the screenshots' next run.
 - **The hooks run as `VIRTUAL_ENV= uv run --no-project --directory "${CLAUDE_PROJECT_DIR}"`.** Rebuilding the venv
   for Python 3.15.3 stopped at "Access is denied" (VS Code's Black, isort and autopep8 extensions run from
   `.venv\Scripts\python.exe`). Once the left-over launchers were moved away, uv exited 2 on the broken venv that

@@ -520,11 +520,17 @@ def show_error(message: str) -> None:
     box.exec()
 
 
-def run_gui() -> int:
-    app = _application()
+def style_app(app: QApplication) -> QApplication:
+    """The app's look: its font and style sheet. `run_gui()` and the Store screenshots
+    (`packaging/store/make_screenshots.py`) both use it, so the screenshots show the real window."""
     if sys.platform == "win32":
         app.setFont(QFont("Segoe UI", 10))
     app.setStyleSheet(STYLE)
+    return app
+
+
+def run_gui() -> int:
+    app = style_app(_application())
     win = MainWindow()
     win.show()
     return app.exec()

@@ -35,16 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-120 · Store screenshots in en, hy and ru
-`docs` · `P1` · `S` · STORE · depends on: —
-Split from WL-85. A listing needs at least one desktop screenshot: PNG, 1366 × 768 or larger, up to 10, a
-caption of up to 200 characters each, no added logos or marketing text (Partner Center's rules); critical
-content in the top two thirds.
-- [ ] a script renders the real window offscreen with FakeNet scenarios (a provider verdict, a home network
-      verdict, all fine, Valve's side) in each language into `packaging/store/screenshots/<lang>/`
-- [ ] a `## Screenshot captions` field in each `packaging/store/<lang>.md` (one per image, in order);
-      `test_store_listing.py` checks the sizes and that every caption has its image
-
 ### WL-121 · Store app tile icon (300 × 300) from the icon source
 `docs` · `P1` · `XS` · STORE · depends on: —
 Split from WL-85. For an app (not a game) Partner Center's Store logos are a 1:1 app tile icon, 300 × 300,
@@ -53,7 +43,7 @@ Split from WL-85. For an app (not a game) Partner Center's Store logos are a 1:1
       `test_icons.py` pins its size and that it comes from the same run
 
 ### WL-117 · First Store submission
-`chore` · `P1` · `S` · STORE · depends on: WL-120, WL-121, WL-126, WL-127, WL-128
+`chore` · `P1` · `S` · STORE · depends on: WL-121
 The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
 draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
 guides and fills in the texts.
@@ -63,7 +53,16 @@ guides and fills in the texts.
 - [ ] *Packages*: the MSIX from `store.yml`'s run for the release (artifact `msix`, 3 days; its install test
       green); *Submission options*: why the app needs `runFullTrust` (a restricted capability): a desktop
       program that pings and reads the routing table
-- [ ] *Store listings* in en, hy and ru from `packaging/store/` (WL-119 to WL-121), then submit for certification
+- [ ] *Store listings* in en, hy and ru from `packaging/store/` (WL-119 to WL-121): the texts, the four
+      screenshots of `screenshots/<language>/` with their captions, then submit for certification
+
+### WL-130 · A test that the Store screenshots show the current texts
+`test` · `P2` · `XS` · STORE · depends on: —
+Found in the WL-120 review: a change to a verdict text in `locales/*.py` or to a check's summary leaves the PNGs
+in `packaging/store/screenshots/` stale while every test stays green, and WL-117 would upload old text.
+- [ ] `make_screenshots.py` also writes a small text fingerprint per language and scenario (the verdict's headline,
+      explanation and advice, and each row's summary, rendered); `test_store_listing.py` rebuilds it without Qt on
+      FakeNet and fails with "run make_screenshots.py" when it differs
 
 ### WL-129 · Qt's part claims only the Qt files whose third-party code was reviewed
 `security` · `P2` · `XS` · STORE · depends on: —

@@ -343,6 +343,24 @@ paths:
 - Partner Center's box art (1:1) and poster art (2:3) are for games only; an app's Store logo is the 300 × 300
   app tile icon (WL-121).
 
+## Store screenshots (WL-120)
+- `packaging/store/make_screenshots.py` (Windows only) writes `screenshots/<listing language>/<n>-<scenario>.png`:
+  the real `MainWindow` after a FakeNet run (`SCENARIOS`: provider, home network, Valve, all fine), drawn on Qt's
+  offscreen platform. Run it after any visible change to the window or the verdict texts, and commit what it
+  writes; the same code gives the same bytes, so a run without a change leaves git clean.
+- `QT_SCALE_FACTOR=2` gives 1520 × 1720 from the 760 × 860 window: Partner Center wants 1366 × 768 or larger.
+  `QT_QPA_FONTDIR` points at Windows' fonts (offscreen has none), and `gui.style_app()` gives the app's own font
+  and style sheet, the same call as `run_gui()`: without it the window is Qt's grey default. Qt variables from the
+  shell that change the look (`QT_OVERRIDES`: style, DPI, scaling) are removed first, so the bytes stay the same.
+- The images may carry image chunks only (IHDR, pHYs, IDAT, IEND): a text or EXIF chunk could put a path or a
+  machine name into the public repo, and the guard reads diffs as text (`test_store_listing.py`).
+- The verdict card sits right under the main button, in the top two thirds the Store asks for. Nothing is drawn
+  over the window: the Store forbids added logos and marketing text. The footer with the version is scrolled out
+  of view in every scenario, so a version bump alone doesn't need new screenshots.
+- The `## Screenshot captions` field of each listing has one line per image, in file order (200 characters each).
+  A new scenario needs its line in all three listings. `test_store_listing.py` loads the script without Qt (it
+  imports `gui` inside its functions), and checks the folders, names, PNG sizes and captions.
+
 ## App icon (WL-76)
 - `packaging/icon/wholagged.svg` is the one source: a white "w" (a ping graph) on an accent `#c8402e`
   rounded square. Keep it hand-written: no editor metadata, `<image>` or `href` (`test_icons.py`).
