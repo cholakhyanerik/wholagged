@@ -258,7 +258,8 @@ packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagge
                       (msix/-ում՝ manifest-ը և logo-ները; licenses/-ում՝ license-ների տեքստերը, որոնք
                       ներառված են package-ում); install_test.ps1-ը տեղադրում է package-ը CI-ի մեքենայում և
                       գործարկում այն
-packaging/store/      Microsoft Store-ի listing-ը՝ անգլերենով, հայերենով և ռուսերենով, ինչպես նաև դրա screenshot-ները (make_screenshots.py)
+packaging/store/      Microsoft Store-ի listing-ը՝ անգլերենով, հայերենով և ռուսերենով, ինչպես նաև
+                      դրա screenshot-ները (make_screenshots.py) և app tile icon-ը (ստեղծվում է make_icons.py-ով)
 web/                  կայքը Cloudflare-ում՝ գաղտնիության քաղաքականությունը երեք լեզվով
 ```
 

@@ -341,7 +341,10 @@ paths:
   description bullet per check in `CHECKS`, `APP_NAME`, the alias and `gui.copy_report`'s label, and the legal
   lines against `LICENSE`. A new check, a renamed button or a new UI language updates the listings too.
 - Partner Center's box art (1:1) and poster art (2:3) are for games only; an app's Store logo is the 300 × 300
-  app tile icon (WL-121).
+  app tile icon, `packaging/store/AppTileIcon-300.png` from `make_icons.py` (below), uploaded under *Store logos*
+  in each language's listing (the listings' intro says so). The Store shows it in place of the package's
+  `StoreLogo`, so it fills the image the same way (share 1.0). Partner Center takes PNG up to 50 MB; Microsoft
+  Learn gives no rule on transparency or margins (checked 2026-12-13).
 
 ## Store screenshots (WL-120)
 - `packaging/store/make_screenshots.py` (Windows only) writes `screenshots/<listing language>/<n>-<scenario>.png`:
@@ -371,6 +374,7 @@ paths:
   - `packaging/windows/wholagged.ico`: 8 sizes, 32-bit bitmaps with an AND mask below 256 px, PNG at 256.
     Qt's own ICO writer saves one image per file, so `ico()` / `dib()` write the container.
   - `packaging/windows/msix/Assets/`: the MSIX logos, named with MRT qualifiers (WL-82 needs `makepri`).
+  - `packaging/store/AppTileIcon-300.png`: the Store listing's app tile icon, never packed (WL-121).
   - `web/public/favicon.svg` (a byte copy of the source) and `favicon-32.png` (the same bytes as the window's
     32 px PNG): the website's icon (`.claude/rules/web.md`).
 - It deletes PNGs of sizes it no longer makes. The same SVG gives the same bytes (git stays clean); a Qt
@@ -378,6 +382,14 @@ paths:
 - PNGs hold only `IHDR`, `pHYs`, `IDAT`, `IEND`: no text chunk with a name or a path (public repo).
 - `tests/test_icons.py` pins the sizes, formats, mask, accent colour and that all files come from one run;
   change its lists together with the generator's.
+  - Where no other file holds the same image (the app tile icon), "one run" is checked by pixels: `png_rgba()`
+    (zlib, the row filters undone; itself checked against the `.ico`'s bitmaps) reads the PNG, and `_shape_check()`
+    compares every pixel with the SVG's geometry (`viewBox`, the `<rect>` with its `rx`, the polyline's `points`
+    and `stroke-width`): distances to the rounded square and to the line say stroke colour, accent or transparent;
+    pixels within one image pixel of an edge are skipped. It also covers the window PNGs, so the byte chain to
+    the `.ico` and the MSIX logos starts at the current SVG.
+  - It models exactly today's shapes: one rounded `<rect>` and one polyline with round caps and joins. A new
+    element, a path or another cap or join makes it fail until `_shape_check()` models it too.
 
 ## Pitfalls
 - After renaming the distribution or a script, `uv run` (inexact sync) installs the new one next to the old

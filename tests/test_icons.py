@@ -5,8 +5,12 @@ Read with the standard library only (no Qt: on the Linux runner Qt needs system 
 
 from __future__ import annotations
 
+import itertools
+import math
 import re
 import struct
+import zlib
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -17,6 +21,7 @@ ICO = (ROOT / "packaging" / "windows" / "wholagged.ico").read_bytes()
 WINDOW_ICONS = ROOT / "src" / "wholagged" / "icons"
 STORE = ROOT / "packaging" / "windows" / "msix" / "Assets"
 WEB = ROOT / "web" / "public"  # the website's favicons (WL-84)
+TILE = ROOT / "packaging" / "store" / "AppTileIcon-300.png"  # the Store listing's app tile icon (WL-121)
 GUI = (ROOT / "src" / "wholagged" / "gui.py").read_text(encoding="utf-8")
 ACCENT = re.search(r'^ACCENT = "(#[0-9a-f]{6})"', GUI, re.MULTILINE)[1]
 
@@ -126,7 +131,7 @@ def png_chunks(data: bytes) -> list[bytes]:
 
 
 def all_pngs() -> list[tuple[str, bytes]]:
-    files = [*WINDOW_ICONS.glob("*.png"), *STORE.glob("*.png"), WEB / "favicon-32.png"]
+    files = [*WINDOW_ICONS.glob("*.png"), *STORE.glob("*.png"), WEB / "favicon-32.png", TILE]
     return [(path.name, path.read_bytes()) for path in files] + [("wholagged.ico 256 px", ico_images()[256])]
 
 
@@ -160,3 +165,121 @@ def test_the_website_favicons_are_the_app_icon():
     """The SVG is the source itself; the PNG is the window's 32 px icon, from the same run."""
     assert (WEB / "favicon.svg").read_text(encoding="utf-8") == SVG
     assert (WEB / "favicon-32.png").read_bytes() == (WINDOW_ICONS / "wholagged-32.png").read_bytes()
+
+
+def png_rgba(data: bytes) -> list[bytes]:
+    """The rows of a non-interlaced 8-bit RGBA PNG, R, G, B, A a pixel, with the PNG row filters undone."""
+    width, height = png_size(data)
+    assert data[28] == 0, "interlaced"  # IHDR: compression, filter method, then interlace
+    idat, at = b"", len(PNG_SIGNATURE)
+    while at < len(data):
+        length, kind = struct.unpack(">I4s", data[at : at + 8])
+        if kind == b"IDAT":
+            idat += data[at + 8 : at + 8 + length]
+        at += 12 + length
+    stride, rows = width * 4, []
+    expected = height * (stride + 1)  # each row: its filter byte, then the pixels
+    inflate = zlib.decompressobj()
+    raw = inflate.decompress(idat, expected)  # never more than the image can hold
+    assert len(raw) == expected and inflate.eof and not inflate.unconsumed_tail, "the image data has another size"
+    previous = bytearray(stride)
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, line = raw[start], bytearray(raw[start + 1 : start + 1 + stride])
+        assert kind <= 4, f"row {y}: filter {kind}"
+        for i in range(stride if kind else 0):
+            left = line[i - 4] if i >= 4 else 0
+            up = previous[i]
+            corner = previous[i - 4] if i >= 4 else 0
+            if kind == 1:
+                line[i] = (line[i] + left) & 0xFF
+            elif kind == 2:
+                line[i] = (line[i] + up) & 0xFF
+            elif kind == 3:
+                line[i] = (line[i] + (left + up) // 2) & 0xFF
+            else:  # 4: Paeth; ties go to left, then up, then the corner
+                guess = left + up - corner
+                near = min((abs(guess - left), 0, left), (abs(guess - up), 1, up), (abs(guess - corner), 2, corner))
+                line[i] = (line[i] + near[2]) & 0xFF
+        rows.append(bytes(line))
+        previous = line
+    return rows
+
+
+def test_the_store_tile_icon_is_300_px():
+    # Partner Center's 1:1 app tile icon for an app: 300 x 300 (box art and poster art are for games)
+    assert png_size(TILE.read_bytes()) == (300, 300)
+
+
+def _number(element: str, name: str) -> float:
+    return float(re.search(rf'<{element}\b[^>]*\s{name}="(\d+)"', SVG)[1])
+
+
+def _opaque(colour: str) -> tuple[int, ...]:
+    return (*(int(colour[i : i + 2], 16) for i in (1, 3, 5)), 255)
+
+
+def _shape_check(rows: list[bytes]) -> Counter[str]:
+    """Every pixel of an icon rendered over the whole image, against the SVG's own geometry.
+
+    The plate is a rounded square and the "w" a polyline with round caps and joins, so the distance from a pixel's
+    centre to each is plain geometry: a pixel well inside the stroke must be the stroke colour, one well inside the
+    plate the accent, and one outside both fully transparent. Pixels within one image pixel of an edge are skipped
+    (anti-aliasing). Returns how many pixels of each kind were checked; fails at the first wrong one.
+    """
+    view = float(re.search(r'viewBox="0 0 (\d+) \1"', SVG)[1])
+    left, top, width, height, radius = (_number("rect", name) for name in ("x", "y", "width", "height", "rx"))
+    points = [tuple(map(float, pair.split(","))) for pair in re.search(r'points="([^"]+)"', SVG)[1].split()]
+    half_stroke = _number("polyline", "stroke-width") / 2
+    stroke = _opaque(re.search(r'stroke="(#[0-9a-f]{6})"', SVG)[1])
+    accent = _opaque(ACCENT)
+    centre_x, centre_y = left + width / 2, top + height / 2
+    segments = [(x1, y1, x2 - x1, y2 - y1, (x2 - x1) ** 2 + (y2 - y1) ** 2) for (x1, y1), (x2, y2) in itertools.pairwise(points)]
+    scale = len(rows) / view
+    edge = 1 / scale  # one image pixel, in the view box's units
+    checked = Counter()
+    for row, line in enumerate(rows):
+        y = (row + 0.5) / scale
+        for column in range(len(rows)):
+            x = (column + 0.5) / scale
+            # signed distance to the rounded square: negative inside
+            dx, dy = abs(x - centre_x) - (width / 2 - radius), abs(y - centre_y) - (height / 2 - radius)
+            plate = math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - radius
+            # distance to the polyline's centre line
+            to_line = math.inf
+            for x1, y1, sx, sy, length2 in segments:
+                t = min(1.0, max(0.0, ((x - x1) * sx + (y - y1) * sy) / length2))
+                to_line = min(to_line, math.hypot(x - x1 - t * sx, y - y1 - t * sy))
+            if abs(plate) < edge or abs(to_line - half_stroke) < edge:
+                continue
+            kind = "stroke" if to_line < half_stroke else "plate" if plate < 0 else "outside"
+            pixel = tuple(line[column * 4 : column * 4 + 4])
+            want = {"stroke": stroke, "plate": accent}.get(kind)
+            assert (pixel[3] == 0) if want is None else (pixel == want), f"({column}, {row}) is {pixel}: {kind}"
+            checked[kind] += 1
+    return checked
+
+
+def test_the_store_tile_icon_is_the_svg_as_it_is_now():
+    """No other file is the icon at 300 px over the whole image, so its pixels are checked against the SVG's
+    geometry: a changed colour, corner radius, stroke width or point without a new generator run fails here."""
+    checked = _shape_check(png_rgba(TILE.read_bytes()))
+    assert min(checked["stroke"], checked["plate"], checked["outside"]) > 1000  # every part of the icon is seen
+
+
+@pytest.mark.parametrize("px", [16, 20, 24, 32, 40, 48, 64, 128, 256])
+def test_the_window_icons_are_the_svg_as_it_is_now(px):
+    # The 256 px one is also the .ico's and the MSIX's 256 px image (same bytes), so this ties that chain to the SVG.
+    assert sum(_shape_check(png_rgba((WINDOW_ICONS / f"wholagged-{px}.png").read_bytes())).values()) > 0
+
+
+@pytest.mark.parametrize("px", [16, 20, 24, 32, 40, 48, 64])
+def test_the_png_reader_gives_the_pixels_the_ico_bitmap_holds(px):
+    """The reader above against a format without filters or compression: the window's PNGs and the .ico's bitmaps
+    come from the same rendering, so their pixels are equal (BGRA bottom-up in the bitmap)."""
+    rows = png_rgba((WINDOW_ICONS / f"wholagged-{px}.png").read_bytes())
+    bitmap = ico_images()[px]
+    for y in range(px):
+        for x in range(px):
+            blue, green, red, alpha = bgra(bitmap, px, x, y)
+            assert tuple(rows[y][x * 4 : x * 4 + 4]) == (red, green, blue, alpha), (x, y)

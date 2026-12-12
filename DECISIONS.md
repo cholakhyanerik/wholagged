@@ -3,6 +3,22 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-13
+
+- **The Store's app tile icon fills its 300 × 300 image like `StoreLogo` (share 1.0), not with the medium tile's
+  margin (WL-121).** Microsoft Learn says the Store shows it in place of the package's image on Store pages, and the
+  package's `StoreLogo` is drawn edge to edge; the plate in `wholagged.svg` keeps its own 1/16 transparent margin.
+  The page names no rule on transparency or margins, so the transparent corners stay, as in every other logo.
+- **"Comes from the same run" is checked by pixels, not bytes (WL-121).** No other generated file is the icon at
+  300 px over the whole image, so the card's byte comparison has nothing to compare with. The test decodes the PNG
+  with zlib (no Qt on the Linux runner) and checks every pixel against the SVG's geometry, skipping anti-aliased
+  edges; the decoder is checked against the `.ico`'s uncompressed bitmaps. A first version probed eight points, and
+  the review showed it missed a changed corner radius, stroke width or point; the whole-image check catches a
+  change of 2 view units in each. It covers the window PNGs too (about 0.3 s in all), which nothing compared with
+  the SVG before.
+- **The upload is noted in each listing's intro, not as a `## Field`.** `test_store_listing.py` treats every
+  `## ` heading as a text field to paste, and the image is a file, not text.
+
 ## 2026-12-12
 
 - **The Store screenshots are the whole window at twice its size, 1520 × 1720 (WL-120).** Partner Center takes

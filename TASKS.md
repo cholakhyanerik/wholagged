@@ -35,15 +35,8 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-121 · Store app tile icon (300 × 300) from the icon source
-`docs` · `P1` · `XS` · STORE · depends on: —
-Split from WL-85. For an app (not a game) Partner Center's Store logos are a 1:1 app tile icon, 300 × 300,
-"strongly recommended" (it replaces the package's icon on Store pages); box art and poster art are for games.
-- [ ] `make_icons.py` writes `packaging/store/AppTileIcon-300.png` from `packaging/icon/wholagged.svg`;
-      `test_icons.py` pins its size and that it comes from the same run
-
 ### WL-117 · First Store submission
-`chore` · `P1` · `S` · STORE · depends on: WL-121
+`chore` · `P1` · `S` · STORE · depends on: —
 The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
 draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
 guides and fills in the texts.
@@ -54,7 +47,8 @@ guides and fills in the texts.
       green); *Submission options*: why the app needs `runFullTrust` (a restricted capability): a desktop
       program that pings and reads the routing table
 - [ ] *Store listings* in en, hy and ru from `packaging/store/` (WL-119 to WL-121): the texts, the four
-      screenshots of `screenshots/<language>/` with their captions, then submit for certification
+      screenshots of `screenshots/<language>/` with their captions, `AppTileIcon-300.png` as the 1:1 app tile
+      icon under *Store logos*, then submit for certification
 
 ### WL-130 · A test that the Store screenshots show the current texts
 `test` · `P2` · `XS` · STORE · depends on: —
@@ -245,7 +239,7 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
       folder (beside the exe in the installed package; `make_msix.py`'s `LICENSES`)
 
 ### WL-122 · Store hero image (16:9) from the icon source
-`ux` · `P3` · `XS` · STORE · depends on: WL-121
+`ux` · `P3` · `XS` · STORE · depends on: —
 Partner Center recommends a 16:9 "super hero art" (1920 × 1080 PNG) for every app: the main image at the top of
 the listing on Windows 10. It must not hold the product's name or other text (Microsoft Learn, WL-119).
 - [ ] `make_icons.py` renders it from `packaging/icon/wholagged.svg` on the accent colour (no text), into

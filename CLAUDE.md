@@ -45,7 +45,8 @@ packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged
                       version, license; the code inside Qt);
                       install_test.ps1 installs and runs it (CI runner only)
 packaging/store/      the Store listing pasted into Partner Center: en-us.md (source), hy-am.md, ru-ru.md; screenshots/
-                      (make_screenshots.py draws the real window on FakeNet runs, in each language)
+                      (make_screenshots.py draws the real window on FakeNet runs, in each language);
+                      AppTileIcon-300.png, the Store logo (make_icons.py)
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json,
                package.json + package-lock.json (Wrangler, pinned)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)

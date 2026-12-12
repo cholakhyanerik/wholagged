@@ -109,8 +109,10 @@ paths:
 - `test_icons.py` reads the generated icon files with the standard library (no Qt): the `.ico`'s sizes and
   formats (bitmaps with a real AND mask below 256 px, PNG at 256), the window PNGs named by their size, the
   MSIX logos' sizes, that the plate is `gui.ACCENT` (read from the source text), that the PNGs hold image
-  chunks only, and that every file comes from one generator run (equal sizes are equal bytes). Its lists
-  change together with `packaging/icon/make_icons.py`.
+  chunks only, and that every file comes from one generator run (equal sizes are equal bytes). The Store's app
+  tile icon has no twin, so `png_rgba()` decodes it and `_shape_check()` compares every pixel with the SVG's
+  geometry, for the window PNGs too (`packaging.md`, App icon). Its lists change together with
+  `packaging/icon/make_icons.py`.
 - `test_workflows.py` reads `.github/workflows/*.yml` as text (no YAML parser in the standard library):
   `_scripts()` collects each `run:` script, inline or block, so a `${{ }}` pasted into one fails. It checks
   the ci-workflow skill's rules in every workflow and the Store workflow's triggers and secrets.

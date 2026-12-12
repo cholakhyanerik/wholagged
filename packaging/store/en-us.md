@@ -2,6 +2,8 @@
 
 The listing for Partner Center → wholagged → Store listings → English. Paste each block, as it is, into the field
 its heading names. "What's new in this version" stays empty for the first submission.
+Under *Store logos*, upload `AppTileIcon-300.png` from this folder as the 1:1 app tile icon (`packaging/icon/make_icons.py`
+makes it); box art and poster art are for games, so leave them empty.
 
 ## Description
 
