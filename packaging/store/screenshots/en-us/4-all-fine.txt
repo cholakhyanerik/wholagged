@@ -1,0 +1,47 @@
+wholagged
+ՀԱՅ
+РУС
+ENG
+Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?
+Check again
+Done
+NETWORK IS FINE
+The network is fine, and Valve is answering too
+The internet, DNS, Steam and Valve's game network all answer. If Dota still says "Searching for Game Coordinator", the problem is probably on your computer or in the Steam client.
+What to do
+Quit Steam completely (Steam → Exit) and open it again
+Dota 2 → Properties → Installed Files → Verify integrity of game files
+Dota 2 → Properties → clear the Launch Options
+Allow steam.exe and dota2.exe through Windows Firewall
+Turn off your VPN if it's on
+1. Home network (router)
+The router answers: 2 ms, loss 0%, jitter <1 ms
+OK
+Details ▸
+2. Internet connection
+The internet works (3/3, 12 ms)
+OK
+Details ▸
+3. DNS
+All addresses resolved (4 ms)
+OK
+Details ▸
+4. Steam Web API
+The Steam Web API answered (120 ms, login servers: 5)
+OK
+Details ▸
+5. Steam login servers
+Steam login servers are reachable (4/4, median 35 ms)
+OK
+Details ▸
+6. Dota 2 Game Coordinator
+The Dota GC is answering (120 ms, version 7001)
+OK
+Details ▸
+7. Valve's game network
+Best: Vienna, 47 ms, loss 0%
+OK
+Details ▸
+Copy report
+steamstat.us
+Outage reports

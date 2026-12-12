@@ -5,6 +5,27 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-13
 
+- **WL-130 went before WL-117, the top card.** WL-117 is done in Partner Center with the owner's login, so this
+  session can't do it alone; as with WL-15 (the owner's PyPI account), it waits for the owner while the next ready
+  card is done. It stays first in To Do.
+- **The screenshots' texts are a readable `.txt` per image, not a hash (WL-130).** The card asked for "a small text
+  fingerprint". A list of lines shows in the diff which text changed, and a failing test shows it too; the files
+  are a few KB and hold only catalogue text and FakeNet's offline results.
+- **The list is every text of the finished window, not only the verdict and the summaries the card named.** A
+  changed row title, status word or button label leaves an old screenshot as surely. The footer's buttons are in it
+  although scrolled out of view (Qt can't tell the test what is visible without fonts), so a change to them asks
+  for a run that leaves the PNGs byte-identical; the version label is left out, or every release would.
+- **`_texts()` is checked against the real window when the script runs and in `test_gui.py`**, since it mirrors
+  `gui.py` by hand: the script stops on any visible label or button it doesn't list, or any line the window
+  doesn't hold. The review showed that the script's check alone let a changed label in `gui.py` pass every test,
+  so the window test (Windows, like every `test_gui.py` test until WL-92) runs the same comparison for all twelve
+  screenshots.
+- **The texts are Windows' on every runner: the run pins `sys.platform` to `win32`.** The Store sells the Windows
+  app; today only `advice.cert_macos_python` reads the platform, and WL-40 will add more (its card now says so).
+- **No GitHub release for 0.9.18.** Nothing in the package changed (a test, the screenshot script and its texts),
+  so it is tagged in git like WL-116 and WL-106, which saves the release and Store workflows' minutes; 0.9.17 is
+  the release of today's code.
+
 - **The Store's app tile icon fills its 300 × 300 image like `StoreLogo` (share 1.0), not with the medium tile's
   margin (WL-121).** Microsoft Learn says the Store shows it in place of the package's image on Store pages, and the
   package's `StoreLogo` is drawn edge to edge; the plate in `wholagged.svg` keeps its own 1/16 transparent margin.

@@ -1,0 +1,47 @@
+wholagged
+ՀԱՅ
+РУС
+ENG
+Ստուգում է Dota 2-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից
+Նորից ստուգել
+Պատրաստ է
+ՑԱՆՑԸ ԿԱՐԳԻՆ Է
+Ցանցը կարգին է, Valve-ն էլ պատասխանում է
+Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են։ Եթե Dota-ն դեռ գրում է «Searching for Game Coordinator», խնդիրը հավանաբար համակարգչում կամ Steam client-ում է։
+Ինչ անել
+Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր
+Dota 2 → Properties → Installed Files → Verify integrity of game files
+Dota 2 → Properties → ջնջիր Launch options-ը
+Windows Firewall-ում թույլատրիր steam.exe-ն և dota2.exe-ն
+Անջատիր VPN-ը, եթե միացված է
+1. Տնային ցանց (router)
+Router-ը պատասխանում է՝ 2 ms, կորուստ 0%, jitter <1 ms
+Կարգին է
+Մանրամասներ ▸
+2. Internet կապ
+Internet-ն աշխատում է (3/3, 12 ms)
+Կարգին է
+Մանրամասներ ▸
+3. DNS
+Բոլոր հասցեները լուծվեցին (4 ms)
+Կարգին է
+Մանրամասներ ▸
+4. Steam Web API
+Steam Web API-ն պատասխանեց (120 ms, 5 login սերվեր)
+Կարգին է
+Մանրամասներ ▸
+5. Steam login սերվերներ
+Steam-ի login սերվերները հասանելի են (4/4, մեդիան 35 ms)
+Կարգին է
+Մանրամասներ ▸
+6. Dota 2 Game Coordinator
+Dota GC-ն պատասխանում է (120 ms, version 7001)
+Կարգին է
+Մանրամասներ ▸
+7. Valve-ի խաղային ցանց
+Լավագույնը՝ Vienna, 47 ms, կորուստ 0%
+Կարգին է
+Մանրամասներ ▸
+Պատճենել report-ը
+steamstat.us
+Ուրիշների բողոքները

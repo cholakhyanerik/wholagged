@@ -212,7 +212,8 @@ def test_the_script_makes_screenshots_for_every_listing_language():
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_listing_has_its_screenshots_in_partner_centers_size(language):
     folder = SCREENSHOTS / language
-    assert sorted(p.name for p in folder.iterdir()) == sorted(shots.file_names()), "run make_screenshots.py"
+    expected = [*shots.file_names(), *map(shots.texts_file, shots.file_names())]  # each image and its texts
+    assert sorted(p.name for p in folder.iterdir()) == sorted(expected), "run make_screenshots.py"
     for name in shots.file_names():
         width, height = _png_size(folder / name)
         assert width >= SCREENSHOT_MIN[0] and height >= SCREENSHOT_MIN[1], name
@@ -233,6 +234,29 @@ def test_the_screenshots_hold_image_chunks_only(language):
                 assert at == len(data), f"{image.name}: bytes after IEND"
         assert set(kinds) <= {b"IHDR", b"pHYs", b"IDAT", b"IEND"}, (image.name, kinds)
         assert kinds[0] == b"IHDR" and kinds[-1] == b"IEND", image.name
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_screenshots_show_the_current_texts(language):
+    """The texts make_screenshots.py wrote next to each image against the same scenario run now on FakeNet: a changed
+    verdict, advice, summary or window label without new screenshots fails here (WL-130). Read with universal line
+    ends, as git checks text files out with CRLF on Windows."""
+    for image, breaks in zip(shots.file_names(), shots.SCENARIOS.values(), strict=True):
+        written = (SCREENSHOTS / language / shots.texts_file(image)).read_text(encoding="utf-8")
+        now = shots.window_texts(shots.LANGUAGES[language], breaks)
+        assert written.removesuffix("\n").split("\n") == now, f"{language}/{image}: run make_screenshots.py"
+
+
+def test_the_screenshot_texts_follow_the_catalogue(monkeypatch):
+    """The check above sees a changed text: one verdict word changed in the catalogue changes the texts."""
+    monkeypatch.setattr(wholagged.i18n, "_catalogues", {})  # the cache is a module global, as in test_i18n.py
+    monkeypatch.setattr(wholagged.i18n, "_language", "ru")  # neither the default nor the one asked for below
+    breaks = shots.SCENARIOS["valve"]
+    before = shots.window_texts("en", breaks)
+    monkeypatch.setitem(_messages("en-us"), "verdict.valve.headline", "Changed")
+    after = shots.window_texts("en", breaks)
+    assert "Changed" in after and "Changed" not in before
+    assert wholagged.i18n.get_language() == "ru"  # window_texts() puts the language back
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

@@ -247,7 +247,8 @@ tests/
   test_packaging.py   зависимости остаются на проверенной версии Qt
   test_windows_build.py сборка для Windows: две её программы, что в неё не входит, группа build
   test_msix.py        пакет для Microsoft Store: его манифест, разрешения (capabilities), логотипы, тексты лицензий и NOTICES.txt
-  test_store_listing.py описание приложения в Microsoft Store: ограничения и правила магазина, одна и та же структура на всех языках
+  test_store_listing.py описание приложения в Microsoft Store: ограничения и правила магазина, одна и та же структура на всех языках,
+                      и скриншоты с актуальными текстами
   test_workflows.py   workflow-файлы GitHub Actions: закреплённые версии actions, никаких секретов в скриптах
   test_icons.py       файлы иконок: их размеры, форматы и цвет
   test_i18n.py        поиск переводов, плейсхолдеры и запасные языки (fallback)

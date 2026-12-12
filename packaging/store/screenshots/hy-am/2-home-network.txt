@@ -1,0 +1,58 @@
+wholagged
+ՀԱՅ
+РУС
+ENG
+Ստուգում է Dota 2-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից
+Նորից ստուգել
+Պատրաստ է
+ՔՈ ԿՈՂՄԻՑ
+Խնդիրը սկսվում է տանը՝ քո համակարգչի և router-ի միջև
+Մինչև Valve-ի relay սերվերները կորչում է փաթեթների մոտ 30%-ը։ Հենց սա է բերում lag-ի, disconnect-ի և GC-ի հետ կապի կորստի։ Ping-ը մինչև router-ը նույնպես վատ է, ուրեմն խնդիրը սկսվում է դեռ տանը. ամենից հաճախ պատճառը Wi-Fi-ն է, cable-ը կամ հենց router-ը։ Եթե համակարգիչդ միացված է անմիջապես provider-ի cable-ին, առանց քո router-ի, ապա պատճառը provider-ի առաջին hop-ն է։
+Ինչ անել
+Եթե Wi-Fi ես, փորձիր cable-ով կամ ավելի մոտ router-ին
+Վերագործարկիր router-ը
+Փակիր download-ները, torrent-ները, stream-ները
+Անջատիր VPN-ը, եթե միացված է
+Եթե cable-ով էլ է նույնը, Սեղմիր «Պատճենել report-ը» և ուղարկիր provider-ի support-ին. դա փաստ է, ոչ թե գանգատ
+1. Տնային ցանց (router)
+Packet loss արդեն մինչև router-ը՝ 20%
+Ուշադրություն
+Մանրամասներ ▾
+Router՝ 192.168.1.1
+10 ping, կորուստ 20%, միջինը 2 ms, jitter <1 ms
+2. Internet կապ
+Internet-ն աշխատում է (3/3, 12 ms)
+Կարգին է
+Մանրամասներ ▸
+3. DNS
+Բոլոր հասցեները լուծվեցին (4 ms)
+Կարգին է
+Մանրամասներ ▸
+4. Steam Web API
+Steam Web API-ն պատասխանեց (120 ms, 5 login սերվեր)
+Կարգին է
+Մանրամասներ ▸
+5. Steam login սերվերներ
+Steam-ի login սերվերները հասանելի են (4/4, մեդիան 35 ms)
+Կարգին է
+Մանրամասներ ▸
+6. Dota 2 Game Coordinator
+Dota GC-ն պատասխանում է (120 ms, version 7001)
+Կարգին է
+Մանրամասներ ▸
+7. Valve-ի խաղային ցանց
+Packet loss 30%. կապն անկայուն է
+Ուշադրություն
+Մանրամասներ ▾
+Vienna (vie) — 47 ms
+Frankfurt (fra) — 52 ms
+Stockholm (sto) — 58 ms
+Dubai (dxb) — 71 ms
+Singapore (sgp) — 160 ms
+Պատասխանեց 5/5 relay
+Vienna: 10 ping, կորուստ 30%, միջինը 47 ms, jitter <1 ms
+Frankfurt: 10 ping, կորուստ 30%, միջինը 52 ms, jitter <1 ms
+Stockholm: 10 ping, կորուստ 30%, միջինը 58 ms, jitter <1 ms
+Պատճենել report-ը
+steamstat.us
+Ուրիշների բողոքները

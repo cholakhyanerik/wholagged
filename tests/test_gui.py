@@ -7,8 +7,11 @@ libraries (`libegl1`, `libxkbcommon0`) that CI doesn't install yet (WL-92).
 
 from __future__ import annotations
 
+import importlib.util
 import re
 import sys
+from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -231,3 +234,22 @@ def test_a_new_run_starts_clean_in_the_language_shown(window, net):
         assert (row.summary.text(), row.state.text(), row.details.text()) == (EN[spec.hint_key], "", "")
         assert row.toggle.isHidden()
     assert (window.run_btn.text(), window.status_lbl.text()) == (EN["gui.running"], "")
+
+
+# The Store screenshots' texts (WL-130): make_screenshots._texts() lists this window's texts by hand, and the committed
+# .txt files are checked against it on every runner (test_store_listing.py). Here it is checked against the window.
+_shots_spec = importlib.util.spec_from_file_location(
+    "make_screenshots", Path(__file__).parents[1] / "packaging" / "store" / "make_screenshots.py"
+)
+shots = importlib.util.module_from_spec(_shots_spec)
+_shots_spec.loader.exec_module(shots)
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+@pytest.mark.parametrize("scenario", shots.SCENARIOS)
+def test_the_store_screenshot_texts_are_what_the_window_shows(window, monkeypatch, language, scenario):
+    """A label the window gained, lost or took from another key fails here, not only when the script runs."""
+    _switch(window, language)
+    results, made = shots._run(monkeypatch, shots.SCENARIOS[scenario])
+    _finish(window, results, made)
+    assert Counter(shots._widget_texts(window)) == Counter(shots._texts(results, made))

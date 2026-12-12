@@ -363,6 +363,26 @@ paths:
 - The `## Screenshot captions` field of each listing has one line per image, in file order (200 characters each).
   A new scenario needs its line in all three listings. `test_store_listing.py` loads the script without Qt (it
   imports `gui` inside its functions), and checks the folders, names, PNG sizes and captions.
+- Stale images (WL-130): next to each PNG the script writes `<n>-<scenario>.txt`, the window's texts one per line
+  (`_texts()`: header, verdict, every row with its open details, the footer's buttons; never the version label).
+  `test_the_screenshots_show_the_current_texts` makes them again without Qt (`window_texts()`) and says "run
+  make_screenshots.py" when a verdict, advice, summary, label or FakeNet result changed. So a text change in
+  `locales/` usually means running the script (Windows) in the same task; the PNGs of untouched scenarios stay
+  byte-identical.
+  - `_texts()` mirrors `gui.py` by hand, so it is compared with the real window's visible labels and buttons
+    (`_widget_texts()`; rich text through `QTextDocument.toRawText()`, which keeps a no-break space) by `_shot()`,
+    which stops with "update _texts()", and by `test_gui.py` for every language and scenario (Windows), so a
+    changed label in `gui.py` fails a test too. A new label in the window needs its line there. It lists
+    scrolled-out widgets too (the footer): their change asks for a run that leaves the PNGs as they were.
+  - Never edit a `.txt` by hand to make the test pass: the PNG beside it would keep the old text.
+  - Files of a removed scenario are deleted only after all of a listing's shots worked, so a stopped run leaves
+    the old ones in place.
+  - The run pins `sys.platform` to `win32` (`_run()`): the Store's screenshots are the Windows app, and the test
+    runs on the Linux runner too. Per-platform advice must read `sys.platform` for the pin to hold (WL-40). A
+    module first imported inside the run that reads the platform at import would stay set up for Windows in that
+    test process: import such modules at the top.
+  - The `.txt` files are written with LF; git checks them out with CRLF on Windows (`core.autocrlf`), so the test
+    reads them with universal line ends.
 
 ## App icon (WL-76)
 - `packaging/icon/wholagged.svg` is the one source: a white "w" (a ping graph) on an accent `#c8402e`

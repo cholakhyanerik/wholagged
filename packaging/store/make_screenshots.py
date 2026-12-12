@@ -9,12 +9,17 @@ size, 1520 × 1720 pixels: Partner Center takes desktop screenshots of 1366 × 7
 top of the window, in the top two thirds the Store asks for. Nothing is drawn on top of the window (no logo, no
 marketing text: the Store's rules). The captions are the `## Screenshot captions` field of each listing, one line
 per PNG in this order (`tests/test_store_listing.py`).
+
+Next to each PNG it writes `<n>-<scenario>.txt`, the window's texts one per line (WL-130), after checking them
+against the window's own labels and buttons. The test makes them again without Qt and fails when a verdict, advice,
+summary or label changed since the screenshots were made.
 """
 
 from __future__ import annotations
 
 import os
 import sys
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -25,8 +30,12 @@ OUT = ROOT / "packaging" / "store" / "screenshots"  # under ROOT also through a 
 if str(ROOT / "tests") not in sys.path:
     sys.path.append(str(ROOT / "tests"))  # FakeNet; last, so nothing there shadows the standard library
 
-# No Qt at import: tests/test_store_listing.py reads SCENARIOS and LANGUAGES on the Linux runner too.
-from wholagged import checks, i18n, verdict
+# No Qt at import: tests/test_store_listing.py reads SCENARIOS and LANGUAGES, and calls window_texts(), on the
+# Linux runner too.
+from wholagged import APP_NAME, __version__, checks, i18n, verdict
+from wholagged.i18n import render, t
+from wholagged.locales import LANGUAGE_LABELS
+from wholagged.models import CheckResult, Status, Verdict
 
 from fakes import FakeNet
 
@@ -68,15 +77,83 @@ def file_names() -> list[str]:
     return [f"{n}-{name}.png" for n, name in enumerate(SCENARIOS, 1)]
 
 
+def texts_file(image: str) -> str:
+    """The name of the file that lists an image's texts (WL-130): `1-provider.png` → `1-provider.txt`."""
+    return image.removesuffix(".png") + ".txt"
+
+
+def _run(mp: pytest.MonkeyPatch, breaks: Callable[[FakeNet], None]) -> tuple[dict[str, CheckResult], Verdict]:
+    """A finished run of one scenario on FakeNet, read as on Windows: the Store's screenshots are of the Windows app,
+    so per-platform advice must come out the same on the Linux runner."""
+    net = FakeNet().install(mp)
+    breaks(net)
+    mp.setattr(sys, "platform", "win32")
+    results = checks.run_checks()
+    return results, verdict.decide(results)
+
+
+def _details_open(res: CheckResult) -> bool:
+    return bool(res.details) and res.status in (Status.WARN, Status.FAIL)  # gui.CheckRow.set_result()
+
+
+def _texts(results: dict[str, CheckResult], made: Verdict) -> list[str]:
+    """Every text of the finished window in the current language, one line each, top to bottom: what the
+    screenshot shows, and the footer below it (scrolled out of view) but for the version, which every release
+    changes. `_shot()` and `tests/test_gui.py` check it against the window's own widgets, so it can't miss a label
+    the window gained. Never edit the `.txt` files by hand: the PNGs beside them would stay as they were."""
+    texts = [APP_NAME, *(LANGUAGE_LABELS[code] for code in i18n.LANGUAGES)]  # the switcher, in gui's order
+    texts += [t("app.subtitle"), t("gui.run_again"), t("gui.ready")]
+    texts += [t(f"side.{made.side}.chip"), render(made.headline), render(made.explanation), t("report.advice")]
+    texts += [render(advice) for advice in made.advice]
+    for n, spec in enumerate(checks.CHECKS, 1):
+        res = results[spec.key]
+        texts += [f"{n}. {spec.title}", render(res.summary), t(f"status.{res.status}")]
+        if res.details:
+            texts.append(f"{t('gui.details')} {'▾' if _details_open(res) else '▸'}")  # gui._details_label()
+        if _details_open(res):
+            texts += [render(line) for line in res.details]
+    texts += [t("gui.copy_report"), "steamstat.us", t("gui.outage_reports")]
+    return [line for text in texts for line in text.split("\n")]
+
+
+def window_texts(language: str, breaks: Callable[[FakeNet], None]) -> list[str]:
+    """The texts of one scenario's screenshot, made now without Qt: tests/test_store_listing.py compares them with
+    the file written next to the image, so a changed text without new screenshots fails there."""
+    before = i18n.get_language()
+    try:
+        with pytest.MonkeyPatch.context() as mp:
+            i18n.set_language(language)
+            return _texts(*_run(mp, breaks))
+    finally:
+        i18n.set_language(before)
+
+
+def _widget_texts(win) -> list[str]:
+    """What the window's labels and buttons hold, one line each; rich text (the advice list) as its raw text, which
+    keeps a no-break space (`toPlainText()` turns it into a plain one) and ends each paragraph with U+2029."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QTextDocument
+    from PySide6.QtWidgets import QAbstractButton, QLabel
+
+    lines = []
+    for widget in [*win.findChildren(QLabel), *win.findChildren(QAbstractButton)]:
+        text = widget.text()
+        if not widget.isVisibleTo(win) or not text or text == f"v{__version__}":
+            continue
+        if isinstance(widget, QLabel) and widget.textFormat() == Qt.TextFormat.RichText:
+            document = QTextDocument()
+            document.setHtml(text)
+            text = document.toRawText().replace(" ", "\n").replace(" ", "\n")
+        lines += text.split("\n")
+    return lines
+
+
 def _shot(app, language: str, breaks: Callable[[FakeNet], None], path: Path) -> None:
     from wholagged import gui
     with pytest.MonkeyPatch.context() as mp:
-        net = FakeNet().install(mp)
-        breaks(net)
         mp.setattr(gui.CheckWorker, "start", lambda self: None)  # start() sets the window up, runs nothing
         i18n.set_language(language)
-        results = checks.run_checks()
-        made = verdict.decide(results)
+        results, made = _run(mp, breaks)
         win = gui.MainWindow()
         win.show()
         win.start()
@@ -86,10 +163,15 @@ def _shot(app, language: str, breaks: Callable[[FakeNet], None], path: Path) -> 
         win._on_all_done(results, made)
         app.processEvents()
         image = win.grab().toImage()
+        texts, shown = _texts(results, made), _widget_texts(win)
         win.close()
         win.deleteLater()
+    if sorted(shown) != sorted(texts):
+        unknown, gone = Counter(shown) - Counter(texts), Counter(texts) - Counter(shown)
+        raise SystemExit(f"{path.name}: update _texts(): the window holds {sorted(unknown)}, not {sorted(gone)}")
     if not image.save(str(path), "PNG", 0):  # 0: the smallest file
         raise SystemExit(f"could not write {path}")
+    path.with_name(texts_file(path.name)).write_text("\n".join(texts) + "\n", encoding="utf-8", newline="\n")
 
 
 def main() -> int:
@@ -110,11 +192,14 @@ def main() -> int:
         for listing, language in LANGUAGES.items():
             folder = OUT / listing
             folder.mkdir(parents=True, exist_ok=True)
-            for old in folder.glob("*.png"):  # a renamed or removed scenario leaves no stale image
-                old.unlink()
             for name, (_, breaks) in zip(file_names(), SCENARIOS.items(), strict=True):
                 _shot(app, language, breaks, folder / name)
                 print(folder.relative_to(ROOT) / name)
+            # Only after every shot of the listing worked: a run stopped by _shot() leaves the old files in place.
+            keep = {*file_names(), *map(texts_file, file_names())}
+            for old in [*folder.glob("*.png"), *folder.glob("*.txt")]:  # a renamed or removed scenario's files
+                if old.name not in keep:
+                    old.unlink()
     finally:
         i18n.set_language(language_before)
     return 0

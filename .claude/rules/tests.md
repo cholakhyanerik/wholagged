@@ -19,6 +19,8 @@ paths:
 - `net.ping_timeouts` records `(ip, timeout_ms)` of every ping. `net.clock` is installed as
   `icmp._monotonic`: a router ping adds its reply time (its timeout when lost), a sleep its seconds; other
   pings add nothing. Unit tests of `ping_series` script `icmp._monotonic` instead; it is read before the gap.
+- FakeNet's answers show up in the Store screenshots and their `.txt` files (`packaging/store/make_screenshots.py`):
+  a change to its defaults fails `test_store_listing.py` until the script runs again (Windows).
 - FakeNet's router answers cleanly by default, so the verdict uses it (WL-52): slow / jittery relays give
   `past_router` and no internet gives `isp_down`. Lossy relays need `loss_every = 3` (30 %) or more for
   `past_router`; the usual `loss_every = 4` (20 %) is under `_router_would_show()`'s limit and keeps the old
@@ -53,7 +55,9 @@ paths:
   `_on_all_done`) as the worker's signals would; `CheckWorker.start` is replaced by a no-op, so `start()`
   runs no thread and no network. Windows only until WL-92: on the Linux runner Qt lacks system libraries
   and may abort the process instead of raising. Compare with the real catalogues (`EN`, `HY`), and check
-  that no Armenian letter is left in any label or button but the switcher's (`_armenian()`).
+  that no Armenian letter is left in any label or button but the switcher's (`_armenian()`). It also loads
+  `make_screenshots.py` and checks, for every language and scenario, that `_texts()` is what the window holds
+  (`_widget_texts()`), so a changed label in `gui.py` stales the Store screenshots' texts visibly (WL-130).
 - `test_claude_hooks.py` tests the guard hook and the SessionStart task line (with a scratch `TASKS.md`);
   `test_claude_md.py` checks CLAUDE.md and `.claude/rules/`.
 - `test_docs.py` keeps README commands to its reviewed lists (`ALLOWED`, `HARMLESS`); every list entry
@@ -81,7 +85,9 @@ paths:
   (`.claude/rules/packaging.md`). It also loads `packaging/store/make_screenshots.py` with `importlib` (no Qt at
   import, so on Linux too) and checks `screenshots/<language>/` against its `file_names()`: PNG sizes from the
   IHDR chunk, image chunks only (IHDR, pHYs, IDAT, IEND, nothing after IEND, as `test_icons.py` does for the
-  icons), and a caption per image. Nothing checks yet that the images show the current texts (WL-130).
+  icons), and a caption per image. Each image's `.txt` must equal `window_texts()` run now on FakeNet, so a changed
+  text or FakeNet result without new screenshots fails ("run make_screenshots.py"; `packaging.md`). A test that
+  patches a catalogue entry resets `i18n._catalogues` too, as `test_i18n.py`'s fixture does.
 - `test_msix.py` loads `packaging/windows/make_msix.py` with `importlib` and needs no Windows SDK: it parses the
   filled-in manifest (capabilities, entry point, alias, tiles, languages, MinVersion, escaping), checks the logos
   and `priconfig.xml`, and runs `main()` on a fake build folder with `sdk_tool` / `run` replaced (the layout,

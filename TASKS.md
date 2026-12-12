@@ -47,16 +47,8 @@ guides and fills in the texts.
       green); *Submission options*: why the app needs `runFullTrust` (a restricted capability): a desktop
       program that pings and reads the routing table
 - [ ] *Store listings* in en, hy and ru from `packaging/store/` (WL-119 to WL-121): the texts, the four
-      screenshots of `screenshots/<language>/` with their captions, `AppTileIcon-300.png` as the 1:1 app tile
-      icon under *Store logos*, then submit for certification
-
-### WL-130 · A test that the Store screenshots show the current texts
-`test` · `P2` · `XS` · STORE · depends on: —
-Found in the WL-120 review: a change to a verdict text in `locales/*.py` or to a check's summary leaves the PNGs
-in `packaging/store/screenshots/` stale while every test stays green, and WL-117 would upload old text.
-- [ ] `make_screenshots.py` also writes a small text fingerprint per language and scenario (the verdict's headline,
-      explanation and advice, and each row's summary, rendered); `test_store_listing.py` rebuilds it without Qt on
-      FakeNet and fails with "run make_screenshots.py" when it differs
+      screenshots of `screenshots/<language>/` (the PNGs, not the `.txt` files beside them) with their
+      captions, `AppTileIcon-300.png` as the 1:1 app tile icon under *Store logos*, then submit for certification
 
 ### WL-129 · Qt's part claims only the Qt files whose third-party code was reviewed
 `security` · `P2` · `XS` · STORE · depends on: —
@@ -120,6 +112,8 @@ window (WL-31 review).
 ### WL-40 · Per-platform advice (Windows / macOS / Linux)
 `feature` · `P2` · `S` · XPLAT · depends on: WL-24
 - [ ] firewall, DNS-flush, adapter and process-name tips have macOS and Linux variants; tests per platform
+- [ ] the variant is chosen from `sys.platform` (like `advice.cert_macos_python`), which the Store screenshots'
+      texts pin to `win32` (`make_screenshots._run()`), so they stay the Windows app's on every runner
 - [ ] README known issue "Advice is Windows-specific" removed
 
 ### WL-107 · macOS: pick the language from the system settings, not only from `LANG`

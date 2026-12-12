@@ -1,0 +1,46 @@
+wholagged
+ՀԱՅ
+РУС
+ENG
+Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?
+Check again
+Done
+VALVE'S SIDE
+The problem is most likely on Valve's side
+Your connection gets through to Valve's servers, but Valve returns an error or the Dota GC isn't answering. There's nothing to fix on your side.
+What to do
+Open steamstat.us and look at the Dota 2 Game Coordinator line; if it's red there too, just wait
+Valve usually fixes it within a few minutes to an hour
+This often happens in the first hour after a patch
+1. Home network (router)
+The router answers: 2 ms, loss 0%, jitter <1 ms
+OK
+Details ▸
+2. Internet connection
+The internet works (3/3, 12 ms)
+OK
+Details ▸
+3. DNS
+All addresses resolved (4 ms)
+OK
+Details ▸
+4. Steam Web API
+The Steam Web API answered (120 ms, login servers: 5)
+OK
+Details ▸
+5. Steam login servers
+Steam login servers are reachable (4/4, median 35 ms)
+OK
+Details ▸
+6. Dota 2 Game Coordinator
+The Dota GC isn't answering (success = false)
+Not working
+Details ▾
+Checked indirectly through the Web API; to be fully sure, look at steamstat.us
+7. Valve's game network
+Best: Vienna, 47 ms, loss 0%
+OK
+Details ▸
+Copy report
+steamstat.us
+Outage reports

@@ -244,7 +244,8 @@ tests/
   test_packaging.py   dependency-ները մնում են Qt-ի ստուգված տարբերակի վրա
   test_windows_build.py Windows build-ը՝ նրա երկու ծրագրերը, ինչ է դուրս թողնում, build խումբը
   test_msix.py        Microsoft Store-ի package-ը՝ նրա manifest-ը, capability-ները, logo-ները, license-ների տեքստերը և NOTICES.txt-ը
-  test_store_listing.py Microsoft Store-ի listing-ը՝ Store-ի սահմանափակումներն ու կանոնները, նույն կառուցվածքը բոլոր լեզուներով
+  test_store_listing.py Microsoft Store-ի listing-ը՝ Store-ի սահմանափակումներն ու կանոնները, նույն կառուցվածքը բոլոր լեզուներով,
+                      և screenshot-ները, որոնք ցույց են տալիս ընթացիկ տեքստերը
   test_workflows.py   GitHub Actions-ի workflow-ները՝ ամրագրված տարբերակով action-ներ, ոչ մի secret script-ում
   test_icons.py       icon-ի ֆայլերը՝ նրանց չափերը, ձևաչափերը և գույնը
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ

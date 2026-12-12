@@ -1,0 +1,56 @@
+wholagged
+ՀԱՅ
+РУС
+ENG
+Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?
+Check again
+Done
+PROVIDER / ROUTE
+The trouble is on the provider's side, not in your home network
+About 30% of packets get lost on the way to Valve's relay servers. That's exactly what causes lag, disconnects and losing the connection to the GC. Your router answers quickly and without loss, so the trouble starts past it: on the provider's line, on its route to Valve, or in a VPN if you use one. The one exception is a line filled from home: downloads, updates or streams on other devices.
+What to do
+Close downloads, updates and streams on every device at home, then check again
+If you're on Wi-Fi, try a cable or move closer to the router
+Turn off your VPN if it's on
+Hotspot test: connect your computer to your phone's mobile internet and check again. If it works over the hotspot, the problem is with your home provider
+Click "Copy report" and send it to your provider's support: it's evidence, not a complaint
+1. Home network (router)
+The router answers: 2 ms, loss 0%, jitter <1 ms
+OK
+Details ▸
+2. Internet connection
+The internet works (3/3, 12 ms)
+OK
+Details ▸
+3. DNS
+All addresses resolved (4 ms)
+OK
+Details ▸
+4. Steam Web API
+The Steam Web API answered (120 ms, login servers: 5)
+OK
+Details ▸
+5. Steam login servers
+Steam login servers are reachable (4/4, median 35 ms)
+OK
+Details ▸
+6. Dota 2 Game Coordinator
+The Dota GC is answering (120 ms, version 7001)
+OK
+Details ▸
+7. Valve's game network
+Packet loss 30%: the connection is unstable
+Warning
+Details ▾
+Vienna (vie) — 47 ms
+Frankfurt (fra) — 52 ms
+Stockholm (sto) — 58 ms
+Dubai (dxb) — 71 ms
+Singapore (sgp) — 160 ms
+Relays that answered: 5/5
+Vienna: pings sent 10, loss 30%, average 47 ms, jitter <1 ms
+Frankfurt: pings sent 10, loss 30%, average 52 ms, jitter <1 ms
+Stockholm: pings sent 10, loss 30%, average 58 ms, jitter <1 ms
+Copy report
+steamstat.us
+Outage reports

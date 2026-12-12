@@ -4,6 +4,15 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.18] - 2026-12-13
+
+### Development
+- For contributors: the Store screenshots can no longer show old text unnoticed.
+  `packaging/store/make_screenshots.py` writes each screenshot's texts next to it, and a test makes them again on
+  every run and asks for new screenshots when a verdict, a piece of advice, a check's summary or a window label
+  changed. The script and a window test check that list against the real window, so a new or changed label in the
+  window can't slip past either. (WL-130)
+
 ## [0.9.17] - 2026-12-13
 
 ### Added
@@ -721,6 +730,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.18]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.17...v0.9.18
 [0.9.17]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.16...v0.9.17
 [0.9.16]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.15...v0.9.16
 [0.9.15]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.14...v0.9.15
