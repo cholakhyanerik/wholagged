@@ -39,6 +39,7 @@ ALLOWED = frozenset({
     "uv tool update-shell",
     "pip install",  # "`pip install` is not supported"
     "winget install --id=astral-sh.uv -e",
+    "winget install --id=9plc0r4hzm6s -e -s msstore",  # wholagged, our Store product (only from the Store's source)
     "git clone https://github.com/cholakhyanerik/wholagged.git",
     "sudo apt install libxcb-cursor0",
 })
@@ -288,6 +289,9 @@ def test_the_website_is_checked():
 
 BAD = [
     "uvx dota-netchek",  # a typo of the old name: anyone may register it
+    "winget install --id=9PLC0R4HZM6S -e",  # every source: the community repository too
+    "winget install wholagged",  # a name search, in every source
+    "winget install --id=9PLC0R4HZM6T -e -s msstore",  # a typo of the Store id: another product
     "UVX.exe dota-netchek",
     "uvx" + chr(0xA0) + "dota-netchek",  # PowerShell reads a no-break space as a space
     r"C:\tools\uvx.exe dota-netchek",

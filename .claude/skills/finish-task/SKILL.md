@@ -49,5 +49,9 @@ translated READMEs).
     CHANGELOG entry>"` (commands in the notes only from `ALLOWED` in `tests/test_docs.py`). Watch
     `release.yml` once and check that PyPI shows the version. When two tasks ship in one session, one
     release of the last tag covers both and saves an Actions run.
+    If the release changes the app (`src/`, `packaging/windows/`, a runtime dependency in `uv.lock`), Store
+    players need it too: download the release run's `msix` artifact (`store.yml`, kept 3 days) and send it as
+    a new submission in Partner Center (`.claude/rules/packaging.md`, "Partner Center as it is"); "What's new"
+    from the CHANGELOG entry, in all three listings. A docs-only release goes to PyPI only.
 11. **Clean up.** Run the `cleanup` skill.
 12. **Report** to the user in their language: what was done, the version, the commit, and what's next.

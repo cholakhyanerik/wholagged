@@ -13,6 +13,8 @@ or lags: *is it your internet, your provider, or Valve's servers?*
 - **Stack:** Python 3.15 · PySide6 (`pyside6-essentials`) for the window · standard library for all
   networking · uv · pytest · ruff.
 - **Platforms:** Windows 10/11 fully supported; macOS and Linux run but are still in progress.
+- **Where players get it:** the Microsoft Store on Windows (Store ID `9PLC0R4HZM6S`), PyPI (`uvx wholagged`)
+  everywhere. A release that changes the app goes to both (`finish-task`).
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.

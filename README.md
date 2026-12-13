@@ -3,6 +3,7 @@
 # wholagged
 
 [![CI](https://github.com/cholakhyanerik/wholagged/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cholakhyanerik/wholagged/actions/workflows/ci.yml)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-wholagged-0078D6)](https://apps.microsoft.com/detail/9PLC0R4HZM6S)
 [![PyPI](https://img.shields.io/pypi/v/wholagged?logo=pypi&logoColor=white)](https://pypi.org/project/wholagged/)
 [![Python 3.15+](https://img.shields.io/badge/python-3.15%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)](#requirements)
@@ -18,7 +19,8 @@ wholagged is a small desktop tool that answers that one question in about 10–2
 - it tells you whose side the problem is on;
 - it lists steps to fix it.
 
-It runs on Windows; macOS and Linux support is in progress.
+It runs on Windows ([get it from the Microsoft Store](https://apps.microsoft.com/detail/9PLC0R4HZM6S));
+macOS and Linux support is in progress.
 
 ## Features
 
@@ -32,7 +34,8 @@ It runs on Windows; macOS and Linux support is in progress.
   - no UAC prompt;
   - no console window flashing up;
   - the results don't depend on the Windows language.
-- **GUI or terminal.** A PySide6 window by default; `--cli` prints the same checks in the terminal.
+- **GUI or terminal.** A PySide6 window by default; `--cli` prints the same checks in the terminal (from the
+  Microsoft Store: the `wholagged-cli` command).
 - **In your language.** Armenian, Russian or English, picked from your computer's language settings:
   - Armenian if Armenian is your Windows display language, your regional format, or one of the languages
     in Settings → Language (for example, because you type with the Armenian keyboard);
@@ -49,7 +52,8 @@ It runs on Windows; macOS and Linux support is in progress.
 ## Requirements
 
 - Windows 10 or 11 (for macOS and Linux, see [Platform support](#platform-support))
-- [uv](https://docs.astral.sh/uv/) by Astral. **uv is required:**
+- From the Microsoft Store: nothing else.
+- From PyPI or from source: [uv](https://docs.astral.sh/uv/) by Astral. **uv is required:**
   - install it on Windows with `winget install --id=astral-sh.uv -e`, then open a new terminal; or see
     [uv's install guide](https://docs.astral.sh/uv/getting-started/installation/);
   - the project is managed only with uv (`pyproject.toml` + `uv.lock`);
@@ -58,7 +62,18 @@ It runs on Windows; macOS and Linux support is in progress.
 
 ## Getting started
 
-### From PyPI (quickest)
+### From the Microsoft Store (Windows)
+
+- [Get wholagged from the Microsoft Store](https://apps.microsoft.com/detail/9PLC0R4HZM6S): free, no Python or uv
+  needed, and the Store keeps it up to date.
+- It opens from the Start menu. For the terminal it adds the `wholagged-cli` command: the same checks, no window.
+- Or install it from the terminal with winget:
+
+```powershell
+winget install --id=9PLC0R4HZM6S -e -s msstore
+```
+
+### From PyPI (Windows, macOS, Linux)
 
 wholagged is on [PyPI](https://pypi.org/project/wholagged/), so you don't need to clone anything.
 Run it once, without installing:
@@ -281,7 +296,6 @@ Planned:
   The name wholagged isn't tied to any game, so it stays the same.
 - **Background monitoring (paid Pro version):** record ping and packet loss for the whole day, show graphs,
   and build a PDF report you can send to your provider as evidence.
-- **Microsoft Store** release.
 
 ### Transparency
 

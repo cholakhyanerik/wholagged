@@ -5,6 +5,21 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-13
 
+- **One Store link everywhere, `https://apps.microsoft.com/detail/9PLC0R4HZM6S`, no `?hl=` (WL-132).** The Store
+  picks the listing language from the browser; its website has no Armenian (for `hl=hy-am` it showed English), and
+  one URL keeps the translated pages' outside links identical, as `test_web.py` checks.
+- **The winget line names the Store source, `-s msstore` (WL-132).** The id alone would also search winget's
+  community repository; the source keeps the command to our Store product. `winget show` found it there before it
+  went into the READMEs; the session didn't install it on the owner's PC.
+- **The PyPI heading became "From PyPI (Windows, macOS, Linux)" (WL-132):** with the Store first, "quickest" no
+  longer held, and macOS and Linux players need to see that PyPI is their way in.
+- **0.9.20 is not sent to the Store (WL-132):** it changes only the READMEs, the site and the tests, so the Store
+  package would be 0.9.17's app with a new number. From now on, a release that changes the app is sent to the Store
+  in the same session (finish-task step 10); automating that is WL-134.
+- **The review's low finding was fixed in this change, not filed (WL-132):** outside links on the site are now held
+  to their exact place (`_outside_link_allowed()`); the Store entry would otherwise have added a third prefix hole.
+- **The site keeps no home page for now (WL-132):** the card asks for the Store link on the site's pages, and the
+  privacy pages are the only ones; their footer now leads with it. A home page is a larger `ux` card.
 - **WL-117 is done at "In certification", not at "live" (WL-117).** The card's last step was the submission;
   waiting for Microsoft is outside the session, so the follow-up (link the live page, or act on a failed
   certification) is its own card, WL-132, first in To Do.

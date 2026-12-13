@@ -27,7 +27,10 @@ paths:
 - History ("since v0.x", "in WL-n") goes to CHANGELOG and git, not into READMEs or CLAUDE.md.
   A version a user needs in order to act (for example in troubleshooting) is not history.
 - Keep the README checks table in sync with `CHECKS`, and the verdict list with `verdict.py`.
-- Getting started puts PyPI first (`uvx`, `uv tool install`) and the clone under "From source".
+- Getting started puts the Microsoft Store first (Windows players need no uv:
+  `https://apps.microsoft.com/detail/9PLC0R4HZM6S`, and its `winget … -s msstore` line), then PyPI (`uvx`,
+  `uv tool install`, every platform), and the clone under "From source". The Store badge sits second in the
+  badge row.
 - Every line of a code block must be in `ALLOWED` (fetches something) or `HARMLESS` in
   `tests/test_docs.py`, word for word; so must any inline command that installs or downloads. Add one
   only after checking what it fetches. The old name only through uvx (`uvx dota-netcheck`),

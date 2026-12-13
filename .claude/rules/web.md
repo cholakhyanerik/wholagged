@@ -42,7 +42,9 @@ paths:
 - Plain HTML and `/style.css`, in the app's colours (`gui.py` tokens). No script, no inline `style`, no
   `<style>`, nothing loaded from another origin: the CSP is exactly `default-src 'none'` plus `'self'` styles
   and images. `test_web.py` checks the headers, that pages use only `ALLOWED_TAGS`, that outside links go
-  only to `OUTSIDE_LINKS`, that site links lead to files and that every page has the favicon and stylesheet.
+  only to `OUTSIDE_LINKS` (`_outside_link_allowed()`: the Store page exactly, the others or a page below them
+  after a `/`, never a `\` or a dot segment, even percent-encoded: a browser resolves `wholagged/../../x` to
+  another project), that site links lead to files and that every page has the favicon and stylesheet.
   A new tag or outside site is a reviewed change to those lists.
 - Favicons are written by `packaging/icon/make_icons.py` (`favicon.svg` = the source, `favicon-32.png`);
   never edit them by hand.
@@ -52,6 +54,9 @@ paths:
 - Commands go only in code elements (`<pre>`, `<code>`, `<kbd>`, `<samp>`…), which go through the READMEs'
   reviewed list (`tests/test_docs.py`); prose isn't read, as in the READMEs.
 - No owner's private details on any page (rule 9): contact goes through GitHub issues.
+- The way to the app: each privacy page's footer links the Store page (`STORE` in `test_web.py`) first, then GitHub
+  (`test_the_footer_links_the_store_first`). One Store URL in every language, without `?hl=`: the Store picks the
+  listing language from the browser, and its website has no Armenian (it showed English for `hl=hy-am`).
 
 ## The privacy policy must stay true
 - It names every host the app contacts (the constants in `checks.py`, the URLs in `gui.py`), what the report

@@ -72,7 +72,9 @@ paths:
   The website's pages (`web/public/**/*.html`) go through the same lists: `_HtmlCode` reads each `<pre>` line
   as a command block and `<code>` / `<kbd>` / `<samp>` as inline code, entities decoded first (`page=True`).
 - `test_web.py` checks the website offline: `_headers` (CSP `default-src 'none'` and the rest), that pages have
-  no script, inline style, form or outside resource, that site links lead to files, that hy/ru keep the English
+  no script, inline style, form or outside resource, that outside links stay on `OUTSIDE_LINKS` (with lookalikes
+  that must fail: a longer name, dot segments, `%2e`, `\`), that the footer links the Store first, that site links
+  lead to files, that hy/ru keep the English
   page's tags in order, and that Wrangler is pinned and locked to registry.npmjs.org with sha512 hashes.
 - `test_alias.py` keeps `alias/dota-netcheck/` a no-code package at wholagged's version, with the same
   metadata, `[build-system]` and `LICENSE`.

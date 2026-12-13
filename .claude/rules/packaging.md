@@ -140,6 +140,10 @@ paths:
 - The Store product is `wholagged`, an *MSIX or PWA app* (not a game) in Partner Center, Store ID
   `9PLC0R4HZM6S`. Its *Product management* → *Product identity* page shows the three values; if they ever
   change, set the secrets again with `gh secret set`.
+- Live (first certified 2026-12-13): `https://apps.microsoft.com/detail/9PLC0R4HZM6S`. Check a listing
+  without a browser through the Store's own API,
+  `https://storeedgefd.dsx.mp.microsoft.com/v9.0/products/9PLC0R4HZM6S?market=US&locale=en-us&deviceFamily=Windows.Desktop`
+  (JSON), or `winget show --id 9PLC0R4HZM6S --source msstore`; the web page answers 403 to repeated `curl` calls.
 - Values are escaped for a `"…"` attribute (`ATTRIBUTE`): `quoteattr` would switch to `'…'` and leave a `"`
   raw, and a quoted CN (`CN="Acme, LLC"`) is a normal certificate subject.
 - `--out` must be outside the repo (the guard can't read a package or `resources.pri`, and blocks them by
@@ -366,6 +370,10 @@ paths:
   which the session leaves to them).
 - The session drove a separate Edge profile over CDP (`--remote-debugging-port`, Playwright `connect_over_cdp`);
   the owner only logged in. The profile folder is deleted afterwards.
+- Store updates: the Store doesn't follow PyPI by itself. A release that changes what the package holds
+  (`src/`, `packaging/windows/`, a runtime dependency in `uv.lock`) needs a new submission with that release's
+  `msix` artifact from `store.yml`, which GitHub keeps 3 days (`finish-task` step 10). A docs-only release needs
+  none: the package would be the same app. Card WL-134 sends it from `store.yml` instead of a browser.
 
 ## Store screenshots (WL-120)
 - `packaging/store/make_screenshots.py` (Windows only) writes `screenshots/<listing language>/<n>-<scenario>.png`:

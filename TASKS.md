@@ -35,14 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-132 · The Store page live: link it from the READMEs and the website
-`docs` · `P1` · `XS` · STORE · depends on: Microsoft's certification of submission 1 (sent 2026-12-13)
-WL-117 submitted 0.9.17 (Store ID `9PLC0R4HZM6S`); it publishes itself once it passes. Players need a link.
-- [ ] `https://apps.microsoft.com/detail/9PLC0R4HZM6S` shows the listing (if certification failed instead: read
-      its report in Partner Center, fix what it names, resubmit)
-- [ ] Getting started in all three READMEs and the site's pages link the Store first for Windows (`translator`);
-      `tests/test_docs.py` and `test_web.py` follow; redeploy the site
-
 ### WL-129 · Qt's part claims only the Qt files whose third-party code was reviewed
 `security` · `P2` · `XS` · STORE · depends on: —
 Found in the WL-128 review: `COMPONENTS["qt"]` claims `PySide6/Qt6*.dll` and `PySide6/plugins/**`, so a new Qt
@@ -64,6 +56,16 @@ secrets) holds all three, and Partner Center's upload check in WL-117 confirms t
 - [ ] before storing, each value is checked with the guard's `contains_private()` (`~/.claude/private-patterns.txt`):
       the artifact's manifest holds them unmasked
 
+### WL-134 · Store updates without a browser: send the release's MSIX from `store.yml`
+`ci` · `P2` · `S` · STORE · depends on: WL-118
+Found in the WL-132 review: the Store doesn't follow PyPI, so an app-changing release reaches Store players only
+after a session fills Partner Center by hand (finish-task step 10), within the 3 days the `msix` artifact is kept.
+- [ ] an Entra ID app linked to the Partner Center account for the Store submission API; its tenant id, client id
+      and secret only in the `store` environment (WL-118), never in a workflow or the repo
+- [ ] `store.yml` creates and commits the submission with that release's package (Microsoft's submission API, or
+      the `msstore` CLI pinned by version and hash), on a published release only; "What's new" from the CHANGELOG
+- [ ] `ci.md`, `packaging.md` and finish-task follow; the run stays within the Actions budget (`ci-workflow`)
+
 ### WL-131 · Store poster art (9:16) and box art (1:1) from the icon source
 `ux` · `P3` · `XS` · STORE · depends on: WL-117
 Partner Center's listing page calls 9:16 poster art "the main logo for customers on Windows 10/11" and 1:1 box
@@ -71,6 +73,14 @@ art the fallback, although Microsoft Learn calls both games-only; WL-117 shipped
 - [ ] `make_icons.py` renders `packaging/store/PosterArt-1440x2160.png` and `BoxArt-2160x2160.png` from
       `wholagged.svg` (no title text, the plate centred), checked by pixels like the tile icon (WL-121)
 - [ ] uploaded in all three listings with the next Store update; the listings' intro and packaging.md say so
+
+### WL-133 · A home page for the website: what wholagged does, and the Store link
+`ux` · `P3` · `S` · STORE · depends on: —
+The site has only the privacy policy, so `/` redirects there; a player who opens the site's address finds no
+"what is this, where do I get it". WL-132 put the Store link in the policy's footer as a stopgap.
+- [ ] `/`, `/hy/`, `/ru/`: the question the app answers, three or four lines on what it does, the Store link first,
+      PyPI second, the privacy policy linked; same CSP rules, no script (`web.md`); `_redirects` drops `/`, `/hy`, `/ru`
+- [ ] `test_web.py` checks the pages (language bar, Store first, structure kept in hy/ru); redeploy
 
 ---
 

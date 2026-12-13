@@ -3,6 +3,7 @@
 # wholagged
 
 [![CI](https://github.com/cholakhyanerik/wholagged/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cholakhyanerik/wholagged/actions/workflows/ci.yml)
+[![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-wholagged-0078D6)](https://apps.microsoft.com/detail/9PLC0R4HZM6S)
 [![PyPI](https://img.shields.io/pypi/v/wholagged?logo=pypi&logoColor=white)](https://pypi.org/project/wholagged/)
 [![Python 3.15+](https://img.shields.io/badge/python-3.15%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)](#պահանջներ)
@@ -18,7 +19,8 @@ wholagged-ը փոքր desktop tool է, որը մոտ 10–20 վայրկյանո�
 - ասում է, թե ում կողմից է խնդիրը.
 - թվարկում է, թե ինչ անել այն ուղղելու համար։
 
-Tool-ն աշխատում է Windows-ում, իսկ macOS-ի և Linux-ի աջակցությունն ընթացքի մեջ է։
+Tool-ն աշխատում է Windows-ում ([ներբեռնիր այն Microsoft Store-ից](https://apps.microsoft.com/detail/9PLC0R4HZM6S)),
+իսկ macOS-ի և Linux-ի աջակցությունն ընթացքի մեջ է։
 
 ## Հնարավորություններ
 
@@ -31,7 +33,8 @@ Tool-ն աշխատում է Windows-ում, իսկ macOS-ի և Linux-ի աջակ
   - UAC-ի հարցում չկա.
   - console-ի պատուհան չի բացվում.
   - արդյունքը կախված չէ Windows-ի լեզվից։
-- **Պատուհան կամ terminal։** Լռելյայն բացվում է PySide6 պատուհան, իսկ `--cli`-ով նույն ստուգումները տպվում են terminal-ում։
+- **Պատուհան կամ terminal։** Լռելյայն բացվում է PySide6 պատուհան, իսկ `--cli`-ով նույն ստուգումները տպվում են terminal-ում
+  (Microsoft Store-ից տեղադրելիս՝ `wholagged-cli` հրամանով)։
 - **Քո լեզվով։** Հայերեն, ռուսերեն կամ անգլերեն՝ ըստ քո համակարգչի լեզվի կարգավորումների.
   - հայերեն, եթե հայերենը քո Windows-ի ինտերֆեյսի լեզուն, տարածաշրջանային ձևաչափը կամ
     Settings → Language-ում նշված լեզուներից մեկն է (օրինակ՝ քանի որ գրում ես հայերեն ստեղնաշարով).
@@ -47,7 +50,8 @@ Tool-ն աշխատում է Windows-ում, իսկ macOS-ի և Linux-ի աջակ
 ## Պահանջներ
 
 - Windows 10 կամ 11 (macOS-ի և Linux-ի համար տես [Պլատֆորմների աջակցություն](#պլատֆորմների-աջակցություն))
-- Astral-ի [uv](https://docs.astral.sh/uv/)-ն։ **uv-ն պարտադիր է.**
+- Microsoft Store-ից տեղադրելիս՝ ուրիշ ոչինչ պետք չէ։
+- PyPI-ից կամ source code-ից գործարկելիս՝ Astral-ի [uv](https://docs.astral.sh/uv/)-ն։ **uv-ն պարտադիր է.**
   - Windows-ում տեղադրիր այն `winget install --id=astral-sh.uv -e` հրամանով, հետո բաց արա նոր terminal,
     կամ տես [uv-ի տեղադրման ուղեցույցը](https://docs.astral.sh/uv/getting-started/installation/).
   - նախագիծը կառավարվում է միայն uv-ով (`pyproject.toml` + `uv.lock`).
@@ -56,7 +60,18 @@ Tool-ն աշխատում է Windows-ում, իսկ macOS-ի և Linux-ի աջակ
 
 ## Գործարկում
 
-### PyPI-ից (ամենաարագ ձևը)
+### Microsoft Store-ից (Windows)
+
+- [Ներբեռնիր wholagged-ը Microsoft Store-ից](https://apps.microsoft.com/detail/9PLC0R4HZM6S)։ Այն անվճար է, Python կամ uv
+  պետք չեն, և Store-ն ինքն է այն թարմացնում։
+- App-ը բացվում է Start menu-ից։ Terminal-ի համար այն ավելացնում է `wholagged-cli` հրամանը՝ նույն ստուգումները, առանց պատուհանի։
+- Կամ տեղադրիր այն terminal-ից՝ winget-ով.
+
+```powershell
+winget install --id=9PLC0R4HZM6S -e -s msstore
+```
+
+### PyPI-ից (Windows, macOS, Linux)
 
 wholagged-ը հասանելի է [PyPI](https://pypi.org/project/wholagged/)-ում, այնպես որ ոչինչ clone անելու կարիք չկա։
 Գործարկիր մեկ անգամ՝ առանց տեղադրելու.
@@ -281,7 +296,6 @@ Tool-ն անձնական օգտագործման համար անվճար է, և �
   wholagged անունը կապված չէ որևէ խաղի հետ, դրա համար այն կմնա նույնը։
 - **Ֆոնային մոնիթորինգ (վճարովի Pro տարբերակ).** ամբողջ օրը գրանցել ping-ն ու packet loss-ը, ցույց տալ գրաֆիկներ
   և պատրաստել PDF report, որը կարող ես ուղարկել provider-ին որպես ապացույց։
-- **Microsoft Store**-ում թողարկում։
 
 ### Թափանցիկություն
 

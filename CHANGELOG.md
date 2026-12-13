@@ -4,6 +4,19 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.20] - 2026-12-13
+
+### Added
+- **wholagged is on the Microsoft Store:** <https://apps.microsoft.com/detail/9PLC0R4HZM6S>. Microsoft approved
+  version 0.9.17 the day it was submitted. On Windows it is now the easiest way to get the app: free, no Python
+  or uv needed, kept up to date by the Store, with the `wholagged-cli` command for the terminal. (WL-132)
+  - The READMEs in all three languages put the Store first in *Getting started*, with a badge and a
+    `winget install --id=9PLC0R4HZM6S -e -s msstore` line for the terminal; PyPI stays the way for macOS and Linux.
+  - The privacy policy pages link the Store too. The policy itself didn't change.
+  - For contributors: the website test now holds each outside link to its exact place. A longer name
+    (`wholagged-fork`, another Store id) or a `..` path that a browser would resolve to another project
+    fails, and so do winget lines without the Store source or with a mistyped id in the READMEs.
+
 ## [0.9.19] - 2026-12-13
 
 ### Changed
@@ -740,6 +753,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.20]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.19...v0.9.20
 [0.9.19]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.18...v0.9.19
 [0.9.18]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.17...v0.9.18
 [0.9.17]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.16...v0.9.17

@@ -12,7 +12,7 @@ import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import pytest
 
@@ -30,8 +30,23 @@ ALLOWED_TAGS = {
     "html", "head", "meta", "title", "link", "body", "header", "nav", "main", "footer",
     "h1", "h2", "h3", "p", "ul", "ol", "li", "a", "img", "strong", "em", "span", "br", "code", "pre", "kbd",
 }
-# Where a link may lead outside the site: the project on GitHub and Cloudflare's privacy policy.
-OUTSIDE_LINKS = ("https://github.com/cholakhyanerik/wholagged", "https://www.cloudflare.com/privacypolicy/")
+# wholagged's page in the Microsoft Store (Store ID 9PLC0R4HZM6S): where Windows players get the app.
+STORE = "https://apps.microsoft.com/detail/9PLC0R4HZM6S"
+# Where a link may lead outside the site: the project on GitHub and Cloudflare's privacy policy (each with the
+# pages below it), and the Store page exactly.
+OUTSIDE_LINKS = ("https://github.com/cholakhyanerik/wholagged", "https://www.cloudflare.com/privacypolicy/", STORE)
+
+
+def _outside_link_allowed(url: str) -> bool:
+    """`url` is an OUTSIDE_LINKS entry, or a page below one that isn't the Store's.
+
+    A bare prefix let `…/wholagged-fork` or `…/9PLC0R4HZM6SX` through, and a browser resolves dot segments
+    (`wholagged/../../someone-else`, also written `%2e%2e` or with `\\`, which it reads as `/`) to another project.
+    """
+    decoded = unquote(url)
+    if "\\" in decoded or {".", ".."} & set(urlsplit(decoded).path.split("/")):
+        return False
+    return url == STORE or any(url == link or url.startswith(link.rstrip("/") + "/") for link in OUTSIDE_LINKS[:2])
 
 
 class Page(HTMLParser):
@@ -114,9 +129,34 @@ def test_pages_run_no_script_and_load_nothing_from_elsewhere(page):
             if not name.endswith(("src", "href")):  # also xlink:href, data-src…
                 continue
             if tag == "a" and name == "href" and not url.startswith("/"):
-                assert url.startswith(OUTSIDE_LINKS), url
+                assert _outside_link_allowed(url), url
             else:  # what the browser loads by itself: the site's own files only
                 assert url.startswith("/") and not url.startswith("//"), url
+
+
+@pytest.mark.parametrize("url", [
+    *OUTSIDE_LINKS,
+    "https://github.com/cholakhyanerik/wholagged/issues",
+    "https://github.com/cholakhyanerik/wholagged/commits/main/web/public",
+])
+def test_the_real_outside_links_are_allowed(url):
+    assert _outside_link_allowed(url)
+
+
+@pytest.mark.parametrize("url", [
+    STORE + "X",  # another Store product
+    STORE + "/../9XXXXXXXXXXX",
+    STORE + "?hl=hy-am",  # one Store URL in every language (web.md)
+    "https://github.com/cholakhyanerik/wholagged-fork",
+    "https://github.com/cholakhyanerik/wholagged/../../someone-else/wholagged",
+    "https://github.com/cholakhyanerik/wholagged/%2e%2e/%2E%2E/someone-else/wholagged",
+    "https://github.com/cholakhyanerik/wholagged\\..\\..\\someone-else\\wholagged",
+    "https://github.com/cholakhyanerik/wholagged/./../someone-else",
+    "https://www.cloudflare.com/privacypolicy/../anything",
+    "https://evil.example/https://github.com/cholakhyanerik/wholagged",
+])
+def test_outside_links_cannot_lead_elsewhere(url):
+    assert not _outside_link_allowed(url)
 
 
 @pytest.mark.parametrize("page", PAGES, ids=_name)
@@ -145,6 +185,14 @@ def test_the_privacy_policy_is_in_every_language(lang):
     assert html.tags[0][1]["lang"] == lang
     bar = [(attrs["hreflang"], attrs["href"], "aria-current" in attrs) for tag, attrs in html.tags if tag == "a" and "hreflang" in attrs]
     assert bar == [(other, PRIVACY[other], other == lang) for other in PREFIXES]
+
+
+@pytest.mark.parametrize("lang", PREFIXES)
+def test_the_footer_links_the_store_first(lang):
+    """Windows players install from the Microsoft Store, so it is the first way to the app under each policy."""
+    tags = _page(_file(PRIVACY[lang])).tags
+    start = next(i for i, (tag, _) in enumerate(tags) if tag == "footer")
+    assert next(attrs["href"] for tag, attrs in tags[start:] if tag == "a") == STORE
 
 
 def _shape(page: Page) -> list[tuple[str, str]]:
