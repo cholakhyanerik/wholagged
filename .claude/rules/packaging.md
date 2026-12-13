@@ -340,11 +340,32 @@ paths:
 - `tests/test_store_listing.py` checks the fields and their order, the limits, the layout across languages, a
   description bullet per check in `CHECKS`, `APP_NAME`, the alias and `gui.copy_report`'s label, and the legal
   lines against `LICENSE`. A new check, a renamed button or a new UI language updates the listings too.
-- Partner Center's box art (1:1) and poster art (2:3) are for games only; an app's Store logo is the 300 × 300
-  app tile icon, `packaging/store/AppTileIcon-300.png` from `make_icons.py` (below), uploaded under *Store logos*
-  in each language's listing (the listings' intro says so). The Store shows it in place of the package's
-  `StoreLogo`, so it fills the image the same way (share 1.0). Partner Center takes PNG up to 50 MB; Microsoft
-  Learn gives no rule on transparency or margins (checked 2026-12-13).
+- The Store's logo is the 300 × 300 app tile icon, `packaging/store/AppTileIcon-300.png` from `make_icons.py`
+  (below), uploaded under *Store logos → Store display images* in each language's listing (the listings' intro
+  says so). The Store shows it in place of the package's `StoreLogo`, so it fills the image the same way (share
+  1.0). PNG under 5 MB; no rule on transparency or margins (checked 2026-12-13). The page also offers 9:16 poster
+  art and 1:1 box art, which Microsoft Learn calls games-only but the page calls the Windows main logo (WL-131).
+
+## Partner Center as it is (WL-117, 2026-12-13)
+- The listing's field names differ from Microsoft Learn: search terms are *Additional information → Keywords*
+  (7, 40 characters each, 21 words in all; the 30 in `test_store_listing.py` stays the stricter reading);
+  *Copyright and trademark info*, *Additional license terms* and *Developed by* (left empty: the publisher name
+  shows) sit there too. *Short description* is under *Supplemental fields*.
+- Keywords: type one, press Enter. Text left in the box is added again on save (an 8th keyword stops the
+  listing with "You cannot add more than 7 keywords"); read the field's `value`, not the chips, which can show
+  each keyword twice.
+- Screenshots: each image gets its caption in a small editor (*Add image caption*, 200 characters). Uploading
+  onto an existing image replaces it; new ones go into the empty `+` tile, in order.
+- *Submission options*: the runFullTrust justification takes at most **500 characters** (the text in DECISIONS'
+  WL-117 entry). *Notes for certification* moved to *Supplemental info → Additional Testing Information* (6,000).
+- *Properties*: the privacy URL field appears only after "Yes, my product uses personal information"; support
+  info has Website and Support contact info (URLs), plus a phone and address that stay empty.
+- *Pricing*: base price is a currency (USD - United States) and a retail price of 0, which is Free.
+- *Age ratings*: the IARC questionnaire for "All Other App Types" is ten Yes/No questions; all No gives 3+,
+  Everyone, PEGI 3, USK 0. Saving needs the owner's tick on the IARC Terms of Use (an agreement in their name,
+  which the session leaves to them).
+- The session drove a separate Edge profile over CDP (`--remote-debugging-port`, Playwright `connect_over_cdp`);
+  the owner only logged in. The profile folder is deleted afterwards.
 
 ## Store screenshots (WL-120)
 - `packaging/store/make_screenshots.py` (Windows only) writes `screenshots/<listing language>/<n>-<scenario>.png`:

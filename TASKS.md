@@ -32,22 +32,18 @@ Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STOR
 ### WL-117 · First Store submission
 `chore` · `P1` · `S` · STORE · depends on: —
 The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
-draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
-guides and fills in the texts.
+draft until it has a package. The session fills Partner Center in an Edge window the owner logged into
+(`.claude/rules/packaging.md`, "Partner Center as it is").
 - [x] the package: `wholagged-0.9.17.0-x64.msix` from `store.yml` run 49031651580 (v0.9.17, install test
-      green; the artifact expires 2026-12-15 22:01 UTC), downloaded to `C:\tmp\wholagged-store\msix\` and
-      checked: Store identity, version 0.9.17.0, x64, en-us/hy-am/ru-ru, `internetClient` + `runFullTrust`
-- [x] the owner's step-by-step guide with every value and text to paste (a private claude.ai page)
-- [ ] *Pricing and availability*: free, all markets; *Properties*: category Utilities + tools, the privacy
-      URL `https://wholagged.cholakhyanerik.workers.dev/privacy/`
-- [ ] *Age ratings*: the IARC questionnaire (no user content, no purchases, no data shared)
-- [ ] *Packages*: the MSIX above; *Submission options*: why the app needs `runFullTrust` (a restricted
-      capability): a desktop program that pings and reads the routing table
-- [ ] *Store listings* in en, hy and ru from `packaging/store/` (WL-119 to WL-121): the texts, the four
-      screenshots of `screenshots/<language>/` (the PNGs, not the `.txt` files beside them) with their
-      captions, `AppTileIcon-300.png` as the 1:1 app tile icon under *Store logos*, then submit for certification
-- [ ] the owner's report back: which listing fields Partner Center no longer shows (Microsoft Learn no longer
-      documents search terms, copyright and additional license terms), so `packaging/store/` and its test follow
+      green), downloaded to `C:\tmp\wholagged-store\msix\` and checked: Store identity, 0.9.17.0, x64,
+      en-us/hy-am/ru-ru, `internetClient` + `runFullTrust`; uploaded and *Validated* (identity matches)
+- [x] *Pricing and availability* (free, all 240 markets, public, discoverable), *Properties* (Utilities + tools,
+      privacy URL, GitHub as website and support), *Packages*, *Store listings* in en/hy/ru (texts, keywords,
+      4 captioned screenshots, app tile icon), *Submission options* (runFullTrust justification) and the
+      certification notes: all *Complete*
+- [x] *Age ratings*: IARC questionnaire answered (all No), rating 3+ / Everyone / PEGI 3 / USK 0
+- [ ] the owner ticks the IARC Terms of Use and saves the rating (an agreement in their name)
+- [ ] *Submit for certification*; then the CHANGELOG line, and the Edge profile in `C:\tmp\wholagged-store\` deleted
 
 ---
 
@@ -73,6 +69,14 @@ secrets) holds all three, and Partner Center's upload check in WL-117 confirms t
       the build job, or builds again: measure), so manual runs from a branch keep their install test (WL-115)
 - [ ] before storing, each value is checked with the guard's `contains_private()` (`~/.claude/private-patterns.txt`):
       the artifact's manifest holds them unmasked
+
+### WL-131 · Store poster art (9:16) and box art (1:1) from the icon source
+`ux` · `P3` · `XS` · STORE · depends on: WL-117
+Partner Center's listing page calls 9:16 poster art "the main logo for customers on Windows 10/11" and 1:1 box
+art the fallback, although Microsoft Learn calls both games-only; WL-117 shipped only the 300 × 300 tile icon.
+- [ ] `make_icons.py` renders `packaging/store/PosterArt-1440x2160.png` and `BoxArt-2160x2160.png` from
+      `wholagged.svg` (no title text, the plate centred), checked by pixels like the tile icon (WL-121)
+- [ ] uploaded in all three listings with the next Store update; the listings' intro and packaging.md say so
 
 ---
 

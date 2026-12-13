@@ -5,6 +5,25 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-13
 
+- **The session filled Partner Center itself; the owner only logged in (WL-117, the owner's request).** No browser
+  tool was available, so it started Edge with a separate profile and `--remote-debugging-port` (localhost) and
+  drove it with Playwright over CDP. Credentials and cookies never passed through the session.
+- **Revisited: the personal-information question is Yes, with the privacy URL (WL-117).** Partner Center shows
+  the URL field only after Yes, and "No" would leave the listing without the policy. The app's connections do give
+  the player's IP address to Valve, Cloudflare, Google and Quad9, which the policy names, so Yes is the honest
+  broad reading and the safer one for certification.
+- **The IARC Terms of Use are accepted by the owner, not the session.** Saving the rating needs a tick that agrees
+  to IARC's terms and states the owner's age; the auto-mode check refused it as an agreement in the owner's name,
+  and the session didn't work around that.
+- **The runFullTrust justification was cut to 471 characters for the field's 500 (WL-117):** "wholagged is a Win32
+  desktop app (Python and Qt, built with PyInstaller) packaged as MSIX, so it runs as
+  Windows.FullTrustApplication, which needs runFullTrust. It diagnoses the network with Win32 APIs an app
+  container lacks: ICMP echo (IcmpSendEcho, iphlpapi.dll) to the router and Valve's game relays, and the IPv4
+  routing table (GetBestRoute2, GetIpForwardTable2) to find the router. No admin rights, drivers or services; it
+  reads no user files and sends no user data."
+- **Only the 300 × 300 app tile icon is uploaded; poster and box art are a card (WL-131).** The listing page
+  calls 9:16 poster art the Windows main logo, Microsoft Learn calls it games-only; the package's logos are used
+  without it, so it doesn't hold up the first submission.
 - **WL-117 submits 0.9.17's package, not a new build.** 0.9.18 changed only a test and the screenshot script, so
   0.9.17's Store artifact is today's app; its run (49031651580) passed the install test. It was downloaded to
   `C:\tmp\wholagged-store\msix\` before the artifact's three days ran out, so the submission doesn't race them.
