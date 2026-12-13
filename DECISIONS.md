@@ -5,6 +5,26 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-13
 
+- **WL-117 submits 0.9.17's package, not a new build.** 0.9.18 changed only a test and the screenshot script, so
+  0.9.17's Store artifact is today's app; its run (49031651580) passed the install test. It was downloaded to
+  `C:\tmp\wholagged-store\msix\` before the artifact's three days ran out, so the submission doesn't race them.
+- **The app goes live as soon as it passes certification (WL-117), before 1.0.** Rule 8 is about reaching
+  players; a manual hold would only add an owner step. The milestone's other cards change the app through
+  ordinary Store updates.
+- **The Store's *Website* is the GitHub repository, *Support contact info* its issues page (WL-117).** The
+  `workers.dev` root only redirects to the privacy policy, and the README is the project's page. Support info is
+  public in the Store, so never the owner's email; the privacy policy already sends questions to issues.
+- **The personal-information question is answered No, with the privacy URL anyway (WL-117).** The policy says
+  the app collects and sends nothing about the player; servers see the IP of any connection, which it names.
+  If Partner Center sets Yes itself from the package's capabilities, it stays Yes: the URL is there either way.
+- **Category Utilities + tools with no subcategory (WL-117).** Its only subcategories are Backup + manage and
+  File managers; Developer tools > Networking would mislabel a players' tool.
+- **The owner's guide is a private claude.ai page built from `packaging/store/` by a script, not a repo file.**
+  It is one session's click-path through Partner Center, whose labels change; the texts it copies stay in the
+  listings, and what the owner reports back (missing fields, the rating) goes into the rules and the listings.
+- **WL-118 takes the identity from the Store package's manifest.** It holds all three values unmasked, rendered
+  from today's secrets, and Partner Center's upload check confirms them, so moving the secrets needs no second
+  Partner Center visit.
 - **WL-130 went before WL-117, the top card.** WL-117 is done in Partner Center with the owner's login, so this
   session can't do it alone; as with WL-15 (the owner's PyPI account), it waits for the owner while the next ready
   card is done. It stays first in To Do.

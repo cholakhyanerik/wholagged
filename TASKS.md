@@ -29,26 +29,29 @@ Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STOR
 
 ## In Progress
 
-_Nothing in progress._
-
----
-
-## To Do
-
 ### WL-117 · First Store submission
 `chore` · `P1` · `S` · STORE · depends on: —
 The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
 draft until it has a package. Partner Center needs the owner's login, so the owner clicks and the session
 guides and fills in the texts.
-- [ ] *Pricing and availability*: free, all markets; *Properties*: category Utilities & tools, the privacy
+- [x] the package: `wholagged-0.9.17.0-x64.msix` from `store.yml` run 49031651580 (v0.9.17, install test
+      green; the artifact expires 2026-12-15 22:01 UTC), downloaded to `C:\tmp\wholagged-store\msix\` and
+      checked: Store identity, version 0.9.17.0, x64, en-us/hy-am/ru-ru, `internetClient` + `runFullTrust`
+- [x] the owner's step-by-step guide with every value and text to paste (a private claude.ai page)
+- [ ] *Pricing and availability*: free, all markets; *Properties*: category Utilities + tools, the privacy
       URL `https://wholagged.cholakhyanerik.workers.dev/privacy/`
 - [ ] *Age ratings*: the IARC questionnaire (no user content, no purchases, no data shared)
-- [ ] *Packages*: the MSIX from `store.yml`'s run for the release (artifact `msix`, 3 days; its install test
-      green); *Submission options*: why the app needs `runFullTrust` (a restricted capability): a desktop
-      program that pings and reads the routing table
+- [ ] *Packages*: the MSIX above; *Submission options*: why the app needs `runFullTrust` (a restricted
+      capability): a desktop program that pings and reads the routing table
 - [ ] *Store listings* in en, hy and ru from `packaging/store/` (WL-119 to WL-121): the texts, the four
       screenshots of `screenshots/<language>/` (the PNGs, not the `.txt` files beside them) with their
       captions, `AppTileIcon-300.png` as the 1:1 app tile icon under *Store logos*, then submit for certification
+- [ ] the owner's report back: which listing fields Partner Center no longer shows (Microsoft Learn no longer
+      documents search terms, copyright and additional license terms), so `packaging/store/` and its test follow
+
+---
+
+## To Do
 
 ### WL-129 · Qt's part claims only the Qt files whose third-party code was reviewed
 `security` · `P2` · `XS` · STORE · depends on: —
@@ -61,8 +64,9 @@ goes unnamed in NOTICES.txt. The release gate catches a new Qt, not a new file o
 ### WL-118 · Store secrets in a `store` environment that only `v*` tags may use
 `security` · `P2` · `XS` · STORE · depends on: —
 Found in the WL-83 audit: repository secrets reach any workflow on any branch, so a writer's branch that edits
-`store.yml` and is dispatched could print them. GitHub never returns a secret's value, so they must be entered
-again from Partner Center's *Product identity* page: do it in WL-117's Partner Center session.
+`store.yml` and is dispatched could print them. GitHub never returns a secret's value, but no Partner Center
+visit is needed: the Store package's `AppxManifest.xml` (artifact `msix` of a release run, rendered from today's
+secrets) holds all three, and Partner Center's upload check in WL-117 confirms they match *Product identity*.
 - [ ] environment `store` with a deployment policy for tags `v*` only (like `pypi`); the three values set with
       `gh secret set --env store` from stdin, then the repository secrets deleted; `test_workflows.py` checks it
 - [ ] only the Store packing and upload run in a job with `environment: store` (it gets the build folder from
