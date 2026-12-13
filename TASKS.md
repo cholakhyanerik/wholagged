@@ -35,14 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-129 · Qt's part claims only the Qt files whose third-party code was reviewed
-`security` · `P2` · `XS` · STORE · depends on: —
-Found in the WL-128 review: `COMPONENTS["qt"]` claims `PySide6/Qt6*.dll` and `PySide6/plugins/**`, so a new Qt
-module or plugin (a new PyInstaller hook can bring one without a Qt upgrade) ships as Qt's and its third-party code
-goes unnamed in NOTICES.txt. The release gate catches a new Qt, not a new file of the same Qt.
-- [ ] Qt's files listed by name (the 19 of `BUILD_FILES`), so any other stops the packer like an unclaimed file,
-      with a message that says to check its `qt_attribution.json` first; tests
-
 ### WL-118 · Store secrets in a `store` environment that only `v*` tags may use
 `security` · `P2` · `XS` · STORE · depends on: —
 Found in the WL-83 audit: repository secrets reach any workflow on any branch, so a writer's branch that edits

@@ -450,6 +450,19 @@ VERSION = re.compile(r"\d+(\.\d+){1,3}")
 LGPL_TEXTS = ("LGPL-3.0.txt", "GPL-3.0.txt")
 PYSIDE_SOURCE = ("https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v{version}",)
 PROGRAMS = (f"{APP_NAME}.exe", CLI_PROGRAM)  # by name: another program in the folder stays unclaimed
+QT = "_internal/PySide6/"
+# Qt's files by name (WL-129): the ones QT_INSIDE was checked against for the third-party code built into them. Any
+# other file in QT_AREA (a Qt module or plugin a new PyInstaller hook brings without a Qt upgrade) stops the packer,
+# even one another part's pattern claims, until its module's qt_attribution.json files have been read for it.
+QT_FILES = (
+    *(f"{QT}Qt6{module}.dll" for module in ("Core", "Gui", "Svg", "Widgets")),
+    f"{QT}plugins/iconengines/qsvgicon.dll",
+    *(f"{QT}plugins/imageformats/q{name}.dll"
+      for name in ("gif", "icns", "ico", "jpeg", "svg", "tga", "tiff", "wbmp", "webp")),
+    *(f"{QT}plugins/platforms/q{name}.dll" for name in ("direct2d", "minimal", "offscreen", "windows")),
+    f"{QT}plugins/styles/qmodernwindowsstyle.dll",
+)
+QT_AREA = ("**/Qt6*.dll", f"{QT}plugins/**", f"{QT}qml/**")  # where Qt's modules and plugins go: Qt's files only
 # Every file of PyInstaller's folder belongs to one part or more (the programs hold five): a file none claims stops the
 # build, like a new file type, until someone finds whose it is and adds it here. A part without files stops it too.
 # Python also claims each top-level .pyd its own DLLs folder ships (python_modules()), and only those.
@@ -478,7 +491,7 @@ COMPONENTS = {
         ("https://github.com/libffi/libffi",), ("Copyright (c) 1996-2022  Anthony Green, Red Hat, Inc and others.",),
     ),
     "qt": Component(
-        "Qt", LGPL, ("_internal/PySide6/Qt6*.dll", "_internal/PySide6/plugins/**"), LGPL_TEXTS,
+        "Qt", LGPL, QT_FILES, LGPL_TEXTS,
         ("https://download.qt.io/archive/qt/{series}/{version}/single/",
          "https://code.qt.io/cgit/qt/qt5.git/tag/?h=v{version}"), inside=QT_INSIDE,
     ),
@@ -524,7 +537,7 @@ NEVER_SHIPPED = {
     "*/opengl32sw.dll": "Qt's software OpenGL",
     "*/pyside6/translations/*": "one of Qt's own translations",
     "*/pyside6/plugins/tls/*": "a Qt TLS plugin (the app's HTTPS is Python's ssl)",
-    # anywhere, not only in PySide6/: Qt's part claims all of plugins/** (WL-128 audit)
+    # anywhere, not only in PySide6/: a copy in another plugin folder is just as unwanted (WL-128 audit)
     "*/qt6network.dll": "Qt Network (only Qt's TUIO touch plugin links it)",
     "*/plugins/generic/*": "a Qt generic input plugin (TUIO touch would listen on the network)",
     "*/ucrtbase.dll": "an app-local Universal CRT",
@@ -687,6 +700,11 @@ def attribute(app: Path) -> dict[str, list[str]]:
         owners = [key for key, part in COMPONENTS.items()
                   if any(inside.full_match(pattern, case_sensitive=False) for pattern in part.files)
                   or key == "python" and inside.as_posix().lower() in modules]
+        if owners != ["qt"] and any(inside.full_match(pattern, case_sensitive=False) for pattern in QT_AREA):
+            raise SystemExit(f"{path} sits where Qt's modules and plugins go, but Qt's part claims only the files in "
+                             "QT_FILES. If the app needs it (else leave it out in wholagged.spec), first read the "
+                             "qt_attribution.json files of the Qt module it comes from for third-party code built "
+                             "into it and add that to QT_INSIDE with its texts, then add the file to QT_FILES")
         if not owners:
             raise SystemExit(f"{path} belongs to none of the parts NOTICES.txt names: find whose it is (a new "
                              "PyInstaller or Qt brought it) and add it to COMPONENTS, with its license")

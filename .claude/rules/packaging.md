@@ -153,8 +153,8 @@ paths:
   junctions, and `wholagged.exe` must be x64 (its PE `Machine`), as the manifest says. A new kind of file
   from a new PyInstaller or Qt stops the build until it is reviewed and added to `APP_FILE_TYPES`.
 - It also checks what the spec only filters (WL-83): `NEVER_SHIPPED` refuses Qt's `opengl32sw.dll`,
-  `PySide6/translations/`, `PySide6/plugins/tls/`, any `plugins/generic/` and any `Qt6Network.dll` (Qt claims
-  `plugins/**`, so a pattern tied to `PySide6/` would miss one moved into a plugin folder), `ucrtbase.dll` and
+  `PySide6/translations/`, `PySide6/plugins/tls/`, any `plugins/generic/` and any `Qt6Network.dll` (anywhere: a
+  pattern tied to `PySide6/` would miss a copy moved into a plugin folder), `ucrtbase.dll` and
   `api-ms-win-*.dll` anywhere in the folder (they sit under `_internal/`), and `APP_BUDGET_MB` (80, in MiB) refuses
   a bigger folder. The real build is 68.9 MiB in 66 files (PySide6 6.12, WL-128). Raise the budget only after
   finding what grew; `test_msix.py` checks that every `LEFT_OUT_*` entry of the spec is covered.
@@ -204,6 +204,14 @@ paths:
     the file is, then add or change the part (and its text, WL-124) and the Store listing's license terms.
     `test_msix.py`'s `BUILD_FILES` pins the real build's 66 paths: update it from a real build when the folder
     changes.
+  - Qt's part names its files one by one (`QT_FILES`, WL-129): the 19 that `QT_INSIDE` was checked against. A Qt
+    module or plugin the build never had (a new PyInstaller hook can bring one without a Qt upgrade, such as
+    `plugins/sqldrivers/qsqlite.dll`, which holds SQLite) stops the packer. `QT_AREA` (any `Qt6*.dll`,
+    `PySide6/plugins/**`, `PySide6/qml/**`) is Qt's alone: a file there that isn't in `QT_FILES` stops it even when
+    another part's pattern claims it (MSVC's `**/msvcp140*.dll` reaches every folder, WL-129 audit), and the message
+    asks to leave it out in the spec, or to read its module's `qt_attribution.json` files, add its code to
+    `QT_INSIDE`, then add it to `QT_FILES`. A test keeps `QT_FILES` equal to `BUILD_FILES`' Qt entries. Qt code
+    elsewhere (Qt Multimedia's FFmpeg DLLs in `PySide6/`) stays unclaimed with the general message.
   - Pitfall: python.org's and uv's managed Python (CI) name OpenSSL differently (`libcrypto-3.dll` /
     `libcrypto-3-x64.dll`, the same for libssl), and that is the only difference between their builds
     (`UV_BUILD_FILES`). Test a packaging change with both: build with uv's Python in a scratch environment

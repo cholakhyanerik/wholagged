@@ -100,7 +100,7 @@ paths:
   names the packer adds, every part and library naming a shipped text), and `NOTICES.txt` (UTF-8 and CRLF, every
   part's heading, version, texts, copyright lines and source, Qt's third-party code with its texts and copyright
   lines, the files listed, the relink paragraph, `BUILD_FILES` and `UV_BUILD_FILES` attributed, unclaimed files and
-  empty parts, a library whose file is gone, non-ASCII build paths, control characters, unreadable or odd versions,
+  empty parts, `QT_FILES` against `BUILD_FILES`' Qt entries and a Qt file outside it (WL-129), a library whose file is gone, non-ASCII build paths, control characters, unreadable or odd versions,
   versions from another environment, another Qt release, the installed Qt against `QT_TEXTS_RELEASE`,
   `file_version()`). Every `main()` run
   needs the `sdk` fixture, which pulls in `python_home` (a fake Python whose DLL matches `_fake_app`'s, with

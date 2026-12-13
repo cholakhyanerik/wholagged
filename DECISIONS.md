@@ -3,6 +3,26 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-14
+
+- **Qt's files are named in `make_msix.py` (`QT_FILES`), not read from a list file or from `BUILD_FILES` (WL-129).**
+  The packer can't import the tests, and the list belongs next to `QT_INSIDE`, which was checked against exactly
+  these files; a test keeps the two lists equal.
+- **`QT_AREA` is Qt's alone (WL-129 audit):** any `Qt6*.dll`, `PySide6/plugins/**` and `PySide6/qml/**` may hold only
+  `QT_FILES`, even where another part's pattern matches (MSVC's `**/msvcp140*.dll` reaches every folder), so no
+  pattern elsewhere can carry an unreviewed file past the check. It isn't widened to all of `PySide6/`: PySide6's
+  own `.pyd` and MSVC files sit there. Qt code elsewhere (Qt Multimedia's FFmpeg DLLs) still stops the packer as
+  unclaimed, with the general message.
+- **The message for a new Qt file offers leaving it out first (WL-129):** a plugin the app doesn't need (a SQL
+  driver, a multimedia backend) is better left out in `wholagged.spec` than reviewed and shipped, as WL-128 did with
+  the TUIO plugin.
+- **`NEVER_SHIPPED` keeps matching anywhere in the folder (WL-129).** Its reason was that Qt claimed `plugins/**`;
+  that is gone, but a refused file moved into another folder is just as unwanted, and loosening a check that costs
+  nothing would break rule 4.
+- **No GitHub release and no Store submission for 0.9.21 (WL-129).** Only the packer's check changed: a real build
+  packs into the same files with the same NOTICES.txt (checked with python.org's and uv's Python), so the Store
+  package would be 0.9.17's app with a new number, and PyPI's wheel holds no `packaging/`. Tagged in git like 0.9.18.
+
 ## 2026-12-13
 
 - **One Store link everywhere, `https://apps.microsoft.com/detail/9PLC0R4HZM6S`, no `?hl=` (WL-132).** The Store

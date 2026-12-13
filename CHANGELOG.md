@@ -4,6 +4,15 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.21] - 2026-12-14
+
+### Development
+- For contributors: the Store package's license list can no longer miss code inside a new Qt file. Qt's part of
+  `NOTICES.txt` now names its 19 files one by one instead of claiming every Qt module and plugin, so a Qt file the
+  build never had (a new PyInstaller hook can bring one without a Qt upgrade, such as the SQLite driver plugin,
+  which has SQLite built in) stops the Store packing until its third-party code is reviewed and named. The app
+  and its package didn't change. (WL-129)
+
 ## [0.9.20] - 2026-12-13
 
 ### Added
@@ -753,6 +762,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.21]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.20...v0.9.21
 [0.9.20]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.19...v0.9.20
 [0.9.19]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.18...v0.9.19
 [0.9.18]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.17...v0.9.18

@@ -692,9 +692,7 @@ def test_qt_names_the_third_party_code_in_qt_core():
         "Unicode Common Locale Data Repository (CLDR)",
     ]
     assert not {"forkfd", "tl::expected", "QEventDispatcher on macOS"} & {library.name for library in inside}
-    patterns = make_msix.COMPONENTS["qt"].files
-    qt_files = {PurePosixPath(name).name for name in BUILD_FILES
-                if any(PurePosixPath(name).full_match(pattern, case_sensitive=False) for pattern in patterns)}
+    qt_files = {PurePosixPath(name).name for name in make_msix.QT_FILES}  # equal to BUILD_FILES' Qt files (WL-129)
     for library in inside:
         assert set(library.files) <= qt_files, library.name  # files that ship as Qt's
         assert all(line.strip() == line and line for line in library.copyright), library.name
@@ -822,13 +820,53 @@ def test_code_built_into_a_file_that_doesnt_ship_stops_the_build(tmp_path, sdk, 
         "_internal/newlib.dll",
         "helper.exe",  # the programs are claimed by name: a third one is nobody's
         "_internal/_cffi_backend.cp315-win_amd64.pyd",  # a top-level module the packing Python doesn't ship
-        "_internal/PySide6/newlib.dll",
+        "_internal/PySide6/newlib.dll",  # in PySide6's folder, but not where Qt's files sit (QT_AREA)
     ],
 )
 def test_a_file_no_part_claims_stops_the_build(tmp_path, sdk, name):
     app = _fake_app(tmp_path / "app")
     (app / name).write_bytes(b"MZ")
-    with pytest.raises(SystemExit, match=re.escape(PurePosixPath(name).name) + " belongs to none of the parts"):
+    with pytest.raises(SystemExit, match=re.escape(PurePosixPath(name).name) + " belongs to none of the parts "
+                       "NOTICES.txt names: find whose it is"):
+        make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
+    assert not sdk and not (tmp_path / "out").exists()
+
+
+def test_qt_claims_only_its_files_of_the_real_build_by_name():
+    """WL-129: Qt's part names the 19 Qt files of the real build, the ones QT_INSIDE was checked against, so a new Qt
+    module or plugin can't ship as Qt's with its third-party code unnamed."""
+    qt = make_msix.COMPONENTS["qt"]
+    assert qt.files is make_msix.QT_FILES and len(set(qt.files)) == len(qt.files) == 19
+    assert not any(char in name for name in qt.files for char in "*?[")  # names, not patterns
+    in_qt_area = [name for name in BUILD_FILES
+                  if any(PurePosixPath(name).full_match(pattern, case_sensitive=False)
+                         for pattern in make_msix.QT_AREA)]  # as the packer matches
+    assert sorted(qt.files) == sorted(in_qt_area)
+    names = {PurePosixPath(name).name for name in qt.files}
+    assert {name for library in make_msix.QT_INSIDE for name in library.files} <= names
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "_internal/PySide6/Qt6Pdf.dll",  # a Qt module PySide6 ships but the build doesn't
+        "_internal/PySide6/QT6MULTIMEDIA.DLL",
+        "_internal/PySide6/plugins/imageformats/qpdf.dll",  # a plugin in a folder the build has
+        "_internal/PySide6/plugins/multimedia/windowsmediaplugin.dll",  # and in a new one
+        "_internal/PySide6/qml/QtQuick/qtquick2plugin.dll",  # where PyInstaller's QtQml hook puts QML plugins
+        "_internal/Qt6Core5Compat.dll",  # a Qt module outside PySide6's folder
+        "_internal/PySide6/plugins/imageformats/msvcp140_qt.dll",  # the MSVC part's pattern claims it: still stops
+    ],
+)
+def test_a_qt_file_the_build_never_had_stops_it_until_its_code_is_reviewed(tmp_path, sdk, name):
+    """WL-129: a new PyInstaller hook can bring a Qt module or plugin without a Qt upgrade. Where Qt's files go, only
+    QT_FILES pass, until the module's qt_attribution.json files have been read, and the message says so."""
+    app = _fake_app(tmp_path / "app")
+    (app / name).parent.mkdir(parents=True, exist_ok=True)
+    (app / name).write_bytes(b"MZ")
+    message = (re.escape(PurePosixPath(name).name) + " sits where Qt's modules and plugins go, but Qt's part claims "
+               r"only the files in QT_FILES\..*qt_attribution\.json.*QT_INSIDE.*then add the file to QT_FILES")
+    with pytest.raises(SystemExit, match=message):
         make_msix.main(["--app", str(app), "--out", str(tmp_path / "out")])
     assert not sdk and not (tmp_path / "out").exists()
 
@@ -958,7 +996,7 @@ def test_files_that_arent_the_builds_never_ship(tmp_path, sdk, name):
         "_internal/PySide6/api-ms-win-core-file-l1-1-0.dll",
         "_internal/PySide6/Qt6Network.dll",
         "_internal/PySide6/plugins/generic/qtuiotouchplugin.dll",
-        "_internal/PySide6/plugins/imageformats/Qt6Network.dll",  # Qt claims plugins/**: refused anywhere
+        "_internal/PySide6/plugins/imageformats/Qt6Network.dll",  # refused anywhere, not only where the spec looks
     ],
 )
 def test_what_the_spec_leaves_out_never_ships_even_if_it_comes_back(tmp_path, sdk, name):
