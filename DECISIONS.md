@@ -5,6 +5,12 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-13
 
+- **WL-117 is done at "In certification", not at "live" (WL-117).** The card's last step was the submission;
+  waiting for Microsoft is outside the session, so the follow-up (link the live page, or act on a failed
+  certification) is its own card, WL-132, first in To Do.
+- **No GitHub release for 0.9.19, and no README change yet.** Nothing in the package changed, so it is tagged in
+  git like 0.9.18; the READMEs get the Store link once the page is live (WL-132), not a link that 404s today.
+- **The feedback survey Partner Center opened after submitting was closed unanswered:** an opinion is the owner's.
 - **The session filled Partner Center itself; the owner only logged in (WL-117, the owner's request).** No browser
   tool was available, so it started Edge with a separate profile and `--remote-debugging-port` (localhost) and
   drove it with Playwright over CDP. Credentials and cookies never passed through the session.

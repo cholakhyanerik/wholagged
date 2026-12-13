@@ -4,6 +4,16 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.19] - 2026-12-13
+
+### Changed
+- wholagged is submitted to the Microsoft Store: version 0.9.17 is in certification, free in every market, with
+  its listing in English, Armenian and Russian, an age rating of 3+ (PEGI 3, ESRB Everyone) and the privacy policy
+  linked. It goes live as soon as Microsoft approves it, usually within a few hours to three working days.
+  Nothing in the app changed. (WL-117)
+  - For contributors: `.claude/rules/packaging.md` records how Partner Center's pages really look (field names,
+    the 7-keyword and 500-character limits, where the certification notes live), for the next Store update.
+
 ## [0.9.18] - 2026-12-13
 
 ### Development
@@ -730,6 +740,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.19]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.18...v0.9.19
 [0.9.18]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.17...v0.9.18
 [0.9.17]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.16...v0.9.17
 [0.9.16]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.15...v0.9.16

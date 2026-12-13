@@ -29,25 +29,19 @@ Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STOR
 
 ## In Progress
 
-### WL-117 · First Store submission
-`chore` · `P1` · `S` · STORE · depends on: —
-The name is reserved in Partner Center (an *MSIX or PWA app*, Store ID `9PLC0R4HZM6S`); the product stays a
-draft until it has a package. The session fills Partner Center in an Edge window the owner logged into
-(`.claude/rules/packaging.md`, "Partner Center as it is").
-- [x] the package: `wholagged-0.9.17.0-x64.msix` from `store.yml` run 49031651580 (v0.9.17, install test
-      green), downloaded to `C:\tmp\wholagged-store\msix\` and checked: Store identity, 0.9.17.0, x64,
-      en-us/hy-am/ru-ru, `internetClient` + `runFullTrust`; uploaded and *Validated* (identity matches)
-- [x] *Pricing and availability* (free, all 240 markets, public, discoverable), *Properties* (Utilities + tools,
-      privacy URL, GitHub as website and support), *Packages*, *Store listings* in en/hy/ru (texts, keywords,
-      4 captioned screenshots, app tile icon), *Submission options* (runFullTrust justification) and the
-      certification notes: all *Complete*
-- [x] *Age ratings*: IARC questionnaire answered (all No), rating 3+ / Everyone / PEGI 3 / USK 0
-- [ ] the owner ticks the IARC Terms of Use and saves the rating (an agreement in their name)
-- [ ] *Submit for certification*; then the CHANGELOG line, and the Edge profile in `C:\tmp\wholagged-store\` deleted
+_Nothing in progress._
 
 ---
 
 ## To Do
+
+### WL-132 · The Store page live: link it from the READMEs and the website
+`docs` · `P1` · `XS` · STORE · depends on: Microsoft's certification of submission 1 (sent 2026-12-13)
+WL-117 submitted 0.9.17 (Store ID `9PLC0R4HZM6S`); it publishes itself once it passes. Players need a link.
+- [ ] `https://apps.microsoft.com/detail/9PLC0R4HZM6S` shows the listing (if certification failed instead: read
+      its report in Partner Center, fix what it names, resubmit)
+- [ ] Getting started in all three READMEs and the site's pages link the Store first for Windows (`translator`);
+      `tests/test_docs.py` and `test_web.py` follow; redeploy the site
 
 ### WL-129 · Qt's part claims only the Qt files whose third-party code was reviewed
 `security` · `P2` · `XS` · STORE · depends on: —
