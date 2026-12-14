@@ -92,7 +92,9 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     actions (`./…`) and the owner's own repos too; `ALLOWED_ACTIONS` is stricter.
   - `actions/permissions/selected-actions`: `github_owned_allowed: false`, `verified_allowed: false`, and
     `patterns_allowed` the exact pins in use (`owner/repo@<sha>`) plus `github/dependabot-action@*`, which
-    Dependabot's Dependency Graph jobs run at `@main`. Exact SHAs, because GitHub resolves a SHA from any fork of
+    Dependabot's Dependency Graph jobs run at `@main` (a push to `main` that changes `pyproject.toml` or
+    `uv.lock`). GitHub doesn't hold that dynamic job to SHA pinning: both graph runs of 0.9.23's push downloaded
+    `@main` and passed (`gh run list --event dynamic --limit 2`). Exact SHAs, because GitHub resolves a SHA from any fork of
     an allowed repo under the upstream name ("impostor commit"): with `owner/repo@*`, a PR bumping a pin to a fork's
     commit would pass both settings.
   - `ALLOWED_ACTIONS` (`test_workflows.py`) is that list word for word; the tests fail on a pin missing from it or

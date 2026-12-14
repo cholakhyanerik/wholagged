@@ -5,6 +5,9 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-14
 
+- **SHA pinning stays on (WL-5).** This settles the entry below that switched it on untested: on 0.9.23's push
+  (27dcdd4) both Dependency Graph runs downloaded `github/dependabot-action@main` and passed, as did CI, so GitHub
+  doesn't hold its own dynamic job to the setting.
 - **The allow-list holds the exact SHAs in use, not "GitHub's own actions and `astral-sh/setup-uv`" as the card
   said (WL-5 audit, medium).** GitHub resolves a SHA from any fork of a repo under the upstream name, so with
   `github_owned_allowed` and `astral-sh/setup-uv@*` (applied first) a PR bumping a pin to a fork's commit would
