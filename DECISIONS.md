@@ -5,6 +5,46 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-14
 
+- **The release-settings check is stricter than the card (WL-135).** Besides "one `v*` tag rule" it wants each
+  environment's `deployment_branch_policy` still custom: switched to "no restriction" or "protected branches", its
+  list of rules no longer decides, so a check of the list alone could pass a wide-open environment. Besides
+  "active" it wants the ruleset on `refs/tags/v*` alone, with its four rules and only the admin role bypassing: a
+  ruleset that is active but narrowed, or bypassable by writers, protects nothing. Each costs a field it already
+  reads.
+- **The ruleset is found by name, then read by the id the list gives (WL-135).** One call more than reading id
+  29438373 directly, but a ruleset deleted and made again (a new id) is judged by what it says, not reported gone.
+- **The check prints "Release settings: OK" when nothing drifted (WL-135)**, like the CI line: silence would look
+  the same as a check that never ran.
+- **Only a 404 or a wrong value is drift; what couldn't be read is a note (WL-135 review).** The first version
+  called every unread answer drift, so a timeout among ten calls, or a contributor's session (no admin: secrets give
+  401/403, a ruleset comes without its bypass list), would start with "the release settings drifted … restore
+  them", and rule 12 might have a session "restore" settings that were fine. Now the repo's `permissions.admin`
+  decides whether to check at all, and gh's error body tells a 404 (gone) from any other failure.
+- **The repo is fixed in the probe, not `{owner}/{repo}` (WL-135 audit).** gh fills that from `GH_REPO`, the default
+  set with `gh repo set-default` or an `upstream` remote first, so a session in a fork or with another project's
+  `GH_REPO` would audit the wrong repo. `ci.md` names the repo in every command already.
+- **The probe also reads the Dependabot, agents and Codespaces secrets and the environments list (WL-135 audit).**
+  The guard asks before a `STORE_*` secret goes to any of them, but an approved ask landed where the probe never
+  looked. A third environment is reported until it joins `RELEASE_ENVIRONMENTS` with its own `v*` rule, since its
+  secrets reach any branch the environment allows. Four more parallel calls; the probe still takes under 2 s.
+- **`gh secret set` without `--env store` also asks when it can't see the name (WL-135).** With `-f` the names are in
+  a file; with `$n` in a loop, `xargs` or no name at all they are nowhere. A dotenv or a loop over the three names is
+  exactly how the Store identity would be set at once.
+- **An ask never cuts the check short (WL-135).** `check_command` keeps judging the later parts of a command and
+  raises the ask only if none is blocked; otherwise approving `gh secret set STORE_X; git push -f` would run both.
+  A part that crashes while an ask is pending gives the ask rather than failing open. `gh api` writes to
+  `actions/secrets` are left to WL-137 with the other settings writes; a hand-made one needs an encrypted value.
+- **The older guard holes the three reviews found were fixed here, not filed (rule 6).** `gh api` read only `-X DELETE`
+  as two words, so `-XPATCH`, `-X=PATCH`, a full URL, `-fprivate=true` or fields alone (gh's implicit POST) could
+  change the repo's visibility; a `--input` body to the repo itself is now blocked, as it can't be read. A part
+  that began with `if` / `then` / `do` / `!` / `{` / `function f` / `coproc` or cmd's `if exist X`, sat in a
+  PowerShell script block or was a PowerShell assignment's value (`$o = git push -f`) skipped every check, and a
+  comment with an apostrophe (`# don't`) hid every later line. `gh secret -R o/r set …` (an option before `set`)
+  skipped the new ask. Shells fed by a heredoc or a pipe stay unmodelled, as noted in `claude-tooling.md`.
+- **Comments are dropped for bash and PowerShell only, not inside `cmd /c` (WL-135).** cmd has no `#` comments, so
+  dropping one there would hide `cmd /c "echo #x & rd /s /q C:\"`. An unquoted `cmd /c echo #x & rd …` is allowed:
+  the outer bash or PowerShell reads `#x & rd …` as a comment, so `rd` never runs.
+
 - **SHA pinning stays on (WL-5).** This settles the entry below that switched it on untested: on 0.9.23's push
   (27dcdd4) both Dependency Graph runs downloaded `github/dependabot-action@main` and passed, as did CI, so GitHub
   doesn't hold its own dynamic job to the setting.

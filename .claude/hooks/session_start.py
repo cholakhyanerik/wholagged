@@ -1,8 +1,8 @@
-"""SessionStart hook: what needs attention before work starts (CLAUDE.md rules 1, 2, 5, 8, 11, 17).
+"""SessionStart hook: what needs attention before work starts (CLAUDE.md rules 1, 2, 5, 8, 9, 11, 17).
 
 Prints a short plain-text status that Claude Code adds to the session context:
 system Python vs the project pin, outdated dependencies (the website's Wrangler too), the uv build backend
-range, leftovers from the last session, the last CI run, the size of CLAUDE.md
+range, leftovers from the last session, the last CI run, GitHub's release settings, the size of CLAUDE.md
 and the next tasks.
 It never fails the session: every probe has a timeout and degrades to a note.
 """
@@ -129,6 +129,117 @@ def ci_status() -> str:
     return f"CI: last run {last.get('conclusion') or last.get('status')}"
 
 
+REPO_API = "repos/cholakhyanerik/wholagged"  # fixed, as in .claude/rules/ci.md: GH_REPO or a remote can't redirect it
+RELEASE_ENVIRONMENTS = ("pypi", "store")  # only `v*` tags may deploy to them (.claude/rules/ci.md)
+SECRET_STORES = ("actions", "dependabot", "agents", "codespaces")  # every place a repository secret can live
+TAG_RULESET = "release-tags"
+TAG_RULES = {"creation", "update", "deletion", "non_fast_forward"}
+ADMIN_BYPASS = [(5, "RepositoryRole", "always")]  # (actor_id, actor_type, bypass_mode)
+GONE = "gone"  # gh's answer was a 404
+
+
+def gh_api(endpoint: str) -> object:
+    """The parsed answer; GONE for a 404; None when gh gives none (offline, not signed in, a timeout)."""
+    code, out = run("gh", "api", f"{REPO_API}/{endpoint}" if endpoint else REPO_API, timeout=10)
+    try:
+        answer = json.loads(out)
+    except ValueError:
+        return None
+    if code == 0:
+        return answer
+    return GONE if isinstance(answer, dict) and str(answer.get("status")) == "404" else None
+
+
+def release_drift(answers: dict[str, object]) -> tuple[list[str], list[str]]:
+    """What differs from the WL-118 release settings, and what couldn't be read, one short phrase each. `answers`
+    maps an endpoint (as `release_settings_status()` asks for it) to `gh_api()`'s answer; TAG_RULESET to the
+    ruleset's, GONE when the list doesn't hold it. Only the fields the settings set are compared."""
+    drift: list[str] = []
+    unread: list[str] = []
+    for store in SECRET_STORES:
+        listing = answers.get(f"{store}/secrets?per_page=100")
+        if not isinstance(listing, dict):
+            unread.append(f"the {store} secrets")
+            continue
+        names = [str(s.get("name", "")) for s in listing.get("secrets", [])]
+        if listing.get("total_count", 0) > len(names):
+            unread.append(f"the {store} secrets past the first {len(names)}")
+        if stray := sorted(name for name in names if name.upper().startswith("STORE_")):
+            drift.append(f"{store} secret(s) {', '.join(stray)} exist: delete them, environment `store` holds its own")
+    listing = answers.get("environments?per_page=100")
+    if isinstance(listing, dict):
+        if extra := sorted({str(e.get("name")) for e in listing.get("environments", [])} - set(RELEASE_ENVIRONMENTS)):
+            drift.append(f"environment(s) {', '.join(extra)} aren't checked: give each one `v*` tag rule and add it to "
+                         "RELEASE_ENVIRONMENTS, or delete it")
+    else:
+        unread.append("the environments list")
+    for env in RELEASE_ENVIRONMENTS:
+        settings = answers.get(f"environments/{env}")
+        policies = answers.get(f"environments/{env}/deployment-branch-policies")
+        if settings is GONE:
+            drift.append(f"environment `{env}` is gone")
+            continue
+        if not isinstance(settings, dict):
+            unread.append(f"environment `{env}`")
+        else:
+            policy = settings.get("deployment_branch_policy") or {}
+            if policy.get("custom_branch_policies") is not True or policy.get("protected_branches") is not False:
+                drift.append(f"environment `{env}` no longer deploys from its own tag rule only")
+        if not isinstance(policies, dict):
+            unread.append(f"environment `{env}`'s deployment rules")
+        elif (rules := [(p.get("name"), p.get("type")) for p in policies.get("branch_policies", [])]) != [("v*", "tag")]:
+            drift.append(f"environment `{env}`'s deployment rules are {rules}, not one `v*` tag rule")
+    ruleset = answers.get(TAG_RULESET)
+    if ruleset is GONE:
+        drift.append(f"ruleset `{TAG_RULESET}` is gone")
+    elif not isinstance(ruleset, dict) or "bypass_actors" not in ruleset:  # only an admin sees who may bypass
+        unread.append(f"ruleset `{TAG_RULESET}`")
+    else:
+        ref_name = (ruleset.get("conditions") or {}).get("ref_name") or {}
+        bypass = [(a.get("actor_id"), a.get("actor_type"), a.get("bypass_mode")) for a in ruleset["bypass_actors"]]
+        checks = {
+            "not active": ruleset.get("enforcement") != "active",
+            "not on tags `refs/tags/v*`": ruleset.get("target") != "tag"
+            or ref_name.get("include") != ["refs/tags/v*"] or bool(ref_name.get("exclude")),
+            "missing a rule": not TAG_RULES <= {r.get("type") for r in ruleset.get("rules", [])},
+            "bypassed by more than the admin role": bypass != ADMIN_BYPASS,
+        }
+        drift += [f"ruleset `{TAG_RULESET}` {what}" for what, failed in checks.items() if failed]
+    return drift, unread
+
+
+def release_settings_status() -> str:
+    """CLAUDE.md rule 9: the settings that keep the release secrets on `v*` tags (WL-118) live on GitHub, where no
+    test sees them; this notices a `gh secret set STORE_…` without `--env store` or a loosened policy or ruleset.
+    Only an admin can read them all, so anyone else gets a note, never an ACTION."""
+    endpoints = ["", "environments?per_page=100", "rulesets?per_page=100"]
+    endpoints += [f"{store}/secrets?per_page=100" for store in SECRET_STORES]
+    endpoints += [f"environments/{env}{tail}" for env in RELEASE_ENVIRONMENTS
+                  for tail in ("", "/deployment-branch-policies")]
+    with ThreadPoolExecutor(max_workers=len(endpoints)) as pool:
+        answers = dict(zip(endpoints, pool.map(gh_api, endpoints), strict=True))
+    repo = answers[""]
+    if not isinstance(repo, dict):
+        return "Release settings: could not check (offline, or gh not signed in?)"
+    if (repo.get("permissions") or {}).get("admin") is not True:
+        return "Release settings: not checked (reading them needs admin rights on the repository)"
+    listed = answers["rulesets?per_page=100"]
+    if isinstance(listed, list):
+        found = [r.get("id") for r in listed if r.get("name") == TAG_RULESET]
+        if found and isinstance(found[0], int):
+            answers[TAG_RULESET] = gh_api(f"rulesets/{found[0]}")
+        elif len(listed) < 100:  # a full page may hold more
+            answers[TAG_RULESET] = GONE
+    drift, unread = release_drift(answers)
+    note = f" Could not read {', '.join(unread)}." if unread else ""
+    if drift:
+        return ("ACTION (rule 9): the release settings drifted: " + "; ".join(drift)
+                + ". Restore them as .claude/rules/ci.md says." + note)
+    if unread:
+        return f"Release settings: could not read {', '.join(unread)}; the rest is as it should be"
+    return "Release settings: OK"
+
+
 def private_guard_status() -> str:
     path = Path(os.environ.get("WHOLAGGED_PRIVATE_PATTERNS") or Path.home() / ".claude" / "private-patterns.txt")
     try:
@@ -184,7 +295,7 @@ def safe(probe: Callable[[], str]) -> str:
 def main() -> int:
     lines = ["[wholagged session check - .claude/hooks/session_start.py]"]
     probes = (python_status, deps_status, web_deps_status, build_backend_status, git_status, ci_status,
-              private_guard_status, claude_md_status, tasks_status)
+              release_settings_status, private_guard_status, claude_md_status, tasks_status)
     # All at once: the network probes wait on uv, npm and GitHub, and one after another their timeouts could
     # add up past the hook's own limit, which would lose the whole status. The lines keep their order.
     with ThreadPoolExecutor(max_workers=len(probes)) as pool:

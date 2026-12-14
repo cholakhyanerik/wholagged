@@ -45,13 +45,42 @@ paths:
     target × folder checks (`MAX_PATH_CHECKS`), or it is blocked.
   - `unwrap()` knows each wrapper's options that take a value (`sudo -u root rm`, `nice -n 5 rm`) and reads
     `env -S "…"` as the command; uv's global options before `run` (`uv --quiet run …`) are skipped.
-  - Not modelled: bash backslash escapes (`\.\./x`), variables set in the same command (`D=/c/dev; rm -rf $D`) and
-    command substitution. The guard is a net for mistakes, not a sandbox.
+  - Comments are dropped before splitting (`drop_comments()`: an unquoted `#` that starts a word, to the line's
+    end), so `# don't` opens no quote that would hide the next lines; not inside `cmd /c`, which has no `#` comments.
+  - A part that starts with a shell keyword (`if`, `then`, `do`, `while`, `!`, `{`, `coproc` …: `SHELL_KEYWORDS`),
+    `function NAME` or cmd's `if [not] exist X` / `if errorlevel N` / `if a==b` is judged from the command after
+    it. PowerShell script blocks (`if (…) { … }`, `ForEach-Object { … }`) are split into their own parts, while
+    `${env:X}` and `@{ … }` stay whole; an assignment's value is the command (`$o = git push -f`, a hashtable's
+    `b = git …`: `after_assignment()`). Not `for` / `case`: their part is words.
+  - gh's options are read as gh (pflag) reads them (`gh_args()`): `-XPATCH`, `-X=PATCH`, `--method=PATCH`, a
+    cluster `-iX DELETE`, `--` ends them. `gh_subcommand()` gives an option before the subcommand the next word, as
+    cobra does (`gh secret -e pypi set …`). `gh_api_call()` gives `gh api`'s method (fields or `--input` make it a
+    POST, as in gh), endpoint (a full URL made a path) and fields.
+  - Not modelled: bash backslash escapes (`\.\./x`), variables set in the same command (`D=/c/dev; rm -rf $D`),
+    command substitution, `case` branches, and shells fed by a heredoc or a pipe (`bash <<'X'`, `… | bash`). The
+    guard is a net for mistakes, not a sandbox.
 - Documents and spreadsheets (pdf, docx, xlsx, csv) are not committed unless listed in
   `.claude/hooks/allowed-documents.txt`.
 - `stop_check.py` runs the tests when code, `CLAUDE.md`, `.claude/rules/`, a README, `alias/`, `packaging/` or `web/`
   changed.
 - `session_start.py` reports CLAUDE.md growing past ~200 lines.
+- `session_start.py`'s `release_settings_status()` reads GitHub's release settings (WL-135) with
+  `gh api repos/cholakhyanerik/wholagged/…` (the repo fixed, so `GH_REPO` or an `upstream` remote can't point it
+  elsewhere; ten calls in parallel, 10 s each, then the ruleset by the id the list gives).
+  - Only for an admin (`permissions.admin` of the repo): anyone else gets "not checked", never an ACTION, as they
+    can't read secrets or a ruleset's bypass list. No repo answer at all: "could not check (offline …)".
+  - Drift, in one `ACTION (rule 9)` line: a `STORE_*` secret among the actions, Dependabot, agents or Codespaces
+    secrets; an environment besides `pypi` and `store`; either of those gone (a 404), not custom-policy or not
+    exactly one `v*` tag rule; ruleset `release-tags` gone, not active, not on `refs/tags/v*` alone, short of its
+    four rules or bypassed by more than the admin role. Only the fields the settings set are compared.
+  - What it couldn't read (a timeout, a second page, a ruleset without `bypass_actors`) is a note, never drift.
+  - `release_drift()` is pure; the tests feed it recorded answers. A new release environment (WL-134) goes into
+    `RELEASE_ENVIRONMENTS`, or every session reports it.
+- Besides blocking, the guard can ask (`raise Ask`, printed as permissionDecision "ask"): `gh secret set` without
+  `--env store` (the last `--env` wins) of a `STORE_*` name, with `-f`, or of a name it can't see (`$n` in a loop,
+  `xargs`, none). `check_command` judges every part of a command before an ask goes out, so
+  `gh secret set STORE_X; git push -f` is still blocked; a part that crashes while an ask is pending gives the ask
+  instead of failing open.
 
 ## Agents and skills
 - Subagents use `model: inherit` and no `effort` field (rule 13).

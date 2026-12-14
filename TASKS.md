@@ -35,15 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-135 · SessionStart warns when the release settings drift
-`security` · `P2` · `XS` · CI · depends on: —
-Found in the WL-118 audit: nothing notices a `gh secret set STORE_…` without `--env store` (the Store job keeps
-working, since environment secrets win, while any job of a branch run gets the value again), a loosened environment
-policy or a deleted tag ruleset.
-- [ ] `session_start.py` checks, with the `gh` it already calls: no repository secret named `STORE_*`, both
-      environments' deployment policies exactly one `v*` tag rule, ruleset `release-tags` active; a line when not
-- [ ] the guard asks before `gh secret set STORE_…` without `--env store`; tests in `test_claude_hooks.py`
-
 ### WL-136 · SessionStart warns when the Actions settings drift
 `security` · `P2` · `XS` · CI · depends on: WL-135
 WL-5 set them by `gh api`, where no test can see them: a settings page click could loosen them unnoticed.
@@ -58,9 +49,11 @@ WL-5 set them by `gh api`, where no test can see them: a settings page click cou
 `security` · `P2` · `XS` · CI · depends on: —
 Found in the WL-5 audit: a `gh api -X PUT` can loosen the allow-list, a deployment policy or the default token
 silently; only WL-135/136's next session start would notice.
-- [ ] `guard.py` asks (not blocks: pin bumps need it) before a `gh api` write (`-X`/`--method` PUT, PATCH, POST,
-      DELETE) to `actions/permissions*`, `environments/*`, `rulesets*` or `immutable-releases`, also nested in
-      `bash -c` / `powershell`; read-only calls pass; tests in `test_claude_hooks.py`
+- [ ] `guard.py` asks (not blocks: pin bumps need it) before a `gh api` write to `actions/permissions*`,
+      `environments*`, `rulesets*`, `immutable-releases`, `actions/secrets*`, `dependabot/secrets*`,
+      `agents/secrets*` or `codespaces/secrets*`, read with `gh_api_call()` (WL-135: `-XPUT`, `-X=PUT`, fields alone
+      as POST, a full URL), also nested in `bash -c` / `powershell`; read-only calls pass
+- [ ] `test_allows`' `gh api -X PUT …/immutable-releases` moves to the asks; tests in `test_claude_hooks.py`
 
 ### WL-93 · SECURITY.md and private vulnerability reporting
 `security` · `P2` · `XS` · QUALITY · depends on: —

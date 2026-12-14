@@ -10,6 +10,8 @@ Shell commands (Bash, PowerShell), including commands nested in `uv run`, `bash 
 - deleting the repo or changing its visibility (gh repo / gh api);
 - secrets and the owner's private details in the command, in what `git commit` would record and in
   what `git push` would publish.
+Asked first (permissionDecision "ask"; a blocked part of the same command still blocks it):
+- `gh secret set STORE_…` without `--env store` (WL-118), or with a name it can't see (`-f`, `$n`, xargs).
 
 File writes (Edit, Write, MultiEdit, NotebookEdit) inside the repo: secrets and private details are blocked.
 External tools (web, artifacts, MCP connectors): secrets are blocked; private details make Claude Code ask
@@ -110,6 +112,13 @@ WRAPPER_VALUE_OPTS = {
 }
 WRAPPER_CHDIR_OPTS = {"sudo": {"-D", "--chdir"}, "env": {"-C", "--chdir"}}  # they move where the program starts
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+# `if x; then git push -f; fi`, `{ …; }`, `! cmd`: the command follows the keyword. Not `for` / `case` / `select`,
+# whose part is words, not a command. PowerShell's `if (…) { … }` is split at the braces (`split_commands`).
+SHELL_KEYWORDS = {"if", "then", "else", "elif", "elseif", "do", "while", "until", "!", "{", "}", "coproc"}
+CMD_IF_TESTS = {"exist", "errorlevel", "defined", "cmdextversion"}  # cmd's `if [not] exist X command`
+# PowerShell runs an assignment's value: `$o = git push -f`, `$o=git …`, `[int]$n += …`, a hashtable's `b = git …`.
+PS_ASSIGN_OP = re.compile(r"(?:[+\-*/%]|\?\?)?=")
+PS_ASSIGN_GLUED = re.compile(r"^(?:\[[\w.]+\])?\$[\w:{}]+(?:[+\-*/%]|\?\?)?=")
 DOWNLOAD_EXEC = [
     re.compile(
         r"(?i)\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^\n]*?\|\s*(?:sudo\s+(?:-\S+\s+)*|env\s+)*"
@@ -128,6 +137,11 @@ class Blocked(Exception):
     def __init__(self, message: str, private: bool = False) -> None:
         super().__init__(message)
         self.private = private
+
+
+class Ask(Exception):
+    """Not forbidden, but the user should see it first (permissionDecision "ask"). A command that also holds a
+    blocked part is still blocked: `check_command` looks at every part before it lets an ask through."""
 
 
 # --------------------------------------------------------------------------- #
@@ -262,8 +276,18 @@ def scan_push() -> None:
 # --------------------------------------------------------------------------- #
 # Parsing shell commands
 # --------------------------------------------------------------------------- #
-def quote_mask(command: str, powershell: bool) -> list[bool]:
-    """True for every character that is quoted or escaped (the quote marks included)."""
+def drop_comments(command: str, powershell: bool) -> str:
+    """The command with its comments blanked: from a `#` that starts a word, unquoted, to the end of the line, as
+    bash and PowerShell read it. Else `# don't` opened a quote that hid every later line. Not for `cmd /c`, which
+    has no such comments."""
+    comments = [False] * len(command)
+    quote_mask(command, powershell, comments)
+    return "".join(" " if comment else c for c, comment in zip(command, comments, strict=True))
+
+
+def quote_mask(command: str, powershell: bool, comments: list[bool] | None = None) -> list[bool]:
+    """True for every character that is quoted or escaped (the quote marks included). Given `comments`, comments are
+    skipped as such (their quotes open nothing) and marked there."""
     escape = "`" if powershell else "\\"
     mask = [False] * len(command)
     quote: str | None = None
@@ -278,6 +302,12 @@ def quote_mask(command: str, powershell: bool) -> list[bool]:
                 continue
             if c == quote:
                 quote = None
+        elif comments is not None and c == "#" and (i == 0 or command[i - 1] in " \t\r\n;|&(){"):
+            end = command.find("\n", i)
+            end = len(command) if end < 0 else end
+            comments[i:end] = [True] * (end - i)
+            i = end
+            continue
         elif c in "'\"":
             quote = c
             mask[i] = True
@@ -294,8 +324,20 @@ def split_commands(command: str, powershell: bool = False) -> list[str]:
     operators = ("&&", "||", "|&", "$(", ";", "|", "&", "\n", "(", ")") + (() if powershell else ("`",))
     mask = quote_mask(command, powershell)
     parts: list[str] = []
+    blocks: list[bool] = []  # PowerShell: True for a script block `{ … }`, False for `${env:X}` / `@{ … }`
     start = i = 0
     while i < len(command):
+        if powershell and not mask[i] and command[i] in "{}":
+            if command[i] == "{":
+                blocks.append(i == 0 or command[i - 1] not in "$@")
+                block = blocks[-1]
+            else:
+                block = blocks.pop() if blocks else True
+            if block:  # `ForEach-Object { gh secret set $_ }`: the block's commands are commands of their own
+                parts.append(command[start:i])
+                start = i + 1
+            i += 1
+            continue
         op = None if mask[i] else next((o for o in operators if command.startswith(o, i)), None)
         if op:
             parts.append(command[start:i])
@@ -325,7 +367,22 @@ def unwrap(tokens: list[str]) -> tuple[list[str], list[str]]:
     the folders the wrappers start it in (`env -C /c/dev`, `sudo -D /c/dev`)."""
     folders: list[str] = []
     while tokens:
-        if ENV_ASSIGNMENT.match(tokens[0]):
+        first = tokens[0].lower()
+        if first == "if":  # bash's `if cmd`; cmd's `if [/i] [not] exist X cmd`, `if errorlevel 1 cmd`, `if a==b cmd`
+            tokens = tokens[1:]
+            while tokens and tokens[0].lower() in ("/i", "not"):
+                tokens = tokens[1:]
+            if tokens and tokens[0].lower() in CMD_IF_TESTS:
+                tokens = tokens[2:]
+            elif tokens and "==" in tokens[0] and not tokens[0].startswith("=="):
+                tokens = tokens[1:]
+            elif len(tokens) > 2 and tokens[1] == "==":
+                tokens = tokens[3:]
+            continue
+        if first == "function":  # `function f { rm -rf ~; }`: the name, then the body
+            tokens = tokens[2:]
+            continue
+        if ENV_ASSIGNMENT.match(tokens[0]) or first in SHELL_KEYWORDS:
             tokens = tokens[1:]
             continue
         name = program(tokens[0])
@@ -537,25 +594,116 @@ def check_git(args: list[str]) -> None:
         raise Blocked("Rewriting history is not allowed.")
 
 
+GH_SECRET_VALUE_OPTS = {"-a", "--app", "-b", "--body", "-e", "--env", "-f", "--env-file", "-o", "--org",
+                        "-R", "--repo", "-r", "--repos", "-v", "--visibility"}
+GH_API_VALUE_OPTS = {"-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--header", "--input", "-q",
+                     "--jq", "-t", "--template", "--hostname", "-p", "--preview", "--cache"}
+GH_API_HOST = re.compile(r"(?i)^https?://[^/]+/(?:api/v3/)?")  # a full URL names the same endpoint
+SECRET_NAME = re.compile(r"[A-Za-z0-9_]+")
+REDIRECT = re.compile(r"\d*(?:<<<|<<|>>|&>|>&|<|>)")  # matched at a word's start; whole word: the target follows
+REPO_FIELDS = {"private", "visibility", "archived"}
+
+
+def gh_args(args: list[str], value_opts: set[str]) -> tuple[list[tuple[str, str]], list[str]]:
+    """Options and plain words as gh (pflag) reads them: `--opt value`, `--opt=value`, `-o value`, `-ovalue`,
+    `-o=value`; `--` ends the options."""
+    options: list[tuple[str, str]] = []
+    words: list[str] = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--":
+            words += args[i + 1 :]
+            break
+        if not arg.startswith("-") or arg == "-":
+            words.append(arg)
+        elif arg.startswith("--"):
+            option, has_value, value = arg.partition("=")
+            if option in value_opts and not has_value:
+                i += 1
+                value = args[i] if i < len(args) else ""
+            options.append((option, value))
+        else:  # short flags, clustered: `-iX DELETE` is `-i` and `-X DELETE`; a value flag takes the rest
+            for j in range(1, len(arg)):
+                option = "-" + arg[j]
+                if option not in value_opts:
+                    options.append((option, ""))
+                    continue
+                if rest := arg[j + 1 :]:
+                    value = rest.removeprefix("=")
+                else:
+                    i += 1
+                    value = args[i] if i < len(args) else ""
+                options.append((option, value))
+                break
+        i += 1
+    return options, words
+
+
+def gh_subcommand(args: list[str]) -> tuple[str, list[str]]:
+    """The subcommand after a group's options and the other arguments, those options included. gh (cobra) gives
+    an option it doesn't know yet the next word as its value: `gh secret -e pypi set …` runs `set` with `-e pypi`."""
+    i = 0
+    while i < len(args) and args[i].startswith("-") and args[i] != "--":
+        arg = args[i]
+        carries = "=" in arg or (not arg.startswith("--") and len(arg) > 2)  # `--repo=o/r`, `-Ro/r`
+        i += 1 if carries or arg in ("-h", "--help") else 2
+    if i >= len(args) or args[i] == "--":
+        return "", args
+    return args[i], args[:i] + args[i + 1 :]
+
+
+def check_gh_secret_set(args: list[str]) -> None:
+    """The Store identity belongs in environment `store` only (WL-118): a repository, organisation or Dependabot
+    secret of that name reaches jobs the environment's `v*` policy keeps it from."""
+    options, names = gh_args(args, GH_SECRET_VALUE_OPTS)
+    names = [name for i, name in enumerate(names)  # `< value.txt` feeds the value: no name there
+             if not REDIRECT.match(name) and not (i and REDIRECT.fullmatch(names[i - 1]))]
+    env = next((value for option, value in reversed(options) if option in ("-e", "--env")), "")  # the last one wins
+    if env.lower() == "store":
+        return
+    if store := [name for name in names if name.upper().startswith("STORE_")]:  # GitHub upper-cases names
+        raise Ask(f"`gh secret set {store[0]}` without `--env store` makes a secret that branch runs can read. "
+                  "The Store identity lives in environment `store` only (.claude/rules/ci.md).")
+    if any(option in ("-f", "--env-file") for option, _ in options):
+        raise Ask("`gh secret set -f` sets every name in the file outside environment `store`; check it holds no "
+                  "`STORE_*` name (.claude/rules/ci.md).")
+    if not names or not SECRET_NAME.fullmatch(names[0]):  # `$n` in a loop, a name from xargs or stdin
+        raise Ask("The guard can't see which secret `gh secret set` names here. A `STORE_*` one belongs in "
+                  "environment `store` only (`--env store`, .claude/rules/ci.md).")
+
+
+def gh_api_call(args: list[str]) -> tuple[str, str, list[str], bool]:
+    """`gh api`'s method, endpoint (a full URL made a path, no query), field names and whether `--input` gives a
+    body. Fields or a body make it a POST unless a method is given, as in gh."""
+    options, words = gh_args(args, GH_API_VALUE_OPTS)
+    method = next((value for option, value in reversed(options) if option in ("-X", "--method")), "").upper()
+    fields = [value.partition("=")[0] for option, value in options
+              if option in ("-f", "--raw-field", "-F", "--field")]
+    body = any(option == "--input" for option, _ in options)
+    endpoint = GH_API_HOST.sub("", words[0]).partition("?")[0] if words else ""
+    return method or ("POST" if fields or body else "GET"), endpoint, fields, body
+
+
 def check_gh(args: list[str]) -> None:
+    if args[:1] == ["secret"]:
+        subcommand, rest = gh_subcommand(args[1:])
+        if subcommand == "set":
+            check_gh_secret_set(rest)
     if args[:2] in (["repo", "delete"], ["repo", "archive"]):
         raise Blocked("Deleting or archiving the repository is not allowed.")
     if args[:2] == ["repo", "edit"] and any(a.startswith("--visibility") for a in args):
         raise Blocked("Changing the repository visibility is not allowed.")
     if args[:1] == ["api"]:
-        method = "GET"
-        for i, a in enumerate(args):
-            if a in ("-X", "--method") and i + 1 < len(args):
-                method = args[i + 1].upper()
-            elif a.startswith("--method="):
-                method = a.split("=", 1)[1].upper()
-        if any(REPO_API_PATH.match(a) for a in args):
+        method, endpoint, fields, body = gh_api_call(args[1:])
+        if REPO_API_PATH.match(endpoint):
             if method == "DELETE":
                 raise Blocked("Deleting the repository is not allowed.")
-            if method in ("PATCH", "PUT", "POST") and any(
-                re.match(r"(?i)^(private|visibility|archived)=", a) for a in args
-            ):
+            if method != "GET" and any(field.lower() in REPO_FIELDS for field in fields):
                 raise Blocked("Changing the repository visibility or archiving it is not allowed.")
+            if method != "GET" and body:
+                raise Blocked("A body from `--input` to the repository itself can't be checked; pass the settings "
+                              "as `-f name=value` fields.")
 
 
 def check_delete(name: str, args: list[str], folders: tuple[Path | None, ...] = (None,)) -> None:
@@ -592,7 +740,25 @@ def cd_target(tokens: list[str]) -> list[str]:
     return ["~"]  # bash's bare `cd` goes home (PowerShell's stays, and the folder it was in is still judged)
 
 
+def after_assignment(tokens: list[str]) -> list[str]:
+    """PowerShell runs an assignment's value as a command: the tokens after `$o =` (or a glued `$o=`), also inside
+    a hashtable opened on the same line (`$h = @{ a = git … }`)."""
+    while tokens:
+        if tokens[0] == "@{":
+            tokens = tokens[1:]
+        elif len(tokens) > 2 and PS_ASSIGN_OP.fullmatch(tokens[1]):
+            tokens = tokens[2:]
+        elif glued := PS_ASSIGN_GLUED.match(tokens[0]):
+            rest = tokens[0][glued.end() :]
+            tokens = ([rest] if rest else []) + tokens[1:]
+        else:
+            break
+    return tokens
+
+
 def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple[Path | None, ...] = (None,)) -> None:
+    if powershell:
+        tokens = after_assignment(tokens)
     tokens, wrapper_folders = unwrap(tokens)
     folders = moved(folders, wrapper_folders)  # env -C /c/dev rm -rf wholagged
     if not tokens:
@@ -622,7 +788,7 @@ def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple
         return
     nested = nested_command(name, args)
     if nested is not None:
-        check_command(nested[0], powershell=nested[1], depth=depth + 1, folders=folders)
+        check_command(nested[0], powershell=nested[1], depth=depth + 1, folders=folders, comments=name != "cmd")
     elif name == "git":
         check_git(args)
     elif name == "gh":
@@ -632,19 +798,38 @@ def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple
 
 
 def check_command(command: str, powershell: bool = False, depth: int = 0,
-                  folders: tuple[Path | None, ...] = (None,)) -> None:
+                  folders: tuple[Path | None, ...] = (None,), comments: bool = True) -> None:
     if depth > MAX_DEPTH:
         return
     scan_text(command, "The command")
     body = HERESTRING.sub("''", HEREDOC.sub("", command))
+    if comments:  # bash and PowerShell; `cmd /c` has no `#` comments
+        body = drop_comments(body, powershell)
     plain = blank_quotes(body, powershell)
     for pattern in DOWNLOAD_EXEC:
         if pattern.search(plain):
             raise Blocked("Never run a download directly. Download it, read it, then decide.")
+    ask = crash = None
     for segment in split_commands(body, powershell):
         tokens = tokens_of(segment, powershell)
-        check_tokens(tokens, powershell, depth, folders)
-        folders = moved(folders, cd_target(tokens))  # `cd /c/dev && rm -rf wholagged`
+        try:
+            check_tokens(tokens, powershell, depth, folders)
+        except Ask as exc:  # a later part may still be blocked: an approved ask must not run it
+            ask = ask or exc
+        except Blocked:
+            raise
+        except Exception as exc:  # noqa: BLE001 - judge the other parts first: a block or an ask still counts
+            crash = crash or exc
+        try:
+            folders = moved(folders, cd_target(tokens))  # `cd /c/dev && rm -rf wholagged`
+        except Exception as exc:  # noqa: BLE001 - as above
+            crash = crash or exc
+    if ask and crash:  # the user approves the whole command, so say what wasn't checked
+        raise Ask(f"{ask} Another part of this command could not be checked ({type(crash).__name__}).")
+    if ask:
+        raise ask
+    if crash:
+        raise crash  # fails open in main(), as before
 
 
 # --------------------------------------------------------------------------- #
@@ -700,6 +885,10 @@ def main() -> int:
         event = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
         enter_session_cwd(event)
         decide(event)
+    except Ask as exc:
+        decision = {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+                    "permissionDecisionReason": f"guard.py: {exc}"}
+        print(json.dumps({"hookSpecificOutput": decision}))
     except Blocked as exc:
         if exc.private and EXTERNAL_TOOLS.match(str(event.get("tool_name", ""))):
             # Only the user may approve sending their details to an outside service.

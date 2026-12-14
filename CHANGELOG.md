@@ -4,6 +4,17 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.24] - 2026-12-14
+
+### Security
+- For contributors: a Claude Code session of the repository's admin now starts by checking the GitHub settings
+  that keep the release credentials on release tags (no Store secret outside its environment, both release
+  environments limited to `v*` tags, no other environment, the release-tag ruleset intact) and names anything that
+  changed. Claude Code also asks before a Store secret is set anywhere but its environment. (WL-135)
+- For contributors: Claude Code's command guard now also catches a forbidden command inside `if` / `while` / `{ }`,
+  a function, a PowerShell script block or assignment, or after a comment with an apostrophe, and every spelling of
+  a `gh api` call that changes the repository's visibility. The app and its package didn't change. (WL-135)
+
 ## [0.9.23] - 2026-12-14
 
 ### Security
@@ -781,6 +792,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.24]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.23...v0.9.24
 [0.9.23]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.22...v0.9.23
 [0.9.22]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.21...v0.9.22
 [0.9.21]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.20...v0.9.21

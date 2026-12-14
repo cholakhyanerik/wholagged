@@ -73,7 +73,9 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   workflow's triggers, secrets, environment and gating (`_jobs()` splits it into jobs, `_head()` gives a job's
   settings, `_steps()` its steps). A new workflow joins its `test_every_workflow_is_checked` list.
   The environments' deployment policies live in the repo settings, which the tests can't read: check them with
-  `gh api repos/cholakhyanerik/wholagged/environments/<name>/deployment-branch-policies`.
+  `gh api repos/cholakhyanerik/wholagged/environments/<name>/deployment-branch-policies`. The SessionStart hook
+  reads them every session, with the repository secrets and ruleset `release-tags`, and prints an `ACTION (rule 9)`
+  line when any of them drifted; the guard asks before a `gh secret set STORE_…` without `--env store` (WL-135).
 
 ## Budget
 - Narrow `paths`, `concurrency` cancel-in-progress, `timeout-minutes: 10`.
