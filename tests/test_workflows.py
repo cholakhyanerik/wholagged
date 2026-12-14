@@ -3,6 +3,7 @@ the rules checked here are about lines (the ci-workflow skill, `.claude/rules/ci
 
 from __future__ import annotations
 
+import fnmatch
 import re
 import textwrap
 from pathlib import Path
@@ -68,6 +69,60 @@ def test_every_action_is_pinned_to_a_full_commit(path):
     assert uses
     for action in uses:
         assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", action), action
+
+
+# The repository's allowed-actions setting, word for word (WL-5; `patterns_allowed`, GitHub-owned and verified
+# actions off): each pin by its exact SHA, so a commit from a fork of an allowed action ("impostor commit") is
+# refused too. A pin bump replaces its line here and in the setting (`update-deps`, `.claude/rules/ci.md`).
+DEPENDABOT = "github/dependabot-action@*"  # GitHub's Dependency Graph jobs run it at `@main`
+ALLOWED_ACTIONS = (
+    "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+    "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+    "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951",
+    DEPENDABOT,
+)
+
+
+def _uses(path: Path) -> list[str]:
+    return re.findall(r"uses:\s*(\S+)", path.read_text(encoding="utf-8"))
+
+
+def _allowed(action: str) -> bool:
+    return any(fnmatch.fnmatchcase(action, pattern) for pattern in ALLOWED_ACTIONS)
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "actions/checkout@" + "0" * 40,  # another commit of an allowed action, a fork's one included
+        "actions/checkout@v7.0.1",
+        "astral-sh/setup-uv@v10",
+        "actions/cache@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "actions-x/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "github/codeql-action@main",
+        "github/dependabot-action-x@main",
+    ],
+)
+def test_the_allow_list_refuses_anything_else(action):
+    assert not _allowed(action)
+
+
+def test_the_allow_list_keeps_dependabots_own_job():
+    assert _allowed("github/dependabot-action@main")
+
+
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.name)
+def test_every_action_is_on_the_repositorys_allow_list(path):
+    """GitHub refuses any other action when the run starts: change the setting and this list together (ci.md)."""
+    for action in _uses(path):
+        assert _allowed(action), action
+
+
+def test_every_allowed_pin_is_still_used():
+    """A bumped pin's old SHA left in the list (and so in the setting) would still be allowed to run."""
+    used = {action for path in WORKFLOWS for action in _uses(path)}
+    assert set(ALLOWED_ACTIONS) - {DEPENDABOT} == used
 
 
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.name)

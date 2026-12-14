@@ -5,6 +5,35 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-14
 
+- **The allow-list holds the exact SHAs in use, not "GitHub's own actions and `astral-sh/setup-uv`" as the card
+  said (WL-5 audit, medium).** GitHub resolves a SHA from any fork of a repo under the upstream name, so with
+  `github_owned_allowed` and `astral-sh/setup-uv@*` (applied first) a PR bumping a pin to a fork's commit would
+  pass both settings and the tests, then run in `release.yml`'s publish job and the Store job. The cost is that a
+  pin bump changes the setting too (`update-deps`, `ci.md`) and a Dependabot pin PR (WL-4) fails CI until then: a
+  few times a year, against a hole in the two most sensitive jobs. Each SHA was checked `identical` to its upstream
+  tag with `gh api repos/<o>/<r>/compare/<tag>...<sha>` before it went in.
+- **`github/dependabot-action@*` stays on the list (WL-5).** GitHub's dynamic Dependency Graph workflow
+  (Dependabot's uv and pip graphs, on a push to `main` that changes `pyproject.toml` or `uv.lock`) runs it at
+  `@main`; nothing documents that it is exempt from the allow-list, and losing it would silence the Dependabot
+  alerts rule 9 relies on. `verified_allowed` stays off: no Marketplace action is needed.
+- **SHA pinning was switched on before the Dependency Graph was seen to survive it (WL-5).** That workflow can't be
+  started by hand; it runs on a push to `main` that changes a manifest (the version bump does), and it uses
+  `github/dependabot-action@main`, a branch, which the setting refuses in the repo's own workflows. No source says
+  whether GitHub's dynamic workflows are exempt, so this task's own push is the test: if its two Dependency Graph
+  runs fail on the pin, the setting goes back off and a new entry here says so. With the exact-SHA list that would
+  cost little: the list itself refuses every other ref of the four actions.
+- **A test holds the allow-list word for word (`ALLOWED_ACTIONS`), as the tests can't read repo settings (WL-5).** A
+  new or bumped pin then fails locally instead of at the start of a GitHub run, and an old SHA left behind fails
+  too. The settings' drift is WL-136's (it reads that list with `ast`), after WL-135 builds the SessionStart check.
+- **The audit's other findings became cards, not part of WL-5 (WL-5 audit).** Where WL-134's credential lives (its
+  own environment, a job that installs nothing, OIDC where possible) is that card's design; private vulnerability
+  reporting is WL-93, moved up before WL-134; a guard "ask" for settings writes is WL-137. Required reviewers on
+  `store` were left off: the only reviewer would be the owner's account the sessions already use.
+- **0.9.23 is released although the app didn't change (WL-5).** CLAUDE.md rule 8 asks for a release after every
+  task, 0.9.21 and 0.9.22 had none, and the release runs `release.yml` and `store.yml` under the new settings: the
+  first run of each with the allow-list and SHA pinning enforced, and the first immutable release. Its `msix`
+  artifact is not submitted to the Store (nothing in the app changed).
+
 - **The `store` job gets the build job's folder as an artifact instead of building again (WL-118).** On the 0.9.20
   release run the build took 37 s of the job's 1 min 38 s; GitHub bills each job by the started minute, so a
   `store` job that only syncs, downloads and packs (about 40 s) bills one minute, and one that builds again bills

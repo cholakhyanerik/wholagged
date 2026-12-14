@@ -122,7 +122,8 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
      roadmap already says is public.
    - GitHub secret scanning, push protection and Dependabot alerts are on; `uv audit` runs in `update-deps`.
      Release secrets live in environments only `v*` tags may use, and only the admin role may create, move or
-     delete a `v*` tag (ruleset `release-tags`; `.claude/rules/ci.md`).
+     delete a `v*` tag (ruleset `release-tags`; `.claude/rules/ci.md`). Actions run only the exact action
+     commits on the repo's allow-list (`ALLOWED_ACTIONS`); fork PRs wait for approval; releases are immutable.
 10. **Clean up after the push:** temp files, caches, scratch (`cleanup`).
     *Why:* junk in the tree ends up in commits and packages.
 11. **Save GitHub Actions minutes.** Every workflow is minimal and budgeted (`ci-workflow`,

@@ -70,6 +70,8 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
 - GitHub Actions (when workflows exist): bump each pinned action to its latest release SHA,
   for example `gh api repos/actions/checkout/releases/latest --jq .tag_name` and then
   `gh api repos/actions/checkout/commits/<tag> --jq .sha`. Keep the `# vX.Y.Z` comment next to the SHA.
+  The repo runs only the exact SHAs on its allow-list: replace the old pin in `ALLOWED_ACTIONS`
+  (`tests/test_workflows.py`) and in the repo setting, as `.claude/rules/ci.md` says, or CI refuses the action.
 - `setup-uv` installs the newest uv in **its own** checksum list (`version: latest-known`), not the newest
   uv. Its pin must know the uv that set the `uv_build` floor, or CI runs an older uv: the offline builds in
   `release.yml` and `store.yml` fail and `uv sync` fetches an unpinned `uv_build`. Check before pinning:

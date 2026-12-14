@@ -48,7 +48,9 @@ translated READMEs).
     `gh release create vX.Y.Z --verify-tag --title "wholagged X.Y.Z" --notes "<a line or two from the
     CHANGELOG entry>"` (commands in the notes only from `ALLOWED` in `tests/test_docs.py`). Watch
     `release.yml` once and check that PyPI shows the version. When two tasks ship in one session, one
-    release of the last tag covers both and saves an Actions run.
+    release of the last tag covers both and saves an Actions run. Releases are immutable (`ci.md`): once a
+    release is published, its tag never moves; a failed `release.yml` is re-run, a wrong release replaced by a new
+    version.
     If the release changes the app (`src/`, `packaging/windows/`, a runtime dependency in `uv.lock`), Store
     players need it too: download the release run's `msix` artifact (`store.yml`, kept 3 days) and send it as
     a new submission in Partner Center (`.claude/rules/packaging.md`, "Partner Center as it is"); "What's new"

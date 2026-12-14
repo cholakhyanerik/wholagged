@@ -35,19 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-5 · Harden the repo's Actions settings
-`security` · `P2` · `XS` · CI · depends on: —
-Found in the WL-1 audit: after one merged PR, a contributor's next PR can rewrite `ci.yml` and run without
-approval, and SHA pinning is a convention, not enforced. Before WL-134 puts a credential that can submit to Store
-players into environment `store` (WL-118 audit). The `v*` tag ruleset is done (WL-118).
-- [ ] fork PR approval policy `all_external_contributors`
-- [ ] `sha_pinning_required: true`, after checking that GitHub's own "Dependency Graph" runs still succeed
-- [ ] immutable releases on (`gh api -X PUT repos/cholakhyanerik/wholagged/immutable-releases`), so a
-      published release's tag can't be moved (WL-15 audit)
-- [ ] allowed actions limited to GitHub's own (`actions/*`) and `astral-sh/setup-uv` (WL-83 audit: today
-      `allowed_actions: all`; the tests check pins only in files that pass CI, not in a dispatched branch)
-- [ ] settings listed in CLAUDE.md rule 9 and `.claude/rules/ci.md`
-
 ### WL-135 · SessionStart warns when the release settings drift
 `security` · `P2` · `XS` · CI · depends on: —
 Found in the WL-118 audit: nothing notices a `gh secret set STORE_…` without `--env store` (the Store job keeps
@@ -57,14 +44,48 @@ policy or a deleted tag ruleset.
       environments' deployment policies exactly one `v*` tag rule, ruleset `release-tags` active; a line when not
 - [ ] the guard asks before `gh secret set STORE_…` without `--env store`; tests in `test_claude_hooks.py`
 
+### WL-136 · SessionStart warns when the Actions settings drift
+`security` · `P2` · `XS` · CI · depends on: WL-135
+WL-5 set them by `gh api`, where no test can see them: a settings page click could loosen them unnoticed.
+- [ ] the same check reads every setting `ci.md` lists under WL-5 (Actions enabled, allowed actions and the
+      allow-list, SHA pinning, fork PR approval, immutable releases, default workflow permissions `read` and no PR
+      approval by Actions) and prints a line for each that differs; the `gh` calls run in parallel, so the hook
+      stays fast; tests with recorded answers
+- [ ] the expected allow-list is `ALLOWED_ACTIONS`, read from `tests/test_workflows.py` with `ast` (the hook imports
+      no test), so a pin bump still changes one list in the repo
+
+### WL-137 · The guard asks before a session changes the repo's security settings
+`security` · `P2` · `XS` · CI · depends on: —
+Found in the WL-5 audit: a `gh api -X PUT` can loosen the allow-list, a deployment policy or the default token
+silently; only WL-135/136's next session start would notice.
+- [ ] `guard.py` asks (not blocks: pin bumps need it) before a `gh api` write (`-X`/`--method` PUT, PATCH, POST,
+      DELETE) to `actions/permissions*`, `environments/*`, `rulesets*` or `immutable-releases`, also nested in
+      `bash -c` / `powershell`; read-only calls pass; tests in `test_claude_hooks.py`
+
+### WL-93 · SECURITY.md and private vulnerability reporting
+`security` · `P2` · `XS` · QUALITY · depends on: —
+Found in the WL-5 audit: reporting is off (`private-vulnerability-reporting` gives `enabled: false`), so a flaw in
+WL-134's submission flow could only be reported in a public issue, before a fix.
+- [ ] `gh api -X PUT repos/cholakhyanerik/wholagged/private-vulnerability-reporting`, read back
+- [ ] `SECURITY.md`: how to report privately, what is in scope (the app, the release workflows, the website)
+
 ### WL-134 · Store updates without a browser: send the release's MSIX from `store.yml`
-`ci` · `P2` · `S` · STORE · depends on: WL-5
+`ci` · `P2` · `S` · STORE · depends on: WL-93
 Found in the WL-132 review: the Store doesn't follow PyPI, so an app-changing release reaches Store players only
 after a session fills Partner Center by hand (finish-task step 10), within the 3 days the `msix` artifact is kept.
-- [ ] an Entra ID app linked to the Partner Center account for the Store submission API; its tenant id, client id
-      and secret only in the `store` environment (WL-118), never in a workflow or the repo
-- [ ] `store.yml` creates and commits the submission with that release's package (Microsoft's submission API, or
-      the `msstore` CLI pinned by version and hash), on a published release only; "What's new" from the CHANGELOG
+A job that names an environment gets all its secrets on the runner, and job `store` runs the locked build packages'
+Python (`.pth` files run at start-up), so the credential must not sit there (WL-5 audit, high).
+- [ ] an Entra ID app linked to the Partner Center account with the least role that can submit; prefer workload
+      identity federation (GitHub OIDC, `id-token: write` on that one job, the repo's immutable `sub` prefix +
+      `:environment:<name>`, checked against a real token) over a client secret, once the submission API or
+      `msstore` CLI is seen to accept such a token; a secret, if unavoidable, has the shortest expiry
+- [ ] a new environment of its own (for example `store-submit`, one `v*` tag policy like `store`), used by one job
+      with no checkout, no `setup-uv`, no `uv sync`: it downloads `msix` and submits from a `run:` step, anything
+      secret in that step's `env:` only (`release.yml`'s `publish` job is the model)
+- [ ] that job creates and commits the submission with that release's package (Microsoft's submission API, or the
+      `msstore` CLI pinned by version and hash), on a published release only; "What's new" from the CHANGELOG;
+      Microsoft's own GitHub action isn't on the repo's allow-list (WL-5): a `run:` step, or add its exact SHA as
+      `ci.md` says
 - [ ] `ci.md`, `packaging.md` and finish-task follow; the run stays within the Actions budget (`ci-workflow`)
 
 ### WL-131 · Store poster art (9:16) and box art (1:1) from the icon source
@@ -95,6 +116,8 @@ macOS minutes are the most expensive, so not on every push.
 ### WL-4 · Dependabot for GitHub Actions versions (monthly, grouped)
 `security` · `P2` · `XS` · CI · depends on: WL-1
 - [ ] `.github/dependabot.yml`: `github-actions` ecosystem, monthly, one grouped PR
+- [ ] its PRs fail CI until the new SHAs are on the allow-list (WL-5): the session that merges one updates
+      `ALLOWED_ACTIONS` and the setting first, after the `compare` check in `ci.md`
 
 ### WL-33 · Remember the chosen language
 `ux` · `P2` · `XS` · I18N · depends on: —
@@ -294,10 +317,6 @@ Found in the WL-84 audit: the website's Wrangler runs with the owner's Cloudflar
 to a global, cached or `C:\node_modules` copy; npm install scripts run by default.
 - [ ] `guard.py` blocks `npx` (the rules use `node node_modules/wrangler/bin/wrangler.js`) and
       `npm i|install|ci|add|update` without `--ignore-scripts`, also nested in `bash -c` / `powershell`; tests
-
-### WL-93 · SECURITY.md
-`security` · `P2` · `XS` · QUALITY · depends on: —
-- [ ] how to report a vulnerability privately (GitHub private vulnerability reporting enabled)
 
 ### WL-94 · CONTRIBUTING.md with a CLA
 `docs` · `P2` · `S` · QUALITY · depends on: —

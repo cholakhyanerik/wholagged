@@ -37,9 +37,12 @@ Windows minutes count 2× and macOS minutes 10×; write every workflow as if it 
 
 ## Security rules
 - Top-level `permissions: contents: read`; widen per job only when a job needs it.
-- Pin every third-party action to a full commit SHA with a version comment. Resolve it with
+- Pin every action to a full commit SHA with a version comment (GitHub enforces it). Resolve it with
   `gh api repos/<owner>/<repo>/releases/latest --jq .tag_name`, then
   `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`.
+- Only the exact pins on the repo's allow-list may run (`ALLOWED_ACTIONS` in `tests/test_workflows.py`
+  mirrors it). Reuse a pin already in use; prefer a `run:` step to a new action. A new or bumped pin goes into
+  the workflow, `ALLOWED_ACTIONS` and the setting together (`.claude/rules/ci.md`).
 - Never use `pull_request_target` with a checkout of PR code. Never echo secrets.
 - `persist-credentials: false` on `actions/checkout` unless the job pushes.
 - uv itself: `setup-uv` with `version: latest-known` and `require-checksums: true`, so CI runs the newest uv

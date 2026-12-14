@@ -24,7 +24,8 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   `uv publish --trusted-publishing always --check-url …`: wholagged first, then dota-netcheck in its own
   step, never `continue-on-error`: a refused upload of the old name turns the run red. `--check-url`
   skips files already uploaded, so a failed publish job can be re-run ("Re-run failed jobs") while its
-  artifact lasts (3 days); after that, publish a new release. A manual run only builds:
+  artifact lasts (3 days); after that, ship a new patch version with its own tag and release: a published
+  release is immutable and can't be made again on its tag. A manual run only builds:
   `gh workflow run release.yml` is the dry run. A task's tag never publishes; only a published release does.
 - `.github/workflows/store.yml` (WL-83, WL-115, WL-118): on `release: published` and by hand
   (`gh workflow run store.yml [--ref <branch or vX.Y.Z>]`), two `windows-latest` jobs:
@@ -84,6 +85,29 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
 ## Security
 - Least-privilege `permissions`, SHA-pinned actions, `persist-credentials: false`.
 - On GitHub: secret scanning, push protection and Dependabot alerts are enabled.
+- The repo's Actions settings (WL-5), so a workflow the tests never saw (a dispatched branch, a fork PR) can't pull
+  in an unpinned or unlisted action. They don't limit `run:` steps: the approval policy and review do.
+  - `actions/permissions`: `allowed_actions: selected`, `sha_pinning_required: true`. A `uses:` by tag or branch
+    fails when the run starts, as does any action off the allow-list. Under `selected` GitHub always allows local
+    actions (`./…`) and the owner's own repos too; `ALLOWED_ACTIONS` is stricter.
+  - `actions/permissions/selected-actions`: `github_owned_allowed: false`, `verified_allowed: false`, and
+    `patterns_allowed` the exact pins in use (`owner/repo@<sha>`) plus `github/dependabot-action@*`, which
+    Dependabot's Dependency Graph jobs run at `@main`. Exact SHAs, because GitHub resolves a SHA from any fork of
+    an allowed repo under the upstream name ("impostor commit"): with `owner/repo@*`, a PR bumping a pin to a fork's
+    commit would pass both settings.
+  - `ALLOWED_ACTIONS` (`test_workflows.py`) is that list word for word; the tests fail on a pin missing from it or
+    an old one left in it. A pin bump or a new action changes the workflow, `ALLOWED_ACTIONS` and the setting
+    together, after `gh api repos/<owner>/<repo>/compare/<tag>...<sha> --jq .status` prints `identical`:
+    `gh api -X PUT repos/cholakhyanerik/wholagged/actions/permissions/selected-actions --input <json>` with all
+    three fields, then read it back. A Dependabot pin PR fails its CI until then.
+  - `actions/permissions/fork-pr-contributor-approval`: `all_external_contributors`, so every fork PR waits for
+    the owner's approval before it runs, not only a contributor's first.
+  - `immutable-releases`: on. Every release published from 2026-12-14 on (0.9.23 the first) keeps its tag and
+    assets for good (title and notes stay editable); 0.9.20 and older stay editable (their tags, like a tag
+    without a release, only by the admin role: `release-tags`). A broken release is replaced
+    by a new version, never by moving its tag.
+  - Read them with `gh api repos/cholakhyanerik/wholagged/<endpoint>`; `default_workflow_permissions` is `read`
+    and Actions may not approve PRs (`actions/permissions/workflow`).
 - Tag ruleset `release-tags` (id 29438373): `refs/tags/v*` may be created, updated, force-moved or deleted only by
   the Repository admin role (`bypass_mode: always`). Both environments (`pypi`, `store`) trust exactly these tags.
   Check it with `gh api repos/cholakhyanerik/wholagged/rulesets/29438373`.
