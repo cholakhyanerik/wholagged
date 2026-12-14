@@ -41,13 +41,14 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
       touches the Store identity, and push CI doesn't run;
     - last, with `store=true` only, PyInstaller's folder as artifact `app` (3 days): a build that failed its
       install test leaves nothing to pack.
-  - job `store` (`needs: build`, `if: needs.build.outputs.store == 'true'`), about 40 s, one billed minute:
+  - job `store` (`needs: build`, `if: needs.build.outputs.store == 'true'`), 37 s, one billed minute:
     `environment: store`, the same two syncs (`make_msix.py` compares the build's Python DLL with its own and reads
     PyInstaller's version), artifact `app` into `$RUNNER_TEMP/dist/wholagged`, `make_msix.py` with the Store
     identity, and the `.msix` as artifact `msix` (3 days, `compression-level: 0`). It runs nothing of the build
     (no PyInstaller, no installed app). Building again there would bill two minutes (the build is 37 s of the 0.9.20
-    release job's 1 min 38 s). A release run bills three Windows minutes instead of two. Only a green run's artifact
-    goes to Partner Center.
+    release job's 1 min 38 s). Measured on the v0.9.22 tag run: `build` 1 min 23 s (uploading `app` 2 s), `store`
+    37 s (downloading it 3 s), so a release run bills three Windows minutes instead of two. Only a green run's
+    artifact goes to Partner Center.
   - The three secrets are environment `store`'s (WL-118), which only tags `v*` may deploy to (deployment policy,
     like `pypi`): a branch that edits `store.yml` and is dispatched can't reach them, since a job naming the
     environment fails there and any other job gets `""`. Repository secrets of those names must not exist.
