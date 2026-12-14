@@ -4,6 +4,16 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.22] - 2026-12-14
+
+### Security
+- For contributors: the Microsoft Store identity the Store package is built with is now kept in a GitHub
+  environment that only release tags may use, instead of in repository secrets that any workflow on any branch
+  could read. The Store workflow builds and tests the app in one job and packs the Store's package in a second job,
+  the only one that can reach the identity, and only on the release tag. Branch runs keep their install test. Only
+  the repository's admin may now create, move or delete a release tag (`v*`), which both release environments
+  trust. The app and its package didn't change. (WL-118)
+
 ## [0.9.21] - 2026-12-14
 
 ### Development
@@ -762,6 +772,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.22]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.21...v0.9.22
 [0.9.21]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.20...v0.9.21
 [0.9.20]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.19...v0.9.20
 [0.9.19]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.18...v0.9.19

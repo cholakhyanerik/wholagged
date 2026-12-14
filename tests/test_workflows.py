@@ -82,7 +82,7 @@ def test_no_expression_is_pasted_into_a_script(path):
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.name)
 def test_every_job_is_cheap_and_locked_down(path):
     text = path.read_text(encoding="utf-8")
-    assert re.search(r"^permissions:\n  contents: read$", text, re.MULTILINE)
+    assert re.search(r"^permissions:\n  contents: read\n(?!  )", text, re.MULTILINE)  # that one line, nothing more
     assert text.count("runs-on:") == _count(text, "timeout-minutes: 10")
     assert text.count("actions/checkout@") == _count(text, "persist-credentials: false")
     setup_uv = text.count("astral-sh/setup-uv@")
@@ -95,28 +95,58 @@ def test_the_store_package_is_built_for_a_published_release_or_by_hand_only():
     """Every task tags a commit; only a release (or a manual run) spends Windows minutes on a package (WL-83)."""
     triggers = STORE[STORE.index("\non:\n") : STORE.index("\npermissions:")]
     assert triggers.split() == ["on:", "release:", "types:", "[published]", "workflow_dispatch:"]
-    assert "runs-on: windows-latest" in STORE
+    assert [_head(job).count("runs-on: windows-latest") for job in JOBS.values()] == [1, 1]
 
 
-def _steps(text: str) -> list[str]:
-    """The job's steps, each from its `- ` line to the next one, without the comment lines between them."""
-    code = "\n".join(line for line in text[text.index("    steps:\n") :].splitlines() if not line.lstrip().startswith("#"))
+def _jobs(text: str) -> dict[str, str]:
+    """Each job by name, from its `  name:` line under `jobs:` to the next job's."""
+    body = text[text.index("\njobs:\n") :]
+    names = re.findall(r"^  ([\w-]+):$", body, re.MULTILINE)
+    return dict(zip(names, re.split(r"^  [\w-]+:$", body, flags=re.MULTILINE)[1:], strict=True))
+
+
+def _head(job: str) -> str:
+    """A job's own settings, before its steps, without comment lines."""
+    lines = job[: job.index("    steps:\n")].splitlines()
+    return "\n".join(line for line in lines if line.strip() and not line.lstrip().startswith("#"))
+
+
+def _steps(job: str) -> list[str]:
+    """A job's steps, each from its `- ` line to the next one, without the comment lines between them."""
+    code = "\n".join(line for line in job[job.index("    steps:\n") :].splitlines() if not line.lstrip().startswith("#"))
     return re.split(r"\n(?=      - )", code)[1:]
 
 
-def _step(text: str, marker: str) -> str:
-    [step] = [step for step in _steps(text) if marker in step]
+def _code(text: str) -> str:
+    """The text without its comments (they may name what the code must not hold)."""
+    return "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+
+
+def _settings(job: str) -> list[str]:
+    """A job's settings, one per line, without indent or comments: the code, not the wording, is pinned."""
+    return [line.strip() for line in _code(_head(job)).splitlines() if line.strip()]
+
+
+def _step(job: str, marker: str) -> str:
+    [step] = [step for step in _steps(job) if marker in step]
     return step
 
 
-def test_the_step_reader_splits_the_store_job():
-    names = [re.search(r"(name|uses|run): (.+)", step)[2] for step in _steps(STORE)]
-    assert names[:3] == [
+# WL-118: job `build` on every run, job `store` (environment `store`, the Store identity) on the release tag only.
+JOBS = _jobs(STORE)
+BUILD, STORE_JOB = JOBS["build"], JOBS["store"]
+
+
+def test_the_step_reader_splits_the_store_workflow_into_its_jobs():
+    assert list(JOBS) == ["build", "store"]
+    names = {key: [re.search(r"(name|uses|run): (.+)", step)[2] for step in _steps(job)] for key, job in JOBS.items()}
+    checkout, setup_uv = (
         "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
         "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2",
-        "Is the ref the release tag of the package version",
-    ]
-    assert len(names) == 10
+    )
+    assert names["build"][:3] == [checkout, setup_uv, "Is the ref the release tag of the package version"]
+    assert names["store"][:2] == [checkout, setup_uv]
+    assert [len(steps) for steps in names.values()] == [9, 7]
 
 
 def test_the_store_identity_comes_from_secrets_through_env_only():
@@ -124,9 +154,16 @@ def test_the_store_identity_comes_from_secrets_through_env_only():
     code = [line.split("#", 1)[0].strip() for line in STORE.splitlines()]  # comments may say "secrets"
     lines = [line for line in code if "secrets" in line]
     assert lines == [f"{name}: ${{{{ secrets.{name} }}}}" for name in SECRETS]
-    [pack] = _scripts(_step(STORE, "--identity-name"))
-    for option, name in zip(("--identity-name", "--publisher", "--publisher-display-name"), SECRETS, strict=True):
-        assert f'{option} "$env:{name}"' in pack
+    # The whole script, word for word: one more command could print a value in a form masking misses (WL-118 audit).
+    [pack] = _scripts(_step(STORE_JOB, "--identity-name"))
+    assert pack.split() == [
+        "uv", "run", "--no-sync", "python", "packaging/windows/make_msix.py",
+        "--app", '"$env:RUNNER_TEMP/dist/wholagged"', "--out", '"$env:RUNNER_TEMP/msix"',
+        "--identity-name", '"$env:STORE_IDENTITY_NAME"', "--publisher", '"$env:STORE_PUBLISHER"',
+        "--publisher-display-name", '"$env:STORE_PUBLISHER_DISPLAY_NAME"',
+    ]
+    # No job widens the workflow's `contents: read`: job store needs nothing more (WL-118 audit).
+    assert _count(_code(STORE), "permissions:") == 1
 
 
 STORE_ONLY = "if: steps.ref.outputs.store == 'true'"
@@ -134,8 +171,8 @@ STORE_ONLY = "if: steps.ref.outputs.store == 'true'"
 
 def test_the_store_package_is_made_only_on_the_release_tag_of_its_version():
     """A release, or a manual run on its tag: a Store package of unreleased code must never exist (WL-83 audit)."""
-    steps = _steps(STORE)
-    step = _step(STORE, "id: ref")
+    steps = _steps(BUILD)
+    step = _step(BUILD, "id: ref")
     assert "if:" not in step  # every run
     [script] = _scripts(step)
     # The whole script, word for word: store=true is written in one place only, for the version's tag. -ceq / -cne:
@@ -155,48 +192,85 @@ def test_the_store_package_is_made_only_on_the_release_tag_of_its_version():
         }""")
     # before anything is installed or built
     assert steps.index(step) < min(i for i, other in enumerate(steps) if "uv sync" in other)
-    # whatever touches the Store identity or ships the package runs only then, and on no other condition
-    for step in steps:
-        if "secrets." in step or "--identity-name" in step or "upload-artifact" in step:
-            assert re.findall(r"^\s+if: (.+)$", step, re.MULTILINE) == ["steps.ref.outputs.store == 'true'"], step
+    # job build runs on every ref (a branch run keeps its install test), hands its answer on, and ships the build
+    # only then; job store runs only then, after job build (whose install test passed), and on no other condition
+    assert _settings(BUILD) == [
+        "runs-on: windows-latest", "timeout-minutes: 10", "outputs:", "store: ${{ steps.ref.outputs.store }}",
+    ]
+    assert re.findall(r"^\s+if: (.+)$", _step(BUILD, "upload-artifact@"), re.MULTILINE) == [STORE_ONLY[4:]]
+    assert _settings(STORE_JOB) == [
+        "needs: build", "if: needs.build.outputs.store == 'true'", "runs-on: windows-latest", "timeout-minutes: 10",
+        "environment: store",
+    ]
+    assert not re.search(r"^\s+if:", "\n".join(_steps(STORE_JOB)), re.MULTILINE)  # its steps all run then
+
+
+def test_only_the_store_job_holds_the_store_identity():
+    """WL-118: environment `store`'s secrets reach a job that names it, and only tags v* may deploy to it (repo
+    settings, like `pypi`). A branch that edits this file can't reach them, and every run's build and install test
+    run without them."""
+    assert _count(STORE, "environment: store") == 1 and "environment:" in _head(STORE_JOB)
+    build = _code(BUILD)
+    assert "environment" not in build and "secrets" not in build and "--identity-name" not in build
+    # Nothing of the build runs where the identity is: only make_msix.py, on the build job's folder.
+    runs = [script.strip() for script in _scripts(STORE_JOB) if "uv run" in script]
+    assert len(runs) == 1 and runs[0].startswith("uv run --no-sync python packaging/windows/make_msix.py")
+    assert "pyinstaller" not in _code(STORE_JOB).lower() and "install_test" not in _code(STORE_JOB)
 
 
 def test_the_secrets_are_in_the_store_pack_steps_env_only():
-    """Not in a job's or the workflow's `env:`, which would hand the identity to every step of every run, a branch
-    run's included (WL-115 audit)."""
+    """Not in a job's or the workflow's `env:`, which would hand the identity to every step (WL-115 audit)."""
     code = "\n".join(line.split("#", 1)[0] for line in STORE.splitlines())  # comments may say "secrets."
-    pack = _step(STORE, "--identity-name")
+    pack = _step(STORE_JOB, "--identity-name")
     assert code.count("secrets.") == pack.count("secrets.") == len(SECRETS)
-    assert STORE_ONLY in pack and re.search(r"\n {8}env:( #.*)?\n", pack)  # the step's own env:
+    assert re.search(r"\n {8}env:( #.*)?\n", pack)  # the step's own env:
+    assert not re.search(r"^( {4})?env:", STORE, re.MULTILINE)  # neither the workflow's nor a job's
 
 
 def test_every_run_installs_the_test_package_and_ships_nothing_of_it():
-    """WL-115: the same build with the test identity, installed on the runner and run, on a release too (about 20 s),
-    so every Store package that ships comes from a build that was installed and started; never uploaded, never with
-    the Store secrets."""
-    pack, install = _step(STORE, "--out \"$env:RUNNER_TEMP/msix-test\""), _step(STORE, "install_test.ps1")
+    """WL-115: the build with the test identity, installed on the runner and run, on a release too (about 20 s), so
+    every Store package that ships comes from a build that was installed and started; never uploaded, never with the
+    Store secrets."""
+    pack, install = _step(BUILD, "--out \"$env:RUNNER_TEMP/msix-test\""), _step(BUILD, "install_test.ps1")
     assert "if:" not in pack and "if:" not in install
     assert "--identity-name" not in pack and "secrets" not in pack + install  # make_msix.py's test identity
     assert "shell: powershell" in install  # Windows PowerShell 5.1: the Appx module, UI Automation
     assert _scripts(install) == [
         './packaging/windows/install_test.ps1 -Package (Get-Item "$env:RUNNER_TEMP/msix-test/*.msix").FullName'
     ]
-    upload = _step(STORE, "upload-artifact@")
-    assert STORE.count("upload-artifact@") == 1 and "msix-test" not in upload
-    # the upload is last: a build that failed its install test leaves no Store package to download
-    assert _steps(STORE).index(install) < _steps(STORE).index(upload) == len(_steps(STORE)) - 1
+    assert STORE.count("upload-artifact@") == 2
+    assert not any("msix-test" in _step(job, "upload-artifact@") for job in JOBS.values())
+    # the build's upload is its job's last step, after the install test, and job store needs it: a build that failed
+    # its install test leaves no Store package to download
+    upload = _step(BUILD, "upload-artifact@")
+    assert _steps(BUILD).index(install) < _steps(BUILD).index(upload) == len(_steps(BUILD)) - 1
+    assert _steps(STORE_JOB).index(_step(STORE_JOB, "upload-artifact@")) == len(_steps(STORE_JOB)) - 1
 
 
 def test_the_store_build_installs_only_locked_code_on_uvs_own_python():
     """The build group, not the dev tools; uv's Python even when the runner has one; the project built offline, so
-    no unlocked build backend is downloaded into the package (as release.yml)."""
-    syncs = [script for script in _scripts(STORE) if script.startswith("uv sync")]
+    no unlocked build backend is downloaded into the package (as release.yml). Job store syncs the same environment:
+    make_msix.py checks that the build bundles its Python, and reads PyInstaller's version from it."""
     base = "uv sync --locked --managed-python --no-default-groups --group build"
-    assert syncs == [f"{base} --no-install-project", f"{base} --offline"]
+    for job in JOBS.values():
+        syncs = [script for script in _scripts(job) if script.startswith("uv sync")]
+        assert syncs == [f"{base} --no-install-project", f"{base} --offline"]
     runs = [script.strip() for script in _scripts(STORE) if "uv run" in script]
     assert len(runs) == 3 and all(run.startswith("uv run --no-sync ") for run in runs)  # no sync back to dev tools
 
 
 def test_the_store_build_ships_only_the_package():
-    assert 'path: ${{ runner.temp }}/msix/*.msix' in STORE  # not the layout, the strings or PyInstaller's work
-    assert "--distpath \"$env:RUNNER_TEMP/dist\"" in STORE  # built outside the checkout
+    upload = _step(STORE_JOB, "upload-artifact@")
+    assert "name: msix" in upload and "path: ${{ runner.temp }}/msix/*.msix" in upload  # not the layout or strings
+    assert "--distpath \"$env:RUNNER_TEMP/dist\"" in BUILD  # built outside the checkout
+    # job build hands over PyInstaller's folder only, and job store packs exactly that folder
+    folder = "path: ${{ runner.temp }}/dist/wholagged/"
+    handover, download = _step(BUILD, "upload-artifact@"), _step(STORE_JOB, "download-artifact@")
+    assert "name: app" in handover and folder in handover
+    # this run's artifact only: a run-id or token would let it pack another run's folder (WL-118 audit)
+    assert [line.strip() for line in download.splitlines()] == [
+        "- uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2", "with:", "name: app",
+        folder,
+    ]
+    assert '--app "$env:RUNNER_TEMP/dist/wholagged"' in _step(STORE_JOB, "--identity-name")
+    assert _steps(STORE_JOB).index(download) < _steps(STORE_JOB).index(_step(STORE_JOB, "--identity-name"))

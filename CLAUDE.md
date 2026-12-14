@@ -53,7 +53,7 @@ web/           the website on Cloudflare (static assets only): public/ (privacy 
                package.json + package-lock.json (Wrangler, pinned)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
 .github/       workflows/ci.yml (lint + tests), release.yml (PyPI, Trusted Publishing, on release: published),
-               store.yml (the Store's MSIX, on release: published; the identity from secrets)
+               store.yml (the Store's MSIX, on release: published; the identity from environment `store`, v* tags only)
 TASKS.md · CHANGELOG.md · DECISIONS.md · README.md + README.hy.md + README.ru.md
 ```
 
@@ -121,6 +121,8 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
    - Keep business strategy, revenue numbers and partner names out of all files. Only what the README
      roadmap already says is public.
    - GitHub secret scanning, push protection and Dependabot alerts are on; `uv audit` runs in `update-deps`.
+     Release secrets live in environments only `v*` tags may use, and only the admin role may create, move or
+     delete a `v*` tag (ruleset `release-tags`; `.claude/rules/ci.md`).
 10. **Clean up after the push:** temp files, caches, scratch (`cleanup`).
     *Why:* junk in the tree ends up in commits and packages.
 11. **Save GitHub Actions minutes.** Every workflow is minimal and budgeted (`ci-workflow`,

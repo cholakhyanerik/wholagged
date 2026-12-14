@@ -26,22 +26,38 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   skips files already uploaded, so a failed publish job can be re-run ("Re-run failed jobs") while its
   artifact lasts (3 days); after that, publish a new release. A manual run only builds:
   `gh workflow run release.yml` is the dry run. A task's tag never publishes; only a published release does.
-- `.github/workflows/store.yml` (WL-83, WL-115): on `release: published` and by hand
-  (`gh workflow run store.yml [--ref <branch or vX.Y.Z>]`), one `windows-latest` job, about 1.5 minutes:
-  - step `ref` sets `store=true` only when the ref is the tag `v<version>` (`GITHUB_REF_TYPE` /
-    `GITHUB_REF_NAME`, `-ceq`); any other tag, or a release that isn't the version's, stops the run. Only with
-    `store=true` do the Store-identity pack and the upload run, so no Store package of unreleased code exists;
-  - `uv sync --locked --managed-python --no-default-groups --group build --no-install-project` (the app's
-    locked wheels, PySide6, PyInstaller; no dev tools; uv's own Python even once the image has a 3.15), then
-    the same with `--offline` for the project: only uv's bundled `uv_build` may build it, as in `release.yml`;
-  - PyInstaller into `$RUNNER_TEMP`; with `store=true`, `make_msix.py` with the Store identity;
-  - on every run, the same build packed with the test identity and `packaging/windows/install_test.ps1`
-    (`shell: powershell`, 5.1): about 20 s, never uploaded (`.claude/rules/packaging.md`). A manual run from a
-    branch is the way to try a packaging change: it never touches the Store identity, and push CI doesn't run;
-  - last, with `store=true`, the Store `.msix` as artifact `msix` (3 days, `compression-level: 0`): a build that
-    failed its install test leaves no package to submit. Only a green run's artifact goes to Partner Center.
+- `.github/workflows/store.yml` (WL-83, WL-115, WL-118): on `release: published` and by hand
+  (`gh workflow run store.yml [--ref <branch or vX.Y.Z>]`), two `windows-latest` jobs:
+  - job `build`, every run, about 1.5 minutes:
+    - step `ref` sets `store=true` only when the ref is the tag `v<version>` (`GITHUB_REF_TYPE` /
+      `GITHUB_REF_NAME`, `-ceq`); any other tag, or a release that isn't the version's, stops the run. The job
+      passes it on as output `store`, so no Store package of unreleased code exists;
+    - `uv sync --locked --managed-python --no-default-groups --group build --no-install-project` (the app's
+      locked wheels, PySide6, PyInstaller; no dev tools; uv's own Python even once the image has a 3.15), then
+      the same with `--offline` for the project: only uv's bundled `uv_build` may build it, as in `release.yml`;
+    - PyInstaller into `$RUNNER_TEMP`, packed with the test identity and installed by
+      `packaging/windows/install_test.ps1` (`shell: powershell`, 5.1): about 20 s, never uploaded
+      (`.claude/rules/packaging.md`). A manual run from a branch is the way to try a packaging change: it never
+      touches the Store identity, and push CI doesn't run;
+    - last, with `store=true` only, PyInstaller's folder as artifact `app` (3 days): a build that failed its
+      install test leaves nothing to pack.
+  - job `store` (`needs: build`, `if: needs.build.outputs.store == 'true'`), about 40 s, one billed minute:
+    `environment: store`, the same two syncs (`make_msix.py` compares the build's Python DLL with its own and reads
+    PyInstaller's version), artifact `app` into `$RUNNER_TEMP/dist/wholagged`, `make_msix.py` with the Store
+    identity, and the `.msix` as artifact `msix` (3 days, `compression-level: 0`). It runs nothing of the build
+    (no PyInstaller, no installed app). Building again there would bill two minutes (the build is 37 s of the 0.9.20
+    release job's 1 min 38 s). A release run bills three Windows minutes instead of two. Only a green run's artifact
+    goes to Partner Center.
+  - The three secrets are environment `store`'s (WL-118), which only tags `v*` may deploy to (deployment policy,
+    like `pypi`): a branch that edits `store.yml` and is dispatched can't reach them, since a job naming the
+    environment fails there and any other job gets `""`. Repository secrets of those names must not exist.
+    Set a value again with `gh secret set <NAME> --env store` from stdin (`packaging.md`).
+  - The policy trusts tag names, and the workflow file at a tag is whatever that commit holds, so it is only as
+    strong as who may create a `v*` tag: ruleset `release-tags` (WL-118 audit) lets only the Repository admin role
+    (bypass, `actor_id` 5) create, move or delete one, so the owner's task tags still work and a writer's can't.
+    The build job's ref check stops an honest stray tag, not a hostile one (it lives in the same file).
   - The secrets sit in the Store pack step's own `env:`, never a job's or the workflow's, which would hand them
-    to every step of a branch run too (`test_the_secrets_are_in_the_store_pack_steps_env_only`).
+    to every step (`test_the_secrets_are_in_the_store_pack_steps_env_only`).
   - It publishes nothing: Partner Center signs and ships the package (WL-117). Download it with
     `gh run download <id> -n msix -D <scratch dir>`; after 3 days run it again on the tag. It can only be
     dispatched once the file is on `main`, and runs the file as the chosen ref has it.
@@ -52,8 +68,10 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     holds the identity, which the Store page shows anyway once the app is out.
 - `tests/test_workflows.py` reads every workflow as text: SHA pins, no `${{ }}` inside a `run:` script,
   `timeout-minutes: 10`, `persist-credentials: false`, no uv cache, `retention-days: 3`, and the Store
-  workflow's triggers, secrets and gating (`_steps()` splits its job). A new workflow joins its
-  `test_every_workflow_is_checked` list.
+  workflow's triggers, secrets, environment and gating (`_jobs()` splits it into jobs, `_head()` gives a job's
+  settings, `_steps()` its steps). A new workflow joins its `test_every_workflow_is_checked` list.
+  The environments' deployment policies live in the repo settings, which the tests can't read: check them with
+  `gh api repos/cholakhyanerik/wholagged/environments/<name>/deployment-branch-policies`.
 
 ## Budget
 - Narrow `paths`, `concurrency` cancel-in-progress, `timeout-minutes: 10`.
@@ -65,6 +83,9 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
 ## Security
 - Least-privilege `permissions`, SHA-pinned actions, `persist-credentials: false`.
 - On GitHub: secret scanning, push protection and Dependabot alerts are enabled.
+- Tag ruleset `release-tags` (id 29438373): `refs/tags/v*` may be created, updated, force-moved or deleted only by
+  the Repository admin role (`bypass_mode: always`). Both environments (`pypi`, `store`) trust exactly these tags.
+  Check it with `gh api repos/cholakhyanerik/wholagged/rulesets/29438373`.
 - PyPI: Trusted Publishing (OIDC) only, never a token. PyPI trusts `release.yml` + the `pypi` environment
   (one publisher for both projects), which only tags `v*` may deploy to. `id-token: write` is on the
   publish job alone, which runs no checkout or build: it uploads the build job's artifact. Renaming

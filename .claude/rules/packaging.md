@@ -134,12 +134,16 @@ paths:
   `{version}`, `{app_name}`, `{cli_program}`. The Store identity comes from Partner Center and is passed as
   `--identity-name`, `--publisher`, `--publisher-display-name`, never committed: it can name the owner (rule 9).
   All three or none (then the test identity `wholagged.LocalTest` / `CN=wholagged-local-test`); a missing or
-  empty one stops the build, since an unset CI variable is "". In CI they come from the repository secrets
-  `STORE_IDENTITY_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_DISPLAY_NAME` through `env:`, never written
-  into a workflow (public logs).
+  empty one stops the build, since an unset CI variable is "". In CI they come from environment `store`'s secrets
+  `STORE_IDENTITY_NAME`, `STORE_PUBLISHER` and `STORE_PUBLISHER_DISPLAY_NAME` (WL-118: only tags `v*` may deploy to
+  it, `.claude/rules/ci.md`) through `env:`, never written into a workflow (public logs).
 - The Store product is `wholagged`, an *MSIX or PWA app* (not a game) in Partner Center, Store ID
   `9PLC0R4HZM6S`. Its *Product management* → *Product identity* page shows the three values; if they ever
-  change, set the secrets again with `gh secret set`.
+  change, set them again with `gh secret set <NAME> --env store`, the value on stdin, never in the command line.
+  - Without Partner Center (WL-118): a release run's artifact `msix` holds all three in its `AppxManifest.xml`
+    (`Identity` `Name` and `Publisher`, `Properties/PublisherDisplayName`). Read them with a script that never
+    prints them, check each with the guard's `contains_private()` (`~/.claude/private-patterns.txt` must load), and
+    pipe each to `gh secret set`. Compare two packages' identities by a SHA-256 of the three, not by the values.
 - Live (first certified 2026-12-13): `https://apps.microsoft.com/detail/9PLC0R4HZM6S`. Check a listing
   without a browser through the Store's own API,
   `https://storeedgefd.dsx.mp.microsoft.com/v9.0/products/9PLC0R4HZM6S?market=US&locale=en-us&deviceFamily=Windows.Desktop`

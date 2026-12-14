@@ -123,7 +123,8 @@ paths:
   `packaging/icon/make_icons.py`.
 - `test_workflows.py` reads `.github/workflows/*.yml` as text (no YAML parser in the standard library):
   `_scripts()` collects each `run:` script, inline or block, so a `${{ }}` pasted into one fails. It checks
-  the ci-workflow skill's rules in every workflow and the Store workflow's triggers and secrets.
+  the ci-workflow skill's rules in every workflow and the Store workflow's triggers, jobs, environment, secrets,
+  hand-over and gating (`.claude/rules/ci.md`).
 - A windowed program is tested by setting `sys.stdout` / `sys.stderr` to None and replacing
   `sys.modules["wholagged.gui"]` with a module whose `show_error` records the message (`_windowed()` in
   `test_i18n.py`).

@@ -35,21 +35,30 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-118 · Store secrets in a `store` environment that only `v*` tags may use
-`security` · `P2` · `XS` · STORE · depends on: —
-Found in the WL-83 audit: repository secrets reach any workflow on any branch, so a writer's branch that edits
-`store.yml` and is dispatched could print them. GitHub never returns a secret's value, but no Partner Center
-visit is needed: the Store package's `AppxManifest.xml` (artifact `msix` of a release run, rendered from today's
-secrets) holds all three, and Partner Center's upload check in WL-117 confirms they match *Product identity*.
-- [ ] environment `store` with a deployment policy for tags `v*` only (like `pypi`); the three values set with
-      `gh secret set --env store` from stdin, then the repository secrets deleted; `test_workflows.py` checks it
-- [ ] only the Store packing and upload run in a job with `environment: store` (it gets the build folder from
-      the build job, or builds again: measure), so manual runs from a branch keep their install test (WL-115)
-- [ ] before storing, each value is checked with the guard's `contains_private()` (`~/.claude/private-patterns.txt`):
-      the artifact's manifest holds them unmasked
+### WL-5 · Harden the repo's Actions settings
+`security` · `P2` · `XS` · CI · depends on: —
+Found in the WL-1 audit: after one merged PR, a contributor's next PR can rewrite `ci.yml` and run without
+approval, and SHA pinning is a convention, not enforced. Before WL-134 puts a credential that can submit to Store
+players into environment `store` (WL-118 audit). The `v*` tag ruleset is done (WL-118).
+- [ ] fork PR approval policy `all_external_contributors`
+- [ ] `sha_pinning_required: true`, after checking that GitHub's own "Dependency Graph" runs still succeed
+- [ ] immutable releases on (`gh api -X PUT repos/cholakhyanerik/wholagged/immutable-releases`), so a
+      published release's tag can't be moved (WL-15 audit)
+- [ ] allowed actions limited to GitHub's own (`actions/*`) and `astral-sh/setup-uv` (WL-83 audit: today
+      `allowed_actions: all`; the tests check pins only in files that pass CI, not in a dispatched branch)
+- [ ] settings listed in CLAUDE.md rule 9 and `.claude/rules/ci.md`
+
+### WL-135 · SessionStart warns when the release settings drift
+`security` · `P2` · `XS` · CI · depends on: —
+Found in the WL-118 audit: nothing notices a `gh secret set STORE_…` without `--env store` (the Store job keeps
+working, since environment secrets win, while any job of a branch run gets the value again), a loosened environment
+policy or a deleted tag ruleset.
+- [ ] `session_start.py` checks, with the `gh` it already calls: no repository secret named `STORE_*`, both
+      environments' deployment policies exactly one `v*` tag rule, ruleset `release-tags` active; a line when not
+- [ ] the guard asks before `gh secret set STORE_…` without `--env store`; tests in `test_claude_hooks.py`
 
 ### WL-134 · Store updates without a browser: send the release's MSIX from `store.yml`
-`ci` · `P2` · `S` · STORE · depends on: WL-118
+`ci` · `P2` · `S` · STORE · depends on: WL-5
 Found in the WL-132 review: the Store doesn't follow PyPI, so an app-changing release reaches Store players only
 after a session fills Partner Center by hand (finish-task step 10), within the 3 days the `msix` artifact is kept.
 - [ ] an Entra ID app linked to the Partner Center account for the Store submission API; its tenant id, client id
@@ -86,20 +95,6 @@ macOS minutes are the most expensive, so not on every push.
 ### WL-4 · Dependabot for GitHub Actions versions (monthly, grouped)
 `security` · `P2` · `XS` · CI · depends on: WL-1
 - [ ] `.github/dependabot.yml`: `github-actions` ecosystem, monthly, one grouped PR
-
-### WL-5 · Harden the repo's Actions settings
-`security` · `P2` · `XS` · CI · depends on: WL-1
-Found in the WL-1 audit: after one merged PR, a contributor's next PR can rewrite `ci.yml` and run without
-approval, and SHA pinning is a convention, not enforced.
-- [ ] fork PR approval policy `all_external_contributors`
-- [ ] `sha_pinning_required: true`, after checking that GitHub's own "Dependency Graph" runs still succeed
-- [ ] a tag ruleset for `v*`: no deletion, no force update, and only the Repository admin role may create
-      them (bypass), so task tags still work. The `pypi` environment trusts these tag names (WL-15 audit)
-- [ ] immutable releases on (`gh api -X PUT repos/cholakhyanerik/wholagged/immutable-releases`), so a
-      published release's tag can't be moved (WL-15 audit)
-- [ ] allowed actions limited to GitHub's own (`actions/*`) and `astral-sh/setup-uv` (WL-83 audit: today
-      `allowed_actions: all`; the tests check pins only in files that pass CI, not in a dispatched branch)
-- [ ] settings listed in CLAUDE.md rule 9 and `.claude/rules/ci.md`
 
 ### WL-33 · Remember the chosen language
 `ux` · `P2` · `XS` · I18N · depends on: —

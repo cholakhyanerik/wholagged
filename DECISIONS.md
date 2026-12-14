@@ -5,6 +5,26 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-14
 
+- **The `store` job gets the build job's folder as an artifact instead of building again (WL-118).** On the 0.9.20
+  release run the build took 37 s of the job's 1 min 38 s; GitHub bills each job by the started minute, so a
+  `store` job that only syncs, downloads and packs (about 40 s) bills one minute, and one that builds again bills
+  two. Both jobs sync from the same `uv.lock` with the same uv, so `make_msix.py`'s check that the build bundles its
+  own Python still holds.
+- **The identity was moved from the 0.9.20 release run's Store package, never printed (WL-118).** A scratch script
+  read the three values from its `AppxManifest.xml`, checked their shape and the guard's `contains_private()` (all
+  clear, with the private patterns loaded) and piped each to `gh secret set --env store`. The repository secrets
+  were deleted right after, before any run used the new ones, so the next run proves the environment works rather
+  than falling back to them; the artifact (kept until 2026-12-16) was the way back if it didn't.
+- **The `v*` tag ruleset was done in WL-118, not left in WL-5 (WL-118 review and audit).** Both reviewers found that
+  any `v*` tag passes the environment's policy and that a tag's workflow file is whatever its commit holds, so
+  without it the card only moved the hole from branches to tags (medium; high once WL-134 adds a credential that
+  can submit to Store players). Ruleset `release-tags`: creation, update, deletion and force-moves of `refs/tags/v*`
+  only for the Repository admin role, as WL-5 described; the owner's account bypasses it, so task tags still work.
+  WL-5's other settings go before WL-134 (its `depends on`); the settings-drift check is WL-135, as it is new work.
+- **0.9.22 is checked with a manual Store run on its tag, not with a release (WL-118).** Nothing in the app
+  changed, so a PyPI upload would be noise; `gh workflow run store.yml --ref v0.9.22` runs both jobs as a release
+  would, and its package's identity is compared with 0.9.20's by a SHA-256 of the three values. Its `msix` artifact
+  is not submitted.
 - **Qt's files are named in `make_msix.py` (`QT_FILES`), not read from a list file or from `BUILD_FILES` (WL-129).**
   The packer can't import the tests, and the list belongs next to `QT_INSIDE`, which was checked against exactly
   these files; a test keeps the two lists equal.
