@@ -201,10 +201,11 @@ def test_allows(command):
     assert not blocked(command)
 
 
-def test_allows_in_powershell(no_git_scans):
+def test_allows_in_powershell(no_git_scans, monkeypatch, tmp_path):
     assert not blocked("Remove-Item -Recurse -Force .pytest_cache", powershell=True)
     assert not blocked("git log --oneline -5; uv run pytest -q", powershell=True)
     assert not blocked("$h = @{ a = 1 }; if ($h.a) { git status }", powershell=True)  # `@{` is a hashtable
+    monkeypatch.setenv("TEMP", str(tmp_path))  # Linux has none; unset, `${TEMP}` counts as a wildcard (blocked)
     assert not blocked("Remove-Item -Recurse -Force ${env:TEMP}\\wholagged-scratch", powershell=True)  # `${` a name
     assert not blocked("$out = git push 2>&1; $out", powershell=True)
 
