@@ -11,7 +11,10 @@ Shell commands (Bash, PowerShell), including commands nested in `uv run`, `bash 
 - secrets and the owner's private details in the command, in what `git commit` would record and in
   what `git push` would publish.
 Asked first (permissionDecision "ask"; a blocked part of the same command still blocks it):
-- `gh secret set STORE_…` without `--env store` (WL-118), or with a name it can't see (`-f`, `$n`, xargs).
+- `gh secret set STORE_…` without `--env store` (WL-118), or with a name it can't see (`-f`, `$n`, xargs);
+- a write to the repo's security settings (WL-137): `gh api` to the Actions permissions, environments, rulesets,
+  immutable releases, Dependabot alerts, private reporting, secrets, collaborators, deploy keys or a transfer, a
+  `security_and_analysis` field, a GraphQL mutation, `gh repo edit --enable-secret-scanning…`, a write deploy key.
 
 File writes (Edit, Write, MultiEdit, NotebookEdit) inside the repo: secrets and private details are blocked.
 External tools (web, artifacts, MCP connectors): secrets are blocked; private details make Claude Code ask
@@ -119,18 +122,37 @@ CMD_IF_TESTS = {"exist", "errorlevel", "defined", "cmdextversion"}  # cmd's `if 
 # PowerShell runs an assignment's value: `$o = git push -f`, `$o=git …`, `[int]$n += …`, a hashtable's `b = git …`.
 PS_ASSIGN_OP = re.compile(r"(?:[+\-*/%]|\?\?)?=")
 PS_ASSIGN_GLUED = re.compile(r"^(?:\[[\w.]+\])?\$[\w:{}]+(?:[+\-*/%]|\?\?)?=")
+# A download piped to a shell on the same line (`downloads_into_a_shell()`): two searches per line. One pattern
+# with `[^\n]*?` between them retried from every downloader word, so `curl|` ×30000 ran past the hook's timeout,
+# and the call ran (WL-137 audit).
+DOWNLOADER = re.compile(r"(?i)\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b")
+INTO_A_SHELL = re.compile(
+    r"(?i)\|\s*(?:sudo\s+(?:-\S+\s+)*|env\s+)*(sh|bash|zsh|dash|iex|invoke-expression|pwsh|powershell|python3?)\b"
+)
 DOWNLOAD_EXEC = [
-    re.compile(
-        r"(?i)\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^\n]*?\|\s*(?:sudo\s+(?:-\S+\s+)*|env\s+)*"
-        r"(sh|bash|zsh|dash|iex|invoke-expression|pwsh|powershell|python3?)\b"
-    ),
     re.compile(r"(?i)\b(iex|invoke-expression)\b[\s(]*\(?\s*(irm|iwr|invoke-webrequest|invoke-restmethod|new-object)\b"),
     re.compile(r"<\(\s*(curl|wget)\b"),
 ]
 HEREDOC = re.compile(r"<<-?\s*\\?(['\"]?)([A-Za-z_]\w*)\1[^\n]*\n.*?\n\s*\2[ \t]*(?=\n|$)", re.DOTALL)
 HERESTRING = re.compile(r"@(['\"])\r?\n.*?\r?\n\1@", re.DOTALL)
 EXTERNAL_TOOLS = re.compile(r"^(WebFetch|WebSearch|Artifact|ArtifactComments|mcp__.+)$")
-REPO_API_PATH = re.compile(r"^/?repos/[^/]+/[^/]+/?$")
+# The repo as `gh api` names it: owner/repo, one variable for both (`$GH_REPO`), or its numeric id, which GitHub
+# serves the same endpoints under (`repositories/1467055670/…`).
+REPO_PART = r"(?i)^/?(?:repos/(?:[^/]+/[^/]+|[^/]*\$[^/]*)|repositories/[^/]+)"
+REPO_API_PATH = re.compile(REPO_PART + r"/?$")
+# The repo's security settings (rule 9, .claude/rules/ci.md) and who may push to or own it: a write asks first
+# (WL-137). Not a block, since pin bumps (ci.md) and WL-93's private reporting write here on purpose.
+SECURITY_ENDPOINTS = (
+    "actions/permissions", "actions/oidc", r"actions/runs/[^/]+/(?:approve|pending_deployments)", "environments",
+    "rulesets", r"branches/[^/]+/protection", "immutable-releases", "vulnerability-alerts", "automated-security-fixes",
+    "private-vulnerability-reporting", "secret-scanning", "dependabot/alerts",
+    "(?:actions|dependabot|agents|codespaces)/secrets", "collaborators", "invitations", "keys", "transfer",
+)
+SECURITY_API_PATH = re.compile(REPO_PART + "/(?:" + "|".join(SECURITY_ENDPOINTS) + ")(?:/|$)")
+READ_METHODS = {"GET", "HEAD"}
+# A GraphQL query the guard can't see: a command substitution, a variable, a here-string's `''` or nothing at all.
+UNSEEN_QUERY = re.compile(r"^\s*$|\$\(|`|<\(|^\s*\$\{?[\w:]+\}?\s*$")
+GH_FALSE = {"false", "f", "0"}  # pflag's ParseBool, lower-cased: `--allow-write=False` is off
 
 
 class Blocked(Exception):
@@ -657,8 +679,7 @@ def check_gh_secret_set(args: list[str]) -> None:
     """The Store identity belongs in environment `store` only (WL-118): a repository, organisation or Dependabot
     secret of that name reaches jobs the environment's `v*` policy keeps it from."""
     options, names = gh_args(args, GH_SECRET_VALUE_OPTS)
-    names = [name for i, name in enumerate(names)  # `< value.txt` feeds the value: no name there
-             if not REDIRECT.match(name) and not (i and REDIRECT.fullmatch(names[i - 1]))]
+    names = without_redirects(names)  # `< value.txt` feeds the value: no name there
     env = next((value for option, value in reversed(options) if option in ("-e", "--env")), "")  # the last one wins
     if env.lower() == "store":
         return
@@ -673,37 +694,98 @@ def check_gh_secret_set(args: list[str]) -> None:
                   "environment `store` only (`--env store`, .claude/rules/ci.md).")
 
 
-def gh_api_call(args: list[str]) -> tuple[str, str, list[str], bool]:
-    """`gh api`'s method, endpoint (a full URL made a path, no query), field names and whether `--input` gives a
-    body. Fields or a body make it a POST unless a method is given, as in gh."""
+def without_redirects(words: list[str]) -> list[str]:
+    """The words a command gets, without redirects (`2>/dev/null`, `< value.txt`) and their targets."""
+    return [word for i, word in enumerate(words)
+            if not REDIRECT.match(word) and not (i and REDIRECT.fullmatch(words[i - 1]))]
+
+
+def unquoted(word: str) -> str:
+    """A word without quote characters: in PowerShell, or a part with a backslash, shlex leaves the quotes inside a
+    word (`repos/o/r/'rulesets'/1`, `mu"t"ation`), where the shell would drop them."""
+    return word.replace("'", "").replace('"', "")
+
+
+def gh_api_call(args: list[str]) -> tuple[str, str, list[tuple[str, str]], bool]:
+    """`gh api`'s method, endpoint (a full URL made a path, without the query or a `#` fragment, which gh drops),
+    fields as (name, value) and whether `--input` gives a body. Fields or a body make it a POST unless a method is
+    given, as in gh."""
     options, words = gh_args(args, GH_API_VALUE_OPTS)
-    method = next((value for option, value in reversed(options) if option in ("-X", "--method")), "").upper()
-    fields = [value.partition("=")[0] for option, value in options
-              if option in ("-f", "--raw-field", "-F", "--field")]
+    words = without_redirects(words)
+    method = unquoted(next((value for option, value in reversed(options) if option in ("-X", "--method")), "")).upper()
+    fields = [(unquoted(name), unquoted(value)) for option, field in options
+              if option in ("-f", "--raw-field", "-F", "--field") for name, _, value in [field.partition("=")]]
     body = any(option == "--input" for option, _ in options)
-    endpoint = GH_API_HOST.sub("", words[0]).partition("?")[0] if words else ""
+    endpoint = re.split(r"[?#]", GH_API_HOST.sub("", unquoted(words[0])), maxsplit=1)[0] if words else ""
     return method or ("POST" if fields or body else "GET"), endpoint, fields, body
 
 
+def shown(text: str) -> str:
+    """A name from a command, for a reason Claude Code shows: as it is if plain, else as a JSON string (no newline
+    can start a line of its own), at most 200 characters."""
+    return text if re.fullmatch(r"[\w./@{}$:-]{1,200}", text, re.ASCII) else json.dumps(text[:200])
+
+
+def security_ask(what: str) -> Ask:
+    return Ask(f"{what} can change the repository's security settings or who may push to it (rule 9; "
+               ".claude/rules/ci.md lists them). The SessionStart check reads only some of them back: confirm the "
+               "change is meant.")
+
+
+def unseen_endpoint(endpoint: str) -> bool:
+    """An endpoint the guard can't read: none (`xargs gh api -X DELETE`), a substitution, or a variable past the
+    repo part (`repos/$GH_REPO/…` alone is read)."""
+    if not endpoint or "`" in endpoint or "$(" in endpoint:
+        return True
+    return "$" in re.sub(REPO_PART, "", endpoint)
+
+
+def check_gh_api(args: list[str]) -> None:
+    method, endpoint, fields, body = gh_api_call(args)
+    names = [name.lower() for name, _ in fields]
+    if REPO_API_PATH.match(endpoint) and method not in READ_METHODS:
+        if method == "DELETE":
+            raise Blocked("Deleting the repository is not allowed.")
+        if any(name in REPO_FIELDS for name in names):
+            raise Blocked("Changing the repository visibility or archiving it is not allowed.")
+        if body:
+            raise Blocked("A body from `--input` to the repository itself can't be checked; pass the settings "
+                          "as `-f name=value` fields.")
+        if any(name.partition("[")[0] == "security_and_analysis" for name in names):  # secret scanning, push protection
+            raise security_ask(f"`gh api -X {shown(method)}` of the repository's `security_and_analysis`")
+    elif endpoint.strip("/").lower() == "graphql":  # any method; only a mutation writes (rulesets have some)
+        query = [value for name, value in fields if name.lower() == "query"]
+        if body or not query or any(value.startswith("@") or UNSEEN_QUERY.search(value) or "mutation" in value.lower()
+                                    for value in query):
+            raise security_ask("A GraphQL mutation (or a query the guard can't read: `@file`, `--input`, `$(…)`, "
+                               "a variable)")
+    elif method not in READ_METHODS and (SECURITY_API_PATH.match(endpoint) or unseen_endpoint(endpoint)):
+        raise security_ask(f"`gh api -X {shown(method)} {shown(endpoint) if endpoint else '(no endpoint)'}`")
+
+
 def check_gh(args: list[str]) -> None:
-    if args[:1] == ["secret"]:
-        subcommand, rest = gh_subcommand(args[1:])
+    command, rest = gh_subcommand(args)  # gh takes options before the command too: `gh -X PUT api …`
+    if command == "secret":
+        subcommand, rest = gh_subcommand(rest)
         if subcommand == "set":
             check_gh_secret_set(rest)
-    if args[:2] in (["repo", "delete"], ["repo", "archive"]):
-        raise Blocked("Deleting or archiving the repository is not allowed.")
-    if args[:2] == ["repo", "edit"] and any(a.startswith("--visibility") for a in args):
-        raise Blocked("Changing the repository visibility is not allowed.")
-    if args[:1] == ["api"]:
-        method, endpoint, fields, body = gh_api_call(args[1:])
-        if REPO_API_PATH.match(endpoint):
-            if method == "DELETE":
-                raise Blocked("Deleting the repository is not allowed.")
-            if method != "GET" and any(field.lower() in REPO_FIELDS for field in fields):
-                raise Blocked("Changing the repository visibility or archiving it is not allowed.")
-            if method != "GET" and body:
-                raise Blocked("A body from `--input` to the repository itself can't be checked; pass the settings "
-                              "as `-f name=value` fields.")
+    elif command == "repo":
+        subcommand, rest = gh_subcommand(rest)  # `gh repo --visibility=public edit` runs `edit` with the flag
+        if subcommand in ("delete", "archive"):
+            raise Blocked("Deleting or archiving the repository is not allowed.")
+        if subcommand == "edit" and any(a.startswith("--visibility") for a in rest):
+            raise Blocked("Changing the repository visibility is not allowed.")
+        if subcommand == "edit" and any(a.startswith(("--enable-secret-scanning", "--enable-advanced-security"))
+                                        for a in rest):
+            raise security_ask("`gh repo edit --enable-secret-scanning…`")
+        if subcommand == "deploy-key":
+            subcommand, rest = gh_subcommand(rest)
+            options, _ = gh_args(rest, {"-R", "--repo", "-t", "--title"})
+            if subcommand == "add" and any(option in ("-w", "--allow-write") and value.lower() not in GH_FALSE
+                                           for option, value in options):
+                raise security_ask("A deploy key with write access")
+    elif command == "api":
+        check_gh_api(rest)
 
 
 def check_delete(name: str, args: list[str], folders: tuple[Path | None, ...] = (None,)) -> None:
@@ -757,6 +839,8 @@ def after_assignment(tokens: list[str]) -> list[str]:
 
 
 def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple[Path | None, ...] = (None,)) -> None:
+    if depth > MAX_DEPTH:  # `uv run ` a thousand times was a RecursionError, and the guard failed open
+        raise Ask("This command is nested deeper than the guard reads; check what it runs.")
     if powershell:
         tokens = after_assignment(tokens)
     tokens, wrapper_folders = unwrap(tokens)
@@ -797,18 +881,55 @@ def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple
         check_delete(name, args, folders)
 
 
+def join_continued_lines(text: str, powershell: bool) -> str:
+    """A continued line made one: bash drops `\\⏎`, PowerShell reads `` `⏎ `` as a space. Not inside single quotes,
+    where both keep it: `cmd /c 'rd /s /q C:\\⏎x'` hands cmd the root `C:\\`, then `x`."""
+    escape = "`" if powershell else "\\"
+    out: list[str] = []
+    single = double = False
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if char == escape and not single:
+            newline = 3 if text.startswith("\r\n", i + 1) else 2 if text.startswith("\n", i + 1) else 0
+            if newline:
+                out.append(" " if powershell else "")
+                i += newline
+                continue
+            out.append(text[i : i + 2])  # an escaped character: `\'` opens no quote
+            i += 2
+            continue
+        if char == "'" and not double:
+            single = not single
+        elif char == '"' and not single:
+            double = not double
+        out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def downloads_into_a_shell(text: str) -> bool:
+    """A downloader word with a later `| sh` (or iex, python …) on the same line: lines split at `\\n` only, as
+    the shell reads them."""
+    for line in text.split("\n"):
+        if (download := DOWNLOADER.search(line)) and INTO_A_SHELL.search(line, download.end()):
+            return True
+    return False
+
+
 def check_command(command: str, powershell: bool = False, depth: int = 0,
                   folders: tuple[Path | None, ...] = (None,), comments: bool = True) -> None:
-    if depth > MAX_DEPTH:
-        return
+    if depth > MAX_DEPTH:  # an ask, not a pass: `cmd /c ` six times around a write would have run unseen
+        raise Ask("This command is nested deeper than the guard reads; check what it runs.")
     scan_text(command, "The command")
+    # A continued line is one command. Left in, it split the command, or `\` became a word that hid what followed
+    # (GitHub's docs write `gh api \⏎ --method PUT \⏎ /repos/…`), even the repo-delete block (WL-137 review).
     body = HERESTRING.sub("''", HEREDOC.sub("", command))
-    if comments:  # bash and PowerShell; `cmd /c` has no `#` comments
-        body = drop_comments(body, powershell)
+    if comments:  # bash and PowerShell; `cmd /c` has neither `#` comments nor `\` continuations (`C:\⏎` stays a root)
+        body = drop_comments(join_continued_lines(body, powershell), powershell)
     plain = blank_quotes(body, powershell)
-    for pattern in DOWNLOAD_EXEC:
-        if pattern.search(plain):
-            raise Blocked("Never run a download directly. Download it, read it, then decide.")
+    if downloads_into_a_shell(plain) or any(pattern.search(plain) for pattern in DOWNLOAD_EXEC):
+        raise Blocked("Never run a download directly. Download it, read it, then decide.")
     ask = crash = None
     for segment in split_commands(body, powershell):
         tokens = tokens_of(segment, powershell)

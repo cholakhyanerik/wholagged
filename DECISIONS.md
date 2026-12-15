@@ -5,6 +5,33 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-15
 
+- **The guard's security asks go a little past the card's list (WL-137).** The card named the endpoints WL-135/136
+  check. The guard also asks before writes to `private-vulnerability-reporting` (a security setting WL-93 turns on)
+  and to `collaborators`, `keys` and `transfer`: an added admin or a write deploy key gets around `release-tags`,
+  and a transfer takes the repo away much as a delete does. It also asks before the other ways to change the same
+  settings: a GraphQL mutation (rulesets have them), `gh repo edit --enable-secret-scanning…` and
+  `gh repo deploy-key add --allow-write`. Each is one more word in a pattern, and an ask costs one prompt.
+- **Any GraphQL mutation asks, not only ruleset ones.** Mutation names change, and the project's workflow uses
+  none; a query the guard can't read (`@file`, `--input`, no `query` field) asks too.
+- **The review's and audit's findings were fixed in WL-137, the guard bugs among them (rule 6).** Some predated
+  the card (WL-135): a `\⏎` line continuation hid a `gh api` endpoint, even from the repo-delete block, and options
+  before a gh command (`gh -X PATCH api …`, `gh repo --yes=true delete`) went unread. Deep nesting crashed the
+  guard, so it failed open, and a long `curl|…` line ran past the hook's timeout. Fixing them now cost less than
+  shipping an ask they defeat.
+- **Past `MAX_DEPTH`, the guard asks instead of passing.** It used to return without a word, and a deeper level
+  of `uv run` crashed it, so both let the call run. An ask means a person reads what the guard could not.
+- **A `gh api` write whose endpoint the guard can't see asks** (none, `$(…)`, a variable past the repo part).
+  `repos/$GH_REPO/…` stays readable, so ordinary scripted calls to other endpoints don't ask.
+- **More endpoints than the card named:** run approvals, `actions/oidc` (the subject claim WL-134 will trust),
+  `secret-scanning` (push-protection bypasses and alert dismissals), `dependabot/alerts`, `invitations`, branch
+  protection and `automated-security-fixes`. Each lets a session approve, dismiss or grant what rule 9 relies on;
+  one more word each in the pattern.
+- **Account-wide keys, raw REST with gh's token, `gh alias` and non-`STORE_*` `gh secret` writes became a card
+  (WL-138)** rather than more of this one: they leave the repo's own settings, and asking before every
+  `gh secret set` changes behaviour that `test_claude_hooks.py` pins today.
+- **HEAD counts as a read for the repo endpoint too.** The visibility and archive blocks used to fire on any method
+  but GET, so a HEAD with a `private` field was blocked. A HEAD changes nothing, so this one block is gone
+  intentionally (rule 4: no real command loses a block it needs).
 - **One check and one line for the release and Actions settings, now "Repo settings" (WL-136).** The card's "a line
   for each that differs" became one phrase per differing field in the existing `ACTION (rule 9)` line, as WL-135
   does for its own drift. One round of parallel calls and one admin check serve both. The prefix changed from

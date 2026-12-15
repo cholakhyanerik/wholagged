@@ -76,7 +76,8 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   `gh api repos/cholakhyanerik/wholagged/environments/<name>/deployment-branch-policies`. The SessionStart hook
   reads them every session, with the repository secrets, ruleset `release-tags` and the Actions settings (WL-136),
   and prints an `ACTION (rule 9)` line when any of them drifted; the guard asks before a `gh secret set STORE_…`
-  without `--env store` (WL-135).
+  without `--env store` (WL-135) and before any write to these settings (WL-137, `claude-tooling.md`): a pin bump's
+  `gh api -X PUT …/selected-actions` brings up a permission prompt, which is expected.
 
 ## Budget
 - Narrow `paths`, `concurrency` cancel-in-progress, `timeout-minutes: 10`.

@@ -24,7 +24,15 @@ paths:
   - The hook then starts in the repo, so `guard.py` first moves to the event's `cwd` (`enter_session_cwd()`): a
     command's relative paths (`rm -rf ..`) are judged from the session's folder, as before.
 - `guard.py` fails open (a crash lets the call run): keep `tests/test_claude_hooks.py` green when changing it.
-- The guard also checks commands nested in `uv run`, `bash -c`, `powershell -Command` and `cmd /c`.
+- The guard also checks commands nested in `uv run`, `bash -c`, `powershell -Command` and `cmd /c`. Deeper than
+  `MAX_DEPTH` (4) it asks instead of reading on: before WL-137, `uv run ` ×1000 was a RecursionError (fail open)
+  and `cmd /c ` ×6 went unread.
+- A continued line is one command (`join_continued_lines()`, before splitting): bash's `\⏎` is removed, PowerShell's
+  `` `⏎ `` becomes a space. Left in, `\` was a word of its own that hid the endpoint of GitHub's docs-style
+  `gh api \⏎ --method PUT \⏎ /repos/…`, and even the repo-delete block. Not inside single quotes, where both shells
+  keep it (`cmd /c 'rd /s /q C:\⏎x'` hands cmd the root), and not in `cmd /c`, which has no such continuation.
+- A download piped to a shell is found per line in two searches (`downloads_into_a_shell()`), lines split at `\n`
+  only: one pattern with `[^\n]*?` was quadratic, and `curl|` ×30000 ran past the hook's 30 s timeout.
 - A recursive delete is blocked for a drive root, the repo, `.git`, the home folder and any folder that holds one of
   them (`C:/dev`, `C:/Users`).
   - `expand_path()` expands `$VAR`, `${VAR}`, `%VAR%`, `$env:VAR`, `${env:VAR}` and `~`; on Windows it reads Git
@@ -54,11 +62,18 @@ paths:
     `b = git …`: `after_assignment()`). Not `for` / `case`: their part is words.
   - gh's options are read as gh (pflag) reads them (`gh_args()`): `-XPATCH`, `-X=PATCH`, `--method=PATCH`, a
     cluster `-iX DELETE`, `--` ends them. `gh_subcommand()` gives an option before the subcommand the next word, as
-    cobra does (`gh secret -e pypi set …`). `gh_api_call()` gives `gh api`'s method (fields or `--input` make it a
-    POST, as in gh), endpoint (a full URL made a path) and fields.
+    cobra does (`gh secret -e pypi set …`); `check_gh()` finds every level with it, the command too
+    (`gh -X PUT api …`, `gh repo --visibility=public edit`). `gh_api_call()` gives `gh api`'s method (fields or
+    `--input` make it a POST, as in gh), endpoint (a full URL made a path; the query, a `#` fragment, which gh
+    drops, and redirect words gone) and fields as (name, value), quote characters removed (`unquoted()`: in
+    PowerShell or a part with a backslash, shlex leaves them inside a word).
+  - The repo in an endpoint (`REPO_PART`, case-insensitive): `repos/<owner>/<repo>`, one variable for both
+    (`repos/$GH_REPO`) or `repositories/<id>`, which GitHub serves the same endpoints under.
   - Not modelled: bash backslash escapes (`\.\./x`), variables set in the same command (`D=/c/dev; rm -rf $D`),
-    command substitution, `case` branches, and shells fed by a heredoc or a pipe (`bash <<'X'`, `… | bash`). The
-    guard is a net for mistakes, not a sandbox.
+    command substitution, `case` branches, and shells fed by a heredoc or a pipe (`bash <<'X'`, `… | bash`); for
+    gh: aliases (`gh alias set`), raw REST with gh's token (`curl -H "Authorization: token $(gh auth token)"`),
+    and `gh secret set` / `delete` of names other than `STORE_*` (WL-138). The guard is a net for mistakes, not a
+    sandbox.
 - Documents and spreadsheets (pdf, docx, xlsx, csv) are not committed unless listed in
   `.claude/hooks/allowed-documents.txt`.
 - `stop_check.py` runs the tests when code, `CLAUDE.md`, `.claude/rules/`, a README, `alias/`, `packaging/` or `web/`
@@ -101,6 +116,25 @@ paths:
   `xargs`, none). `check_command` judges every part of a command before an ask goes out, so
   `gh secret set STORE_X; git push -f` is still blocked; a part that crashes while an ask is pending gives the ask
   instead of failing open.
+- It also asks before a write to the repo's security settings (WL-137; `check_gh_api()`, `security_ask()`):
+  - `gh api` with any method but GET / HEAD to an endpoint `SECURITY_API_PATH` matches (`SECURITY_ENDPOINTS`, a
+    whole path part): `actions/permissions…`, `actions/oidc…` (WL-134's token subject), run approvals
+    (`actions/runs/<id>/approve`, `pending_deployments`), `environments…`, `rulesets…`, branch protection,
+    `immutable-releases`, `vulnerability-alerts`, `automated-security-fixes`, `private-vulnerability-reporting`,
+    `secret-scanning…` (push-protection bypasses, alert dismissals), `dependabot/alerts`, the actions / Dependabot /
+    agents / Codespaces secrets, and who may push to or own the repo (`collaborators`, `invitations`, `keys`,
+    `transfer`: an added admin bypasses `release-tags`).
+  - A write whose endpoint it can't read (`unseen_endpoint()`): none (`xargs gh api -X DELETE`), `$(…)`, a backtick,
+    or a variable past the repo part (`repos/$GH_REPO/issues` alone is read).
+  - A PATCH of the repo with a `security_and_analysis[…]` field. `gh api graphql` (any method) with a mutation, a
+    query it can't read (`@file`, `--input`, `$(…)`, a variable, a here-string's `''`: `UNSEEN_QUERY`) or none;
+    rulesets have GraphQL mutations.
+  - `gh repo edit --enable-secret-scanning…` / `--enable-advanced-security`, and `gh repo deploy-key add` with
+    `-w` / `--allow-write` (pflag's false values `false`, `f`, `0` turn it off; `-w=false` still asks).
+  - An ask, not a block: pin bumps (`ci.md`) and WL-93 write there on purpose. The reason names the endpoint through
+    `shown()` (a JSON string unless plain), so a crafted one can't add lines to the prompt.
+  - The SessionStart check reads back the Actions, release, scanning and alert settings, not collaborators, keys,
+    invitations, a transfer or private reporting: for those the ask is the only net.
 
 ## Agents and skills
 - Subagents use `model: inherit` and no `effort` field (rule 13).

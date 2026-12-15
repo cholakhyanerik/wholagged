@@ -35,17 +35,16 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-137 · The guard asks before a session changes the repo's security settings
+### WL-138 · The guard asks before account-wide push access and raw GitHub API calls
 `security` · `P2` · `XS` · CI · depends on: —
-Found in the WL-5 audit: a `gh api -X PUT` can loosen the allow-list, a deployment policy or the default token
-silently; only WL-135/136's next session start would notice.
-- [ ] `guard.py` asks (not blocks: pin bumps need it) before a `gh api` write to `actions/permissions*`,
-      `environments*`, `rulesets*`, `immutable-releases`, `vulnerability-alerts`, `actions/secrets*`,
-      `dependabot/secrets*`, `agents/secrets*` or `codespaces/secrets*`, or a PATCH of the repo itself with a
-      `security_and_analysis` field (secret scanning, push protection: WL-136 checks them), read with
-      `gh_api_call()` (WL-135: `-XPUT`, `-X=PUT`, fields alone as POST, a full URL), also nested in `bash -c` /
-      `powershell`; read-only calls pass
-- [ ] `test_allows`' `gh api -X PUT …/immutable-releases` moves to the asks; tests in `test_claude_hooks.py`
+Found in the WL-137 audit: WL-137 asks before a write deploy key or a collaborator, but an account-wide key reaches
+every repo, and a raw REST call with gh's own token gets around every `gh api` rule.
+- [ ] `guard.py` asks before `gh ssh-key add`, `gh gpg-key add`, `gh auth refresh` with `-s` / `--scopes`, a
+      `gh api` write to `user/keys`, `user/gpg_keys` or `user/ssh_signing_keys`, and `gh alias set`
+- [ ] it asks before any command that holds `gh auth token` (`curl -H "Authorization: token $(gh auth token)"`,
+      `irm -Headers @{…}`), and before `gh secret set` / `delete` of any name outside environment `store`, so the
+      same write asks however it is spelled
+- [ ] tests in `test_claude_hooks.py`; `claude-tooling.md`'s "Not modelled" list shrinks to match
 
 ### WL-93 · SECURITY.md and private vulnerability reporting
 `security` · `P2` · `XS` · QUALITY · depends on: —

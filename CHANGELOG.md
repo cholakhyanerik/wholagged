@@ -4,6 +4,20 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.26] - 2026-12-15
+
+### Security
+- For contributors: Claude Code now asks before a session changes the repository's security settings on GitHub:
+  the Actions permissions and allow-list, environments, rulesets, immutable releases, Dependabot alerts, private
+  vulnerability reporting, secrets, secret scanning and push protection (bypasses too), run approvals,
+  collaborators and invitations, deploy keys with write access, and a transfer. It asks for `gh api` writes (by any
+  path to the repository, or when it can't see the path), GraphQL mutations, `gh repo edit` and
+  `gh repo deploy-key add`; reading them needs no prompt. (WL-137)
+- For contributors: the command guard now reads a command split over several lines (`\` or a PowerShell backtick)
+  as one command, and gh options written before the command, so neither hides a forbidden one. It asks rather than
+  lets through a command nested too deep to read, and a very long line can no longer slow it past its time limit.
+  The app and its package didn't change. (WL-137)
+
 ## [0.9.25] - 2026-12-15
 
 ### Security
@@ -802,6 +816,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.26]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.25...v0.9.26
 [0.9.25]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.24...v0.9.25
 [0.9.24]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.23...v0.9.24
 [0.9.23]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.22...v0.9.23
