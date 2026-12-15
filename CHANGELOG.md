@@ -4,6 +4,16 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.25] - 2026-12-15
+
+### Security
+- For contributors: a Claude Code session of the repository's admin now also checks the GitHub Actions settings at
+  start: Actions limited to the exact reviewed action commits (the same list the tests keep, and never a wildcard),
+  SHA pinning required, every fork pull request waiting for approval, immutable releases, a read-only default
+  workflow token that can't approve pull requests, and secret scanning, push protection and Dependabot alerts on.
+  Each setting that changed is named, so a click in the settings page can't loosen them unnoticed. The app and its
+  package didn't change. (WL-136)
+
 ## [0.9.24] - 2026-12-14
 
 ### Security
@@ -792,6 +802,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.25]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.24...v0.9.25
 [0.9.24]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.23...v0.9.24
 [0.9.23]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.22...v0.9.23
 [0.9.22]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.21...v0.9.22

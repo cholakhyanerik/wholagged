@@ -112,6 +112,13 @@ def test_the_allow_list_keeps_dependabots_own_job():
     assert _allowed("github/dependabot-action@main")
 
 
+def test_the_allow_list_holds_exact_pins_and_dependabots_pattern_only():
+    """The SessionStart hook holds the live setting to the same shape (WL-136): a wider pattern fails here first."""
+    assert DEPENDABOT == "github/dependabot-action@*"
+    for action in ALLOWED_ACTIONS:
+        assert action == DEPENDABOT or re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", action, re.ASCII), action
+
+
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.name)
 def test_every_action_is_on_the_repositorys_allow_list(path):
     """GitHub refuses any other action when the run starts: change the setting and this list together (ci.md)."""

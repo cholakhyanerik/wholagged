@@ -64,9 +64,10 @@ paths:
 - `stop_check.py` runs the tests when code, `CLAUDE.md`, `.claude/rules/`, a README, `alias/`, `packaging/` or `web/`
   changed.
 - `session_start.py` reports CLAUDE.md growing past ~200 lines.
-- `session_start.py`'s `release_settings_status()` reads GitHub's release settings (WL-135) with
-  `gh api repos/cholakhyanerik/wholagged/…` (the repo fixed, so `GH_REPO` or an `upstream` remote can't point it
-  elsewhere; ten calls in parallel, 10 s each, then the ruleset by the id the list gives).
+- `session_start.py`'s `repo_settings_status()` reads GitHub's release settings (WL-135) and Actions settings
+  (WL-136) with `gh api repos/cholakhyanerik/wholagged/…` (the repo fixed, so `GH_REPO` or an `upstream` remote
+  can't point it elsewhere; seventeen calls in one parallel round, 10 s each, then the ruleset by the id the list
+  gives; about 1.5 s, the test `test_session_start_asks_github_all_at_once` holds every call at a barrier).
   - Only for an admin (`permissions.admin` of the repo): anyone else gets "not checked", never an ACTION, as they
     can't read secrets or a ruleset's bypass list. No repo answer at all: "could not check (offline …)".
   - Drift, in one `ACTION (rule 9)` line: a `STORE_*` secret among the actions, Dependabot, agents or Codespaces
@@ -74,8 +75,27 @@ paths:
     exactly one `v*` tag rule; ruleset `release-tags` gone, not active, not on `refs/tags/v*` alone, short of its
     four rules or bypassed by more than the admin role. Only the fields the settings set are compared.
   - What it couldn't read (a timeout, a second page, a ruleset without `bypass_actors`) is a note, never drift.
-  - `release_drift()` is pure; the tests feed it recorded answers. A new release environment (WL-134) goes into
-    `RELEASE_ENVIRONMENTS`, or every session reports it.
+  - Actions drift, in the same line: each field of `ACTIONS_SETTINGS` (`ci.md`'s WL-5 values) that differs, as
+    "`<endpoint>` <field> is <value>, not <expected>"; immutable releases answering 404 (as GitHub's docs say it
+    may) is drift too. Actions off: only `enabled` is judged there. The allow-list is skipped unless
+    `allowed_actions` is `selected` (GitHub gives a 409 then).
+  - The allow-list against `ALLOWED_ACTIONS` as a set, after a shape check fixed in the hook (`EXACT_PIN`,
+    `DEPENDABOT_PATTERN`), not read from the repo: any other entry, live or in `ALLOWED_ACTIONS`, is drift ("not an
+    exact pin" / "only exact pins … belong there"), never a pin to add. So a widened `DEPENDABOT` in the tests can't
+    make the hook ask for a wider setting (WL-136 audit). `test_workflows.py` checks the same shape.
+  - Secret scanning and push protection (`security_and_analysis` in the repo answer, admins only) must be
+    `enabled`; `vulnerability-alerts` (Dependabot alerts) answers 204, which `gh_api()` gives as `{}`, or 404 (off).
+  - `allowed_actions()` reads `ALLOWED_ACTIONS` from `tests/test_workflows.py` with `ast`, never importing it: a
+    tuple or list of string literals or names of module-level strings (`DEPENDABOT`). The list and each name must
+    be bound exactly once in the whole file (`_bindings()`: assignments anywhere, loops, `with`, walrus, imports,
+    `def`, `global`, `except … as`, `match` captures, `del`), by a plain top-level `NAME = …`; `from … import *`,
+    `+=`, a call, an f-string or `*rest` give None, a note, never a guess. `globals()` / `exec` aren't modelled: a
+    test compares the reader with the imported list. A symlink, a non-file, over 256 kB, or a parser overflow
+    (`MemoryError` / `RecursionError` on deep nesting) also give None; a BOM is fine.
+  - Names from GitHub or the repo go through `_listed()`: a plain name as is, anything else as a JSON string, ten at
+    most, so no newline in a crafted name can forge a line of the session context.
+  - `release_drift()`, `actions_drift()` and `alerts_drift()` are pure; the tests feed them recorded answers. A new
+    release environment (WL-134) goes into `RELEASE_ENVIRONMENTS`, or every session reports it.
 - Besides blocking, the guard can ask (`raise Ask`, printed as permissionDecision "ask"): `gh secret set` without
   `--env store` (the last `--env` wins) of a `STORE_*` name, with `-f`, or of a name it can't see (`$n` in a loop,
   `xargs`, none). `check_command` judges every part of a command before an ask goes out, so

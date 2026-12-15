@@ -2,13 +2,14 @@
 
 Prints a short plain-text status that Claude Code adds to the session context:
 system Python vs the project pin, outdated dependencies (the website's Wrangler too), the uv build backend
-range, leftovers from the last session, the last CI run, GitHub's release settings, the size of CLAUDE.md
-and the next tasks.
+range, leftovers from the last session, the last CI run, GitHub's release and Actions settings, the size of
+CLAUDE.md and the next tasks.
 It never fails the session: every probe has a timeout and degrades to a note.
 """
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import subprocess
 import sys
 import tomllib
 import urllib.request
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -139,8 +141,11 @@ GONE = "gone"  # gh's answer was a 404
 
 
 def gh_api(endpoint: str) -> object:
-    """The parsed answer; GONE for a 404; None when gh gives none (offline, not signed in, a timeout)."""
+    """The parsed answer; {} for a 204 (no body, as `vulnerability-alerts` says "on"); GONE for a 404; None when gh
+    gives none (offline, not signed in, a timeout)."""
     code, out = run("gh", "api", f"{REPO_API}/{endpoint}" if endpoint else REPO_API, timeout=10)
+    if code == 0 and not out:
+        return {}
     try:
         answer = json.loads(out)
     except ValueError:
@@ -152,7 +157,7 @@ def gh_api(endpoint: str) -> object:
 
 def release_drift(answers: dict[str, object]) -> tuple[list[str], list[str]]:
     """What differs from the WL-118 release settings, and what couldn't be read, one short phrase each. `answers`
-    maps an endpoint (as `release_settings_status()` asks for it) to `gh_api()`'s answer; TAG_RULESET to the
+    maps an endpoint (as `repo_settings_status()` asks for it) to `gh_api()`'s answer; TAG_RULESET to the
     ruleset's, GONE when the list doesn't hold it. Only the fields the settings set are compared."""
     drift: list[str] = []
     unread: list[str] = []
@@ -165,11 +170,11 @@ def release_drift(answers: dict[str, object]) -> tuple[list[str], list[str]]:
         if listing.get("total_count", 0) > len(names):
             unread.append(f"the {store} secrets past the first {len(names)}")
         if stray := sorted(name for name in names if name.upper().startswith("STORE_")):
-            drift.append(f"{store} secret(s) {', '.join(stray)} exist: delete them, environment `store` holds its own")
+            drift.append(f"{store} secret(s) {_listed(stray)} exist: delete them, environment `store` holds its own")
     listing = answers.get("environments?per_page=100")
     if isinstance(listing, dict):
         if extra := sorted({str(e.get("name")) for e in listing.get("environments", [])} - set(RELEASE_ENVIRONMENTS)):
-            drift.append(f"environment(s) {', '.join(extra)} aren't checked: give each one `v*` tag rule and add it to "
+            drift.append(f"environment(s) {_listed(extra)} aren't checked: give each one `v*` tag rule and add it to "
                          "RELEASE_ENVIRONMENTS, or delete it")
     else:
         unread.append("the environments list")
@@ -208,21 +213,189 @@ def release_drift(answers: dict[str, object]) -> tuple[list[str], list[str]]:
     return drift, unread
 
 
-def release_settings_status() -> str:
-    """CLAUDE.md rule 9: the settings that keep the release secrets on `v*` tags (WL-118) live on GitHub, where no
-    test sees them; this notices a `gh secret set STORE_…` without `--env store` or a loosened policy or ruleset.
-    Only an admin can read them all, so anyone else gets a note, never an ACTION."""
+# The repo's Actions settings (WL-5), as .claude/rules/ci.md lists them: endpoint → {field: the value it must have}.
+ACTIONS_SETTINGS = {
+    "actions/permissions": {"enabled": True, "allowed_actions": "selected", "sha_pinning_required": True},
+    "actions/permissions/selected-actions": {"github_owned_allowed": False, "verified_allowed": False},
+    "actions/permissions/fork-pr-contributor-approval": {"approval_policy": "all_external_contributors"},
+    "actions/permissions/workflow": {
+        "default_workflow_permissions": "read", "can_approve_pull_request_reviews": False,
+    },
+    "immutable-releases": {"enabled": True},  # off: `{"enabled": false}` today, or the 404 GitHub's docs describe
+}
+ALLOW_LIST = "actions/permissions/selected-actions"
+# What the allow-list may hold, fixed here rather than read from the repo, so a widened ALLOWED_ACTIONS can't make the
+# hook ask for a wider setting: exact pins (`owner/repo[/path]@<40 hex>`, as test_workflows.py pins every `uses:`)
+# and the one pattern Dependabot's Dependency Graph jobs need (ci.md).
+EXACT_PIN = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", re.ASCII)
+DEPENDABOT_PATTERN = "github/dependabot-action@*"
+ALLOWED_ACTIONS_SOURCE = "tests/test_workflows.py"  # its ALLOWED_ACTIONS is the allow-list word for word
+SOURCE_LIMIT = 256_000  # bytes; the file is about 15 kB
+SCANNING = ("secret_scanning", "secret_scanning_push_protection")  # in the repo answer's `security_and_analysis`
+ALERTS = "vulnerability-alerts"  # Dependabot alerts: a 204 when on, a 404 when off
+
+
+def _listed(names: list[str], most: int = 10) -> str:
+    """Names from GitHub or the repo, for the status line: a plain name as it is, anything else as a JSON string, so
+    no newline or lookalike text can start a line of its own; at most `most`, then how many more."""
+    shown = [name if re.fullmatch(r"[\w./@*:-]{1,200}", name, re.ASCII) else json.dumps(name[:200])
+             for name in names[:most]]
+    return ", ".join(shown) + (f" and {len(names) - most} more" if len(names) > most else "")
+
+
+def _pin_ok(pattern: str) -> bool:
+    return pattern == DEPENDABOT_PATTERN or EXACT_PIN.fullmatch(pattern) is not None
+
+
+def _bindings(tree: ast.Module) -> Counter[str] | None:
+    """How often each name is bound anywhere in the module (assignments, loop and `with` targets, `del`, imports,
+    `def` / `class`, `global`, `except … as`, `match` captures, type parameters); None for `from … import *`."""
+    names: Counter[str] = Counter()
+    for node in ast.walk(tree):
+        match node:
+            case ast.Name(id=name, ctx=ast.Store() | ast.Del()):
+                names[name] += 1
+            case ast.FunctionDef(name=name) | ast.AsyncFunctionDef(name=name) | ast.ClassDef(name=name):
+                names[name] += 1
+            case ast.Global(names=bound) | ast.Nonlocal(names=bound):
+                names.update(bound)
+            case ast.alias(name="*"):
+                return None  # binds names no reader can see
+            case ast.alias(name=name, asname=asname):
+                names[asname or name.partition(".")[0]] += 1
+            case ast.ExceptHandler(name=str(name)) | ast.MatchAs(name=str(name)) | ast.MatchStar(name=str(name)):
+                names[name] += 1
+            case ast.MatchMapping(rest=str(name)) | ast.TypeVar(name=name) | ast.ParamSpec(name=name):
+                names[name] += 1
+            case ast.TypeVarTuple(name=name):
+                names[name] += 1
+    return names
+
+
+def allowed_actions() -> list[str] | None:
+    """ALLOWED_ACTIONS as `tests/test_workflows.py` sets it, read with `ast` (the hook runs no test code), so a pin
+    bump still changes one list in the repo. Only a tuple or list of string literals or names of module-level strings
+    (DEPENDABOT), each name bound once in the whole file, by a plain top-level `NAME = …`. Anything else (a second
+    binding anywhere, `+=`, a call, an f-string, `*rest`) or a file that isn't a plain, small one gives None: a note,
+    never a guess. `globals()`, `exec` and the like aren't modelled: the tests compare this with the imported list."""
+    path = ROOT / ALLOWED_ACTIONS_SOURCE
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        with path.open("rb") as source:
+            data = source.read(SOURCE_LIMIT + 1)
+        if len(data) > SOURCE_LIMIT:
+            return None
+        tree = ast.parse(data.decode("utf-8-sig"))  # a BOM (PowerShell 5.1's writes) is no reason to give up
+    except (OSError, SyntaxError, ValueError, MemoryError, RecursionError):  # deep nesting overflows the parser
+        return None
+    bound = _bindings(tree)
+    if bound is None:
+        return None
+    plain: dict[str, ast.expr] = {}  # top-level `NAME = value` / `NAME: T = value` of names bound nowhere else
+    for node in tree.body:
+        match node:
+            case ast.Assign(targets=[ast.Name(id=name)], value=value) | ast.AnnAssign(
+                target=ast.Name(id=name), value=ast.expr() as value
+            ) if bound[name] == 1:
+                plain[name] = value
+    value = plain.get("ALLOWED_ACTIONS")
+    if not isinstance(value, ast.Tuple | ast.List):
+        return None
+    read = [_string(item, plain) for item in value.elts]
+    return None if None in read else read
+
+
+def _string(node: ast.expr | None, plain: dict[str, ast.expr]) -> str | None:
+    """A string literal's text, or that of a plain name holding one; None for anything else."""
+    if isinstance(node, ast.Name):
+        node = plain.get(node.id)
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def actions_drift(answers: dict[str, object], allowed: list[str] | None) -> tuple[list[str], list[str]]:
+    """What differs from the WL-5 Actions settings, and what couldn't be read, as `release_drift()` gives them.
+    `allowed` is `allowed_actions()`. With Actions off, their permissions are judged by `enabled` alone (GitHub then
+    leaves the other fields out); the allow-list exists only under `allowed_actions: selected` (else a 409). Any entry
+    but an exact pin or DEPENDABOT_PATTERN is drift, on GitHub or in ALLOWED_ACTIONS, never a pin to add."""
+    drift: list[str] = []
+    unread: list[str] = []
+    permissions = answers.get("actions/permissions")
+    read = isinstance(permissions, dict)
+    off = read and permissions.get("enabled") is not True
+    for endpoint, expected in ACTIONS_SETTINGS.items():
+        if endpoint == ALLOW_LIST and read and (off or permissions.get("allowed_actions") != "selected"):
+            continue  # the permissions' own phrase says why
+        answer = answers.get(endpoint)
+        if answer is GONE and endpoint == "immutable-releases":
+            drift.append("`immutable-releases` is off (a 404)")
+            continue
+        if not isinstance(answer, dict):
+            unread.append(f"`{endpoint}`")
+            continue
+        if off and endpoint == "actions/permissions":
+            expected = {"enabled": True}
+        drift += [f"`{endpoint}` {field} is {json.dumps(answer.get(field))}, not {json.dumps(value)}"
+                  for field, value in expected.items() if answer.get(field) != value]
+        if endpoint != ALLOW_LIST:
+            continue
+        live = answer.get("patterns_allowed")
+        live = {str(pattern) for pattern in live} if isinstance(live, list) else set()
+        if wide := sorted(pattern for pattern in live if not _pin_ok(pattern)):
+            drift.append(f"`{ALLOW_LIST}` allows {_listed(wide)}: not an exact pin")
+        if allowed is None:
+            unread.append(f"ALLOWED_ACTIONS in {ALLOWED_ACTIONS_SOURCE}")
+            continue
+        if loose := sorted({pattern for pattern in allowed if not _pin_ok(pattern)}):
+            drift.append(f"ALLOWED_ACTIONS in {ALLOWED_ACTIONS_SOURCE} holds {_listed(loose)}: only exact pins and "
+                         f"{DEPENDABOT_PATTERN} belong there")
+        wanted = {pattern for pattern in allowed if _pin_ok(pattern)}
+        if extra := sorted(live - wanted - set(wide)):  # word for word: an exact SHA (impostor commits, ci.md)
+            drift.append(f"`{ALLOW_LIST}` allows {_listed(extra)}, which ALLOWED_ACTIONS doesn't list")
+        if missing := sorted(wanted - live):
+            drift.append(f"`{ALLOW_LIST}` lacks {_listed(missing)} from ALLOWED_ACTIONS")
+    return drift, unread
+
+
+def alerts_drift(answers: dict[str, object]) -> tuple[list[str], list[str]]:
+    """Secret scanning and push protection (the repo answer's `security_and_analysis`, which only an admin gets) and
+    Dependabot alerts, which CLAUDE.md rule 9 says are on; as `release_drift()` gives them."""
+    drift: list[str] = []
+    unread: list[str] = []
+    repo = answers.get("")
+    analysis = repo.get("security_and_analysis") if isinstance(repo, dict) else None
+    if isinstance(analysis, dict):
+        for key in SCANNING:
+            status = entry.get("status") if isinstance(entry := analysis.get(key), dict) else None
+            if status != "enabled":
+                drift.append(f"`security_and_analysis` {key} is {json.dumps(status)}, not \"enabled\"")
+    else:
+        unread.append("`security_and_analysis`")
+    alerts = answers.get(ALERTS)
+    if alerts is GONE:
+        drift.append(f"`{ALERTS}` are off (a 404): Dependabot alerts")
+    elif not isinstance(alerts, dict):
+        unread.append(f"`{ALERTS}`")
+    return drift, unread
+
+
+def repo_settings_status() -> str:
+    """CLAUDE.md rule 9: the settings that keep the release secrets on `v*` tags (WL-118), limit what workflows may
+    run (WL-5) and scan for secrets live on GitHub, where no test sees them; this notices a `gh secret set STORE_…`
+    without `--env store`, a loosened policy or ruleset, or a setting clicked back. Only an admin can read them all,
+    so anyone else gets a note, never an ACTION."""
     endpoints = ["", "environments?per_page=100", "rulesets?per_page=100"]
     endpoints += [f"{store}/secrets?per_page=100" for store in SECRET_STORES]
     endpoints += [f"environments/{env}{tail}" for env in RELEASE_ENVIRONMENTS
                   for tail in ("", "/deployment-branch-policies")]
-    with ThreadPoolExecutor(max_workers=len(endpoints)) as pool:
+    endpoints += [*ACTIONS_SETTINGS, ALERTS]
+    with ThreadPoolExecutor(max_workers=len(endpoints)) as pool:  # one round of calls, then the ruleset's
         answers = dict(zip(endpoints, pool.map(gh_api, endpoints), strict=True))
     repo = answers[""]
     if not isinstance(repo, dict):
-        return "Release settings: could not check (offline, or gh not signed in?)"
+        return "Repo settings: could not check (offline, or gh not signed in?)"
     if (repo.get("permissions") or {}).get("admin") is not True:
-        return "Release settings: not checked (reading them needs admin rights on the repository)"
+        return "Repo settings: not checked (reading them needs admin rights on the repository)"
     listed = answers["rulesets?per_page=100"]
     if isinstance(listed, list):
         found = [r.get("id") for r in listed if r.get("name") == TAG_RULESET]
@@ -231,13 +404,16 @@ def release_settings_status() -> str:
         elif len(listed) < 100:  # a full page may hold more
             answers[TAG_RULESET] = GONE
     drift, unread = release_drift(answers)
+    for more_drift, more_unread in (actions_drift(answers, allowed_actions()), alerts_drift(answers)):
+        drift += more_drift
+        unread += more_unread
     note = f" Could not read {', '.join(unread)}." if unread else ""
     if drift:
-        return ("ACTION (rule 9): the release settings drifted: " + "; ".join(drift)
+        return ("ACTION (rule 9): the repo's settings drifted: " + "; ".join(drift)
                 + ". Restore them as .claude/rules/ci.md says." + note)
     if unread:
-        return f"Release settings: could not read {', '.join(unread)}; the rest is as it should be"
-    return "Release settings: OK"
+        return f"Repo settings: could not read {', '.join(unread)}; the rest is as it should be"
+    return "Repo settings: OK"
 
 
 def private_guard_status() -> str:
@@ -295,7 +471,7 @@ def safe(probe: Callable[[], str]) -> str:
 def main() -> int:
     lines = ["[wholagged session check - .claude/hooks/session_start.py]"]
     probes = (python_status, deps_status, web_deps_status, build_backend_status, git_status, ci_status,
-              release_settings_status, private_guard_status, claude_md_status, tasks_status)
+              repo_settings_status, private_guard_status, claude_md_status, tasks_status)
     # All at once: the network probes wait on uv, npm and GitHub, and one after another their timeouts could
     # add up past the hook's own limit, which would lose the whole status. The lines keep their order.
     with ThreadPoolExecutor(max_workers=len(probes)) as pool:

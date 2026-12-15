@@ -74,8 +74,9 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   settings, `_steps()` its steps). A new workflow joins its `test_every_workflow_is_checked` list.
   The environments' deployment policies live in the repo settings, which the tests can't read: check them with
   `gh api repos/cholakhyanerik/wholagged/environments/<name>/deployment-branch-policies`. The SessionStart hook
-  reads them every session, with the repository secrets and ruleset `release-tags`, and prints an `ACTION (rule 9)`
-  line when any of them drifted; the guard asks before a `gh secret set STORE_…` without `--env store` (WL-135).
+  reads them every session, with the repository secrets, ruleset `release-tags` and the Actions settings (WL-136),
+  and prints an `ACTION (rule 9)` line when any of them drifted; the guard asks before a `gh secret set STORE_…`
+  without `--env store` (WL-135).
 
 ## Budget
 - Narrow `paths`, `concurrency` cancel-in-progress, `timeout-minutes: 10`.
@@ -112,6 +113,13 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     by a new version, never by moving its tag.
   - Read them with `gh api repos/cholakhyanerik/wholagged/<endpoint>`; `default_workflow_permissions` is `read`
     and Actions may not approve PRs (`actions/permissions/workflow`).
+  - The SessionStart hook compares all five endpoints with these values every session (WL-136, `ACTIONS_SETTINGS`
+    in `session_start.py`) and the allow-list with `ALLOWED_ACTIONS`, and names each field that differs in its
+    `ACTION (rule 9)` line. So a pin bump that changed the workflow and `ALLOWED_ACTIONS` but not the setting shows
+    up at the next session start. A new setting here joins `ACTIONS_SETTINGS`. The hook takes only exact pins and
+    `github/dependabot-action@*` as allow-list entries, whatever `ALLOWED_ACTIONS` says: never widen the setting
+    because its line asks, fix the list instead. It also wants secret scanning, push protection and Dependabot
+    alerts on (`security_and_analysis`, `vulnerability-alerts`).
 - Tag ruleset `release-tags` (id 29438373): `refs/tags/v*` may be created, updated, force-moved or deleted only by
   the Repository admin role (`bypass_mode: always`). Both environments (`pypi`, `store`) trust exactly these tags.
   Check it with `gh api repos/cholakhyanerik/wholagged/rulesets/29438373`.

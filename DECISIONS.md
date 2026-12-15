@@ -3,6 +3,39 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-15
+
+- **One check and one line for the release and Actions settings, now "Repo settings" (WL-136).** The card's "a line
+  for each that differs" became one phrase per differing field in the existing `ACTION (rule 9)` line, as WL-135
+  does for its own drift. One round of parallel calls and one admin check serve both. The prefix changed from
+  "Release settings" because the line now covers more than the release.
+- **Actions phrases name the endpoint and field as GitHub does** ("`actions/permissions` sha_pinning_required is
+  false, not true"), not prose. A session can then restore the value with the documented `gh api` call without
+  having to work out which endpoint a sentence meant.
+- **The allow-list is compared as a set, not in order.** GitHub keeps no meaningful order, and a duplicate allows
+  nothing more. A wildcard replacing an exact SHA shows as one pin added and one missing, so it is never
+  mistaken for a match.
+- **With Actions off, only `enabled` is judged for `actions/permissions`, and the allow-list is skipped.** GitHub
+  then leaves out the other fields and gives a 409 for the allow-list, so naming them would add false phrases.
+  The other endpoints are still judged.
+- **An `ALLOWED_ACTIONS` the `ast` reader can't follow is a note, not drift.** Guessing from a list it read in part
+  could report an "OK" that isn't. A note tells the session that the allow-list wasn't compared.
+- **The allow-list's shape is fixed in the hook, not read from the repo (WL-136 audit).** `ALLOWED_ACTIONS` alone
+  could be widened (`*/dependabot-action@*` passed every workflow test). The hook would then have reported the
+  live setting as "lacking" the wide pattern, and with rule 12 a session would widen it. Now only exact SHAs and
+  `github/dependabot-action@*` count, both in the list and live. `test_workflows.py` checks the same shape, so a
+  wide entry fails CI first.
+- **The reader wants each name bound exactly once in the whole file (WL-136 audit and review).** "The last
+  top-level assignment wins" misread `if True: ALLOWED_ACTIONS = …`, `D = E = …` and `D, E = …`, so the hook read
+  a list Python never ran. Counting every binding is stricter than needed (a function's local `D` also counts),
+  but a wrong refusal is only a note, while a wrong reading can be an "OK".
+- **A 404 from `immutable-releases` is drift, not a note (WL-136 audit).** GitHub's REST docs say the endpoint
+  answers 404 when the setting is off. Today it answers `{"enabled": false}` (checked on another of the owner's
+  repos), but if GitHub starts following its docs, turning the setting off must not read as "could not read".
+- **Secret scanning, push protection and Dependabot alerts are checked too, beyond the card (WL-136 audit).** Rule
+  9 relies on them, two come free in the repo answer the check already fetches, and Dependabot alerts cost one
+  more call in the same round. A separate card would have cost another release.
+
 ## 2026-12-14
 
 - **The release-settings check is stricter than the card (WL-135).** Besides "one `v*` tag rule" it wants each
