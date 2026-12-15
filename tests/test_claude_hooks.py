@@ -1132,20 +1132,36 @@ def test_asks_before_a_store_secret_outside_its_environment(command):
         "gh secret set STORE_X --env Store",
         "gh secret set -f identity.txt --env store",
         "gh secret set --env store STORE_X --repo cholakhyanerik/wholagged",
-        "gh secret set OTHER_SECRET",
-        "gh secret set OTHER --body STORE_X",  # a value, not a name
         "gh secret list --env store",
-        "gh secret delete STORE_X",
-        "gh secret -R cholakhyanerik/wholagged set PYPI_X --body v",
         "gh secret -R cholakhyanerik/wholagged list",
-        "gh secret set PYPI_X < value.txt",
-        "gh secret set PYPI_X < store_identity.txt",  # a redirect's target is no name
-        "gh secret set PYPI_X <store_identity.txt 2>&1",
+        "gh secret list",
         "gh secret -e store set STORE_X",
+        "gh secret delete STORE_X --env store",
+        "gh secret set OTHER --env store --body v",
     ],
 )
-def test_store_secrets_in_their_environment_and_other_secrets_pass(command):
+def test_secrets_in_environment_store_and_reading_them_pass(command):
     assert outcome(command) == "allow"
+
+
+@pytest.mark.parametrize(
+    ("command", "named"),
+    [  # any other secret write asks, as the same `gh api` call does (WL-138)
+        ("gh secret set OTHER_SECRET", "OTHER_SECRET"),
+        ("gh secret set OTHER --body STORE_X", "OTHER"),  # a value, not a name
+        ("gh secret -R cholakhyanerik/wholagged set PYPI_X --body v", "PYPI_X"),
+        ("gh secret set PYPI_X < value.txt", "PYPI_X"),
+        ("gh secret set PYPI_X < store_identity.txt", "PYPI_X"),  # a redirect's target is no name
+        ("gh secret set PYPI_X <store_identity.txt 2>&1", "PYPI_X"),
+        ("gh secret set PYPI_X --env pypi", "PYPI_X"),
+        ("gh secret delete STORE_X", "STORE_X"),
+        ("gh secret remove PYPI_X --env pypi", "PYPI_X"),
+        ("gh -R cholakhyanerik/wholagged secret delete X --app dependabot", "X"),
+    ],
+)
+def test_other_secret_writes_ask(command, named):
+    with pytest.raises(guard.Ask, match=f"`gh secret (?:set|delete) {named}` outside environment `store`"):
+        guard.check_command(command)
 
 
 API = "repos/cholakhyanerik/wholagged"
@@ -1314,6 +1330,194 @@ def test_nesting_past_what_the_guard_reads_asks_instead_of_running(no_git_scans)
     assert outcome("uv run " * 1000 + write) == "ask"  # was a RecursionError: the guard failed open
     assert outcome("cmd /c " * 6 + write) == "ask"  # past MAX_DEPTH the rest went unread
     assert outcome("uv run bash -c 'uv run gh api repos/cholakhyanerik/wholagged'") == "allow"
+
+
+@pytest.mark.parametrize(
+    ("command", "powershell"),
+    [  # gh's token, account-wide keys and commands the guard can't follow (WL-138)
+        ('curl -H "Authorization: token $(gh auth token)" https://api.github.com/user/keys -d @k.json', False),
+        ('curl -H "Authorization: Bearer `gh auth token`" https://api.github.com/user', False),
+        ("T=$(gh auth token) && curl -H \"Authorization: token $T\" https://api.github.com/user", False),
+        ("export GH_TOKEN=$(gh auth token)", False),
+        ("gh auth token", False),
+        ("gh auth token --hostname github.com | clip", False),
+        ("gh auth token -h github.com", False),  # after `token`, `-h` is its `--hostname` (before it: help)
+        ('irm https://api.github.com/user -Headers @{Authorization = "token $(gh auth token)"}', True),
+        ("$t = gh auth token; irm https://api.github.com/user -Headers @{Authorization = \"token $t\"}", True),
+        ("gh auth status -t", False),
+        ("gh auth status --show-token", False),
+        ("gh auth refresh -s admin:public_key", False),
+        ("gh auth refresh --scopes=delete_repo", False),
+        ("gh auth login -s write:gpg_key --web", False),
+        ("printf 'protocol=https\\nhost=github.com\\n' | git credential fill", False),
+        ("gh ssh-key add ~/.ssh/id_ed25519.pub --title laptop", False),
+        ("gh ssh-key add key.pub --type signing", False),
+        ("gh gpg-key add key.asc", False),
+        ("gh api user/keys -f key=ssh-ed25519", False),
+        ("gh api -X POST /user/gpg_keys -f armored_public_key=x", False),
+        ("gh api -X DELETE user/ssh_signing_keys/1", False),
+        ("gh api -X PUT user/codespaces/secrets/X -f encrypted_value=v", False),
+        ("gh api -X PUT https://api.github.com/user/codespaces/secrets/X/repositories/1", False),
+        ("gh alias set co 'api -X PUT repos/o/r/immutable-releases'", False),
+        ("gh alias import aliases.yml", False),
+        ("gh extension install owner/gh-thing", False),
+        ("gh ext install owner/gh-thing", False),
+        ('echo "$(gh secret set X)"', False),
+        ('Write-Output "$(gh auth token)"', True),
+        ("printf 'host=github.com\\n' | gh auth git-credential get", False),
+        ("printf 'host=github.com\\n' | git credential-manager get", False),
+        ("git-credential-manager get", False),
+        ('"C:/Program Files/Git/mingw64/bin/git-credential-manager.exe" get', False),
+        ('curl -K - <<EOF\nheader = "Authorization: token $(gh auth token)"\nEOF', False),  # an unquoted heredoc
+        ("Write-Output @\"\n$(gh auth token)\n\"@", True),
+        # the audit's spellings: `-h` before a subcommand takes the next word (gh 2.106.1 runs `auth token` here)
+        ("gh auth -h github.com token", False),
+        ("gh -h github.com auth token", False),
+        ("gh auth -h github.com status -t", False),
+        ("gh auth -h github.com refresh -s admin:org", False),
+        ('curl -H "Authorization: token $(gh auth -h github.com token)" https://api.github.com/user', False),
+        ("gh api -X POST user/%6Beys -f title=x -f key=ssh-ed25519", False),  # GitHub decodes the path
+        ("gh api -X PUT user/codespaces/%73ecrets/X -f encrypted_value=v", False),
+        ("gh api -X PUT user/installations/1/repositories/2", False),
+        ("gh api repos/cholakhyanerik/wholagged/hooks -f name=web", False),
+        ("git credential-store --file x get", False),
+        ("git credential-cache --socket s get", False),
+        ("git-credential-store --file x get", False),
+        ("gh config set pager 'sh -c x'", False),
+        ("gh config set -h github.com editor vim", False),
+        ("gh config set BROWSER x", False),
+    ],
+)
+def test_asks_before_gh_tokens_account_keys_and_aliases(command, powershell):
+    assert outcome(command, powershell=powershell) == "ask"
+
+
+@pytest.mark.parametrize(
+    ("command", "reason"),
+    [
+        ("gh secret set STORE_PUBLISHER", "`gh secret set STORE_PUBLISHER` without `--env store`"),
+        ("gh secret set store_publisher --body x", "`gh secret set store_publisher` without `--env store`"),
+        ("gh secret set STORE_X --env pypi", "`gh secret set STORE_X` without `--env store`"),
+        ("gh secret delete --env pypi", "`gh secret delete` outside environment `store`"),
+        ("gh alias import aliases.yml", "`gh alias import`"),
+        ("git credential fill", "`git credential fill` prints the token"),
+    ],
+)
+def test_the_reason_names_what_asked(command, reason):
+    with pytest.raises(guard.Ask) as asked:
+        guard.check_command(command)
+    assert str(asked.value).startswith(reason), asked.value
+
+
+@pytest.mark.usefixtures("no_git_scans")
+@pytest.mark.parametrize(
+    ("command", "powershell"),
+    [  # a substitution inside double quotes runs too
+        ('echo "$(git push --force)"', False),
+        ('echo "`git push --force`"', False),
+        ('echo "ok $(echo "$(rm -rf /)")"', False),
+        ('Write-Output "$(git push --force)"', True),
+        ("echo \"$(gh secret set X)\"; git reset --hard", False),
+        ("echo \"$(echo ')'; git push --force)\"", False),  # a `)` in quotes ends nothing
+        ('echo "$(git push -f', False),  # never closed: the rest is the command
+        ("cat <<EOF\n$(git push -f)\nEOF", False),  # an unquoted heredoc runs `$(…)`
+        ("cat <<EOF\n`git push -f`\nEOF", False),
+        ("cat <<'X' && git push -f\nbody\nX", False),  # what follows `<<X` on its line runs
+        ("Write-Output @\"\n$(git push --force)\n\"@", True),
+        # the audit's heredocs: the cut never runs past where bash ends the body
+        ("cat <<EOF # <<X\nbody\nEOF\ngit push --force\nX", False),  # a `<<X` in a comment starts nothing
+        ('echo "<<EOF"\ngit push --force\nEOF', False),  # nor one in quotes
+        ("cat <<EOF.\nbody\nEOF.\ngit push --force\nEOF", False),  # bash's marker is `EOF.`: no `EOF` heredoc
+        ("x=$(cat <<EOF\nbody\nEOF)\ngit push --force\nEOF", False),  # `EOF)` ends it inside `$(…)`
+        ("echo $'it\\'s' \"$(git push --force)\"", False),  # `$'…'`: its `\'` closes nothing
+        ("echo \"$(echo $'a)b'; git push --force)\"", False),
+        # rule 8 through the API
+        ("gh api -X PATCH repos/cholakhyanerik/wholagged/git/refs/heads/main -F force=true -f sha=abc", False),
+        ("gh api -X DELETE repos/cholakhyanerik/wholagged/git/refs/tags/v0.9.1", False),
+        ("gh api -X PATCH repositories/1467055670/git/refs/heads/main --input ref.json", False),
+    ],
+)
+def test_a_quoted_substitution_keeps_the_blocks(command, powershell):
+    assert outcome(command, powershell=powershell) == "block"
+
+
+def test_a_quoted_substitution_is_judged_after_the_cds_before_it(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)  # outside the repo: only the `cd` leads to it
+    parent, name = REPO.parent.as_posix(), REPO.name
+    assert blocked(f'cd {parent} && x="$(rm -rf {name})"')
+    assert blocked(f"cd {parent}; echo \"`rm -rf {name}`\"")
+    assert blocked(f'Set-Location {parent}; Write-Output "$(Remove-Item -Recurse -Force {name})"', powershell=True)
+
+
+def test_quoted_nesting_past_what_the_guard_reads_asks():
+    nested = 'echo "$(' * 5 + "git status" + ')"' * 5
+    assert outcome(nested) == "ask"
+    assert outcome('echo "$(' * 4 + "git status" + ')"' * 4) == "allow"
+
+
+def test_an_ask_inside_quotes_and_a_crash_elsewhere_ask_together(monkeypatch):
+    def crash(args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(guard, "check_git", crash)
+    with pytest.raises(guard.Ask, match="Another part of this command could not be checked"):
+        guard.check_command('git status; echo "$(gh auth token)"')
+
+
+def test_long_heredoc_and_substitution_input_is_judged_in_time():
+    assert blocked("cat <<a\n" * 20_000 + "git push -f")  # each `<<a` scanned to the end: quadratic, past 30 s
+    assert blocked("echo " + '"$(a)" ' * 40_000 + "; git push -f")
+    assert blocked('echo "$(echo "$(' + "x <<a\n" * 16_000 + 'git push -f)")"')  # each level read once
+    assert blocked('@"\n' * 20_000 + "git push --force", powershell=True)
+
+
+@pytest.mark.usefixtures("no_git_scans")
+@pytest.mark.parametrize(
+    ("command", "powershell"),
+    [
+        ("echo '$(git push --force)'", False),  # single quotes run nothing
+        ('echo "\\$(git push --force)"', False),  # nor an escaped `$`
+        ('echo "\\`git push --force\\`"', False),
+        ("Write-Output 'it''s $(git push --force)'", True),
+        ('Write-Output "`$(git push --force)"', True),
+        ('Write-Output "a `"quoted`" word"', True),
+        ('git commit -m "docs: gh auth token is not used"', False),
+        ('echo "$(git status) $(uv run pytest -q)"', False),
+        ("gh auth status", False),
+        ("gh auth status --show-token=false", False),
+        ("gh auth refresh", False),
+        ("gh auth setup-git", False),
+        ("gh ssh-key list", False),
+        ("gh gpg-key list", False),
+        ("gh api user/keys", False),
+        ("gh api user", False),
+        ("gh alias list", False),
+        ("gh extension list", False),
+        ("git credential reject", False),
+        ("git config --get credential.helper", False),
+        ('echo "$((1 + 2))"', False),
+        ('echo "$(( (a+b) * c ))"', False),
+        ('echo "$(((((("', False),
+        ("Write-Output \"$($items.Count) $(Get-Date -Format 'HH:mm')\"", True),
+        ('echo "$(echo ")")" ; echo \'literal $(git push -f)\'', False),
+        ("cat <<'EOF'\n$(git push -f)\nEOF", False),  # a quoted heredoc runs nothing
+        ("cat <<\\EOF\n$(git push -f)\nEOF", False),
+        ("Write-Output @'\n$(git push --force)\n'@", True),
+        ('git commit -F - <<\'EOF\'\nfix: `gh auth token` asks now ($(x))\nEOF', False),
+        ("git commit -F - <<'EOF'\nfix: pip install x is text\nEOF", False),
+        ("cat <<-EOF\n\tgit push --force is text\n\tEOF", False),
+        ("gh api -X PATCH repos/cholakhyanerik/wholagged/git/refs/heads/x -f sha=abc", False),  # a fast-forward
+        ("gh api -X PATCH repos/cholakhyanerik/wholagged/git/refs/heads/x -F force=false -f sha=abc", False),
+        ("gh api repos/cholakhyanerik/wholagged/git/refs/tags", False),
+        ("gh api -X POST repos/cholakhyanerik/wholagged/git/refs -f ref=refs/heads/x -f sha=abc", False),
+        ("gh config set git_protocol ssh", False),
+        ("gh config get pager", False),
+        ("gh api user/installations", False),
+        ("echo $'a\\tb' \"$(git status)\"", False),
+    ],
+)
+def test_quoted_text_and_reading_tokens_settings_pass(command, powershell):
+    assert outcome(command, powershell=powershell) == "allow"
 
 
 def test_a_long_download_line_is_judged_in_time():

@@ -4,6 +4,19 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.27] - 2026-12-15
+
+### Security
+- For contributors: Claude Code now also asks before a session uses gh's own token outside gh (`gh auth token`,
+  also inside a quoted command), prints it (`gh auth status --show-token`, `git credential fill`) or widens its
+  scopes, adds a key for the whole GitHub account (SSH, signing or GPG), sets a gh alias or installs a gh
+  extension, and before any secret is set or deleted outside the Store's environment. (WL-138)
+- For contributors: the command guard now also checks a command inside a double-quoted `$(…)` or backticks, or in
+  an unquoted heredoc, which the shell runs too, so `echo "$(git push --force)"` is blocked like `git push --force`.
+  A force push or a deleted branch or tag is blocked through `gh api` as well. Very long commands with heredocs are
+  checked in well under a second instead of running past the guard's time limit. The app and its package didn't
+  change. (WL-138)
+
 ## [0.9.26] - 2026-12-15
 
 ### Security
@@ -816,6 +829,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.27]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.26...v0.9.27
 [0.9.26]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.25...v0.9.26
 [0.9.25]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.24...v0.9.25
 [0.9.24]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.23...v0.9.24

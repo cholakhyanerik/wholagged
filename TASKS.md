@@ -35,16 +35,14 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-138 · The guard asks before account-wide push access and raw GitHub API calls
+### WL-139 · The guard asks before a command reads a private key or a credential file
 `security` · `P2` · `XS` · CI · depends on: —
-Found in the WL-137 audit: WL-137 asks before a write deploy key or a collaborator, but an account-wide key reaches
-every repo, and a raw REST call with gh's own token gets around every `gh api` rule.
-- [ ] `guard.py` asks before `gh ssh-key add`, `gh gpg-key add`, `gh auth refresh` with `-s` / `--scopes`, a
-      `gh api` write to `user/keys`, `user/gpg_keys` or `user/ssh_signing_keys`, and `gh alias set`
-- [ ] it asks before any command that holds `gh auth token` (`curl -H "Authorization: token $(gh auth token)"`,
-      `irm -Headers @{…}`), and before `gh secret set` / `delete` of any name outside environment `store`, so the
-      same write asks however it is spelled
-- [ ] tests in `test_claude_hooks.py`; `claude-tooling.md`'s "Not modelled" list shrinks to match
+Found in the WL-138 audit: `cat ~/.ssh/id_ed25519` reads the key `origin` pushes with (no passphrase), more
+directly than `gh auth token`, and nothing asks; the Read deny list covers `*.pem` / `*.key` / `*.pfx` / `*.p12` only.
+- [ ] `guard.py` asks before a command that names a private key or credential file: `id_*` without `.pub` under an
+      `.ssh` folder, `.git-credentials`, gh's `hosts.yml`, any file `SECRET_FILE_RE` matches; reading `*.pub` passes
+- [ ] tests in `test_claude_hooks.py`; `claude-tooling.md` says so, and that a `Read(~/.ssh/**)` deny rule in
+      `.claude/settings.json` is the owner's change to make
 
 ### WL-93 · SECURITY.md and private vulnerability reporting
 `security` · `P2` · `XS` · QUALITY · depends on: —

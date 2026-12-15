@@ -62,18 +62,34 @@ paths:
     `b = git …`: `after_assignment()`). Not `for` / `case`: their part is words.
   - gh's options are read as gh (pflag) reads them (`gh_args()`): `-XPATCH`, `-X=PATCH`, `--method=PATCH`, a
     cluster `-iX DELETE`, `--` ends them. `gh_subcommand()` gives an option before the subcommand the next word, as
-    cobra does (`gh secret -e pypi set …`); `check_gh()` finds every level with it, the command too
-    (`gh -X PUT api …`, `gh repo --visibility=public edit`). `gh_api_call()` gives `gh api`'s method (fields or
-    `--input` make it a POST, as in gh), endpoint (a full URL made a path; the query, a `#` fragment, which gh
-    drops, and redirect words gone) and fields as (name, value), quote characters removed (`unquoted()`: in
-    PowerShell or a part with a backslash, shlex leaves them inside a word).
+    cobra does (`gh secret -e pypi set …`), `-h` too: gh 2.106.1 runs `gh auth -h github.com token` as `token`;
+    only `--help` stands alone. `check_gh()` finds every level with it, the command too (`gh -X PUT api …`,
+    `gh repo --visibility=public edit`). `gh_api_call()` gives `gh api`'s method (fields or `--input` make it a
+    POST, as in gh), endpoint (a full URL made a path; the query, a `#` fragment, which gh drops, and redirect words
+    gone; percent-decoded, as GitHub decodes `user/%6Beys`) and fields as (name, value), quote characters removed
+    (`unquoted()`: in PowerShell or a part with a backslash, shlex leaves them inside a word).
   - The repo in an endpoint (`REPO_PART`, case-insensitive): `repos/<owner>/<repo>`, one variable for both
     (`repos/$GH_REPO`) or `repositories/<id>`, which GitHub serves the same endpoints under.
+  - A substitution inside double quotes runs too, so it is checked as a nested command (`quoted_substitutions()`,
+    WL-138): bash's `"$(…)"` and `` "`…`" ``, PowerShell's `"$(…)"`; not in single quotes or after an escape
+    (`\$(`, `` `$( ``). Unquoted ones are parts of their own already (`split_commands()`). A `$(…)` ends at its own
+    `)`, quotes inside it read on their own (`closing_paren()`); never closed, it runs to the end. Bash's `$'…'` is
+    a quote in which `\` escapes (`ansi_c_end()`), so `$'it\'s'` doesn't turn the quotes after it. They are judged
+    after the command's parts, with every folder a `cd` among them leads to (`cd /c/dev; x="$(rm -rf …)"`), and
+    with `inner=True`: no second secret scan or heredoc cut of a slice already scanned. Not in `cmd /c`.
+  - Heredoc bodies are cut line by line (`cut_heredocs()`, linear: one regex retried from every `<<` was quadratic,
+    and 160 kB of `cat <<a⏎` took 12 s); what follows `<<EOF` on its line stays, since the shell runs it. An
+    unquoted heredoc's body (`<<EOF`, not `<<'EOF'` / `<<\EOF`) and a PowerShell `@"…"@` here-string's
+    (`cut_herestrings()`) still run `$(…)`, so their substitutions are judged too.
+  - A cut never runs past where bash ends the body, or it would hide commands (`heredoc_starts()`): a `<<X` in
+    quotes or a comment starts nothing (`cat <<EOF # <<X`, `echo "<<EOF"`), a bare marker ends where bash's word
+    does (`<<EOF.` is no `EOF` heredoc), and any line whose first word is the marker ends the body (`EOF)` ends one
+    inside `$(…)`): ending too early only makes the guard read more.
   - Not modelled: bash backslash escapes (`\.\./x`), variables set in the same command (`D=/c/dev; rm -rf $D`),
-    command substitution, `case` branches, and shells fed by a heredoc or a pipe (`bash <<'X'`, `… | bash`); for
-    gh: aliases (`gh alias set`), raw REST with gh's token (`curl -H "Authorization: token $(gh auth token)"`),
-    and `gh secret set` / `delete` of names other than `STORE_*` (WL-138). The guard is a net for mistakes, not a
-    sandbox.
+    `case` branches (a `case x in a)` inside `$(…)` ends it early), backticks nested inside backticks, and shells fed
+    by a heredoc or a pipe (`bash <<'X'`, `… | bash`); for gh, a token gh never hands out (`GH_TOKEN` already set,
+    gh's config files read as text), aliases that exist already, and `GH_PAGER` / `GH_BROWSER` / `GH_EDITOR`. The
+    guard is a net for mistakes, not a sandbox.
 - Documents and spreadsheets (pdf, docx, xlsx, csv) are not committed unless listed in
   `.claude/hooks/allowed-documents.txt`.
 - `stop_check.py` runs the tests when code, `CLAUDE.md`, `.claude/rules/`, a README, `alias/`, `packaging/` or `web/`
@@ -112,8 +128,9 @@ paths:
   - `release_drift()`, `actions_drift()` and `alerts_drift()` are pure; the tests feed them recorded answers. A new
     release environment (WL-134) goes into `RELEASE_ENVIRONMENTS`, or every session reports it.
 - Besides blocking, the guard can ask (`raise Ask`, printed as permissionDecision "ask"): `gh secret set` without
-  `--env store` (the last `--env` wins) of a `STORE_*` name, with `-f`, or of a name it can't see (`$n` in a loop,
-  `xargs`, none). `check_command` judges every part of a command before an ask goes out, so
+  `--env store` (the last `--env` wins) asks for any name (WL-138); a `STORE_*` name, `-f` or a name it can't see
+  (`$n` in a loop, `xargs`, none) each give their own reason. `check_command` judges every part of a command before
+  an ask goes out, so
   `gh secret set STORE_X; git push -f` is still blocked; a part that crashes while an ask is pending gives the ask
   instead of failing open.
 - It also asks before a write to the repo's security settings (WL-137; `check_gh_api()`, `security_ask()`):
@@ -122,8 +139,11 @@ paths:
     (`actions/runs/<id>/approve`, `pending_deployments`), `environments…`, `rulesets…`, branch protection,
     `immutable-releases`, `vulnerability-alerts`, `automated-security-fixes`, `private-vulnerability-reporting`,
     `secret-scanning…` (push-protection bypasses, alert dismissals), `dependabot/alerts`, the actions / Dependabot /
-    agents / Codespaces secrets, and who may push to or own the repo (`collaborators`, `invitations`, `keys`,
-    `transfer`: an added admin bypasses `release-tags`).
+    agents / Codespaces secrets, webhooks (`hooks`), and who may push to or own the repo (`collaborators`,
+    `invitations`, `keys`, `transfer`: an added admin bypasses `release-tags`).
+  - Blocked, not asked: rule 8 through the API (`GIT_REFS_PATH`): a DELETE of `git/refs/…` (a branch or a tag; the
+    admin's token gets past `release-tags`), a ref PATCH with `force` true, and one with an `--input` body it can't
+    read. A plain fast-forward PATCH and a new ref (POST) pass.
   - A write whose endpoint it can't read (`unseen_endpoint()`): none (`xargs gh api -X DELETE`), `$(…)`, a backtick,
     or a variable past the repo part (`repos/$GH_REPO/issues` alone is read).
   - A PATCH of the repo with a `security_and_analysis[…]` field. `gh api graphql` (any method) with a mutation, a
@@ -135,6 +155,20 @@ paths:
     `shown()` (a JSON string unless plain), so a crafted one can't add lines to the prompt.
   - The SessionStart check reads back the Actions, release, scanning and alert settings, not collaborators, keys,
     invitations, a transfer or private reporting: for those the ask is the only net.
+- And before gh's own token or the account's push access leaves its place (WL-138):
+  - `gh auth token`, also inside `"$(…)"` (a raw API call with it gets around every `gh api` rule);
+    `gh auth status -t` / `--show-token`; `git credential fill`, and a helper's `get` anywhere in its arguments
+    (`gh auth git-credential`, `git credential-manager`, `git credential-store --file x get`,
+    `git-credential-*.exe`): they print the token git's helper holds for GitHub (Git Credential Manager here, or gh
+    after `gh auth setup-git`); `gh auth login` / `refresh` with `-s` / `--scopes` (`check_gh_auth()`).
+  - `gh ssh-key add`, `gh gpg-key add`, and `gh api` writes to `user/keys`, `user/gpg_keys`,
+    `user/ssh_signing_keys`, `user/codespaces/secrets`, `user/installations` (`USER_API_PATH`): access for the
+    whole account.
+  - `gh alias set` / `import` (an alias runs as a command the guard never sees), `gh config set pager` / `editor` /
+    `browser` (a program gh runs later) and `gh extension install` / `upgrade` (downloaded code that runs as a gh
+    command).
+  - `gh secret set` / `delete` (alias `remove`) of any name outside environment `store`, as the same `gh api`
+    write asks (`check_gh_secret_delete()`); `STORE_*` names keep their own reason.
 
 ## Agents and skills
 - Subagents use `model: inherit` and no `effort` field (rule 13).

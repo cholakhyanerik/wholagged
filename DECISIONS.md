@@ -5,6 +5,34 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-15
 
+- **Substitutions inside double quotes are read for every check, not only for `gh auth token` (WL-138).** The
+  card's own example (`curl -H "Authorization: token $(gh auth token)"`) hides the command inside a quoted word,
+  which the guard never split. A scanner that reads it as a nested command costs the same for every check, and so
+  `echo "$(git push --force)"` is blocked as well. A text search for "gh auth token" would have asked on commit
+  messages that only mention it.
+- **More token paths than the card named:** `gh auth status --show-token` and `git credential fill` print the token
+  into the transcript, and `gh auth login --scopes` widens it like `refresh`. `gh extension install` / `upgrade`
+  fetches code that runs as a gh command, and `user/codespaces/secrets` can be granted to this repo. Each asks.
+- **The heredoc cutter keeps what follows `<<EOF` on its line (WL-138 review).** The old pattern cut the rest of
+  that line with the body, so `cat <<'X' && git push -f` hid the push; the shell runs it, so the guard now reads it.
+  The cut is line by line, and an end marker that never comes still cuts nothing, as before. Unquoted heredocs and
+  `@"` here-strings expand `$(…)`, so their substitutions are judged; quoted ones (`<<'EOF'`, `@'`) are text.
+- **`gh api` spellings of a force push and of a deleted branch or tag are blocked in this card (rule 6).** The
+  audit found `PATCH …/git/refs/heads/main -F force=true` and `DELETE …/git/refs/tags/v0.9.1` passing, while
+  `git push -f` and `--delete` were blocked; the owner's admin token also gets past `release-tags`. A block, not an
+  ask, matches rule 8 ("never force-push"). A fast-forward PATCH and a new ref still pass.
+- **`-h` before a gh subcommand takes the next word, as gh 2.106.1 runs it.** The guard had read it as help, so
+  `gh auth -h github.com token` passed. Checked by the audit against the real gh, not the docs.
+- **The SSH private key is a new card (WL-139), not part of this one.** A plain `cat ~/.ssh/id_ed25519` reads the
+  key `origin` pushes with, which has no passphrase. The guard can ask before a command names a key file, but the
+  sturdier fix, a `Read(~/.ssh/**)` deny rule in `.claude/settings.json`, is a permission change the owner makes
+  (`claude-tooling.md`: the auto-mode check may refuse such edits, and a subagent's advice doesn't authorise one).
+- **A substitution is checked as a slice, not as a new command (`inner=True`).** Each one re-read the
+  private-patterns file and re-ran the heredoc cut, so 160 kB of `"$(a)"` took 4 s and nesting multiplied it toward
+  the hook's timeout. Its text is part of a command already scanned, so the slice skips both.
+- **`gh secret delete` inside environment `store` passes, as the card says.** Deleting the Store identity breaks
+  only the next Store build, loudly, and the owner resets it from Partner Center's values; asking there would add
+  a prompt to the one place the secrets belong.
 - **The guard's security asks go a little past the card's list (WL-137).** The card named the endpoints WL-135/136
   check. The guard also asks before writes to `private-vulnerability-reporting` (a security setting WL-93 turns on)
   and to `collaborators`, `keys` and `transfer`: an added admin or a write deploy key gets around `release-tags`,

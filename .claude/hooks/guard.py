@@ -7,14 +7,19 @@ Shell commands (Bash, PowerShell), including commands nested in `uv run`, `bash 
   (`reset --hard`, `clean`, `checkout .`, `restore .`, `stash drop|clear`, `branch -D`);
 - recursive deletes of a root, the home folder, the repo, `.git` or a folder that holds them;
 - running a download directly (`curl ... | sh`, `iex (irm ...)`, `bash <(curl ...)`);
-- deleting the repo or changing its visibility (gh repo / gh api);
+- deleting the repo or changing its visibility (gh repo / gh api), and a force push or a deleted branch or tag
+  through `gh api` (`git/refs`, WL-138);
 - secrets and the owner's private details in the command, in what `git commit` would record and in
   what `git push` would publish.
 Asked first (permissionDecision "ask"; a blocked part of the same command still blocks it):
 - `gh secret set STORE_…` without `--env store` (WL-118), or with a name it can't see (`-f`, `$n`, xargs);
 - a write to the repo's security settings (WL-137): `gh api` to the Actions permissions, environments, rulesets,
   immutable releases, Dependabot alerts, private reporting, secrets, collaborators, deploy keys or a transfer, a
-  `security_and_analysis` field, a GraphQL mutation, `gh repo edit --enable-secret-scanning…`, a write deploy key.
+  `security_and_analysis` field, a GraphQL mutation, `gh repo edit --enable-secret-scanning…`, a write deploy key;
+- gh's token or the account's push access (WL-138): `gh auth token` (also in `"$(…)"` and unquoted heredocs),
+  `--show-token`, `git credential fill` and helpers' `get`, `--scopes`, `gh ssh-key` / `gpg-key add`, `user/…keys`,
+  `gh alias set`, `gh config set pager|editor|browser`, `gh extension install`, and `gh secret set` / `delete`
+  outside environment `store`.
 
 File writes (Edit, Write, MultiEdit, NotebookEdit) inside the repo: secrets and private details are blocked.
 External tools (web, artifacts, MCP connectors): secrets are blocked; private details make Claude Code ask
@@ -29,12 +34,14 @@ the session. tests/test_claude_hooks.py covers it.
 
 from __future__ import annotations
 
+import bisect
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -133,8 +140,11 @@ DOWNLOAD_EXEC = [
     re.compile(r"(?i)\b(iex|invoke-expression)\b[\s(]*\(?\s*(irm|iwr|invoke-webrequest|invoke-restmethod|new-object)\b"),
     re.compile(r"<\(\s*(curl|wget)\b"),
 ]
-HEREDOC = re.compile(r"<<-?\s*\\?(['\"]?)([A-Za-z_]\w*)\1[^\n]*\n.*?\n\s*\2[ \t]*(?=\n|$)", re.DOTALL)
-HERESTRING = re.compile(r"@(['\"])\r?\n.*?\r?\n\1@", re.DOTALL)
+# A heredoc's start (`<<EOF`, `<<-'EOF'`, `<< "EOF"`, `<<\EOF`; not bash's `<<<` here-string): `cut_heredocs()`.
+HEREDOC_START = re.compile(  # 1 quote, 2 its word; 3 a `\`, 4 the bare word, which ends where bash ends a word
+    r"(?<!<)<<(?!<)-?[ \t]*(?:(['\"])([A-Za-z_]\w*)\1|(\\?)([A-Za-z_]\w*)(?=[\s;&|<>()]|$))"
+)
+LEADING_WORD = re.compile(r"\s*([A-Za-z_]\w*)")
 EXTERNAL_TOOLS = re.compile(r"^(WebFetch|WebSearch|Artifact|ArtifactComments|mcp__.+)$")
 # The repo as `gh api` names it: owner/repo, one variable for both (`$GH_REPO`), or its numeric id, which GitHub
 # serves the same endpoints under (`repositories/1467055670/…`).
@@ -146,9 +156,14 @@ SECURITY_ENDPOINTS = (
     "actions/permissions", "actions/oidc", r"actions/runs/[^/]+/(?:approve|pending_deployments)", "environments",
     "rulesets", r"branches/[^/]+/protection", "immutable-releases", "vulnerability-alerts", "automated-security-fixes",
     "private-vulnerability-reporting", "secret-scanning", "dependabot/alerts",
-    "(?:actions|dependabot|agents|codespaces)/secrets", "collaborators", "invitations", "keys", "transfer",
+    "(?:actions|dependabot|agents|codespaces)/secrets", "collaborators", "invitations", "keys", "transfer", "hooks",
 )
+GIT_REFS_PATH = re.compile(REPO_PART + r"/git/refs/")  # `gh api` spellings of a force push or a deleted branch/tag
 SECURITY_API_PATH = re.compile(REPO_PART + "/(?:" + "|".join(SECURITY_ENDPOINTS) + ")(?:/|$)")
+# The account's own keys and secrets (WL-138): an SSH or signing key pushes to every repo, a Codespaces secret can be
+# granted to this one.
+USER_API_PATH = re.compile(r"(?i)^/?user/(?:keys|gpg_keys|ssh_signing_keys|codespaces/secrets|installations)(?:/|$)")
+GH_AUTH_VALUE_OPTS = {"-h", "--hostname", "-s", "--scopes", "-r", "--remove-scopes", "-p", "--git-protocol"}
 READ_METHODS = {"GET", "HEAD"}
 # A GraphQL query the guard can't see: a command substitution, a variable, a here-string's `''` or nothing at all.
 UNSEEN_QUERY = re.compile(r"^\s*$|\$\(|`|<\(|^\s*\$\{?[\w:]+\}?\s*$")
@@ -164,6 +179,11 @@ class Blocked(Exception):
 class Ask(Exception):
     """Not forbidden, but the user should see it first (permissionDecision "ask"). A command that also holds a
     blocked part is still blocked: `check_command` looks at every part before it lets an ask through."""
+
+
+def credential_ask(command: str) -> Ask:
+    return Ask(f"`{command}` prints the token git's credential helper holds for GitHub (Git Credential Manager, or gh "
+               "after `gh auth setup-git`) into the transcript.")
 
 
 # --------------------------------------------------------------------------- #
@@ -581,6 +601,8 @@ def check_git(args: list[str]) -> None:
     if i >= len(args):
         return
     sub, rest = args[i], args[i + 1 :]
+    if (sub == "credential" and rest[:1] == ["fill"]) or (sub.startswith("credential-") and "get" in rest):
+        raise credential_ask(f"git {sub} {'fill' if sub == 'credential' else 'get'}")  # `credential-store --file x get`
     flags = short_flags(rest)
     targets = [a for a in rest if not a.startswith("-")]
     wildcard = any(t.replace("\\", "/").rstrip("/") in ("", ".", ":", ":/", "*", ":/*") for t in targets)
@@ -669,7 +691,7 @@ def gh_subcommand(args: list[str]) -> tuple[str, list[str]]:
     while i < len(args) and args[i].startswith("-") and args[i] != "--":
         arg = args[i]
         carries = "=" in arg or (not arg.startswith("--") and len(arg) > 2)  # `--repo=o/r`, `-Ro/r`
-        i += 1 if carries or arg in ("-h", "--help") else 2
+        i += 1 if carries or arg == "--help" else 2  # `-h` too takes the next word: `gh auth -h github.com token`
     if i >= len(args) or args[i] == "--":
         return "", args
     return args[i], args[:i] + args[i + 1 :]
@@ -692,6 +714,38 @@ def check_gh_secret_set(args: list[str]) -> None:
     if not names or not SECRET_NAME.fullmatch(names[0]):  # `$n` in a loop, a name from xargs or stdin
         raise Ask("The guard can't see which secret `gh secret set` names here. A `STORE_*` one belongs in "
                   "environment `store` only (`--env store`, .claude/rules/ci.md).")
+    raise security_ask(f"`gh secret set {shown(names[0])}` outside environment `store`")  # as `gh api` asks (WL-138)
+
+
+def check_gh_secret_delete(args: list[str]) -> None:
+    """Deleting a secret outside environment `store` asks, as the same `gh api -X DELETE` does (WL-138)."""
+    options, names = gh_args(args, GH_SECRET_VALUE_OPTS)
+    env = next((value for option, value in reversed(options) if option in ("-e", "--env")), "")
+    if env.lower() != "store":
+        raise security_ask(f"`gh secret delete{f' {shown(names[0])}' if names else ''}` outside environment `store`")
+
+
+def check_gh_config_set(args: list[str]) -> None:
+    """`gh config set pager|editor|browser` names a program gh runs later, unseen by the guard, as an alias does."""
+    _, words = gh_args(args, {"-h", "--host"})
+    if words and words[0].lower() in ("pager", "editor", "browser"):
+        raise security_ask(f"`gh config set {shown(words[0])}` (a program gh runs later)")
+
+
+def check_gh_auth(subcommand: str, args: list[str]) -> None:
+    """gh's own token (WL-138): a raw API call with it gets around every `gh api` rule, and printed it is a leaked
+    secret in the transcript; more scopes widen what it may do."""
+    options, _ = gh_args(args, GH_AUTH_VALUE_OPTS)
+    if subcommand == "token":
+        raise Ask("`gh auth token` hands out gh's token: a raw API call with it gets around the guard's `gh api` "
+                  "rules, and printed it lands in the transcript. Use `gh api` instead.")
+    if subcommand == "git-credential":  # gh's own helper, what `git credential fill` calls
+        raise credential_ask("gh auth git-credential")
+    if subcommand == "status" and any(option in ("-t", "--show-token") and value.lower() not in GH_FALSE
+                                      for option, value in options):
+        raise Ask("`gh auth status --show-token` prints gh's token into the transcript.")
+    if subcommand in ("login", "refresh") and any(option in ("-s", "--scopes") for option, _ in options):
+        raise security_ask(f"`gh auth {subcommand} --scopes`, which widens what gh's token may do,")
 
 
 def without_redirects(words: list[str]) -> list[str]:
@@ -717,6 +771,7 @@ def gh_api_call(args: list[str]) -> tuple[str, str, list[tuple[str, str]], bool]
               if option in ("-f", "--raw-field", "-F", "--field") for name, _, value in [field.partition("=")]]
     body = any(option == "--input" for option, _ in options)
     endpoint = re.split(r"[?#]", GH_API_HOST.sub("", unquoted(words[0])), maxsplit=1)[0] if words else ""
+    endpoint = urllib.parse.unquote(endpoint)  # GitHub decodes the path itself: `user/%6Beys` is `user/keys`
     return method or ("POST" if fields or body else "GET"), endpoint, fields, body
 
 
@@ -743,6 +798,14 @@ def unseen_endpoint(endpoint: str) -> bool:
 def check_gh_api(args: list[str]) -> None:
     method, endpoint, fields, body = gh_api_call(args)
     names = [name.lower() for name, _ in fields]
+    if GIT_REFS_PATH.match(endpoint):  # rule 8 through the API: `git push -f` / `--delete` are blocked already
+        if method == "DELETE":
+            raise Blocked("Deleting a branch or tag through the API is not allowed (release tags stay, rule 8).")
+        if method not in READ_METHODS and any(name.lower() == "force" and value.lower() not in GH_FALSE
+                                              for name, value in fields):
+            raise Blocked("A forced ref update through the API is a force push. That is not allowed (rule 8).")
+        if method not in READ_METHODS and body:
+            raise Blocked("A body from `--input` to a ref can't be checked for `force`; pass `-f sha=…` fields.")
     if REPO_API_PATH.match(endpoint) and method not in READ_METHODS:
         if method == "DELETE":
             raise Blocked("Deleting the repository is not allowed.")
@@ -759,7 +822,8 @@ def check_gh_api(args: list[str]) -> None:
                                     for value in query):
             raise security_ask("A GraphQL mutation (or a query the guard can't read: `@file`, `--input`, `$(…)`, "
                                "a variable)")
-    elif method not in READ_METHODS and (SECURITY_API_PATH.match(endpoint) or unseen_endpoint(endpoint)):
+    elif method not in READ_METHODS and (SECURITY_API_PATH.match(endpoint) or USER_API_PATH.match(endpoint)
+                                         or unseen_endpoint(endpoint)):
         raise security_ask(f"`gh api -X {shown(method)} {shown(endpoint) if endpoint else '(no endpoint)'}`")
 
 
@@ -769,6 +833,18 @@ def check_gh(args: list[str]) -> None:
         subcommand, rest = gh_subcommand(rest)
         if subcommand == "set":
             check_gh_secret_set(rest)
+        elif subcommand in ("delete", "remove"):
+            check_gh_secret_delete(rest)
+    elif command == "auth":
+        check_gh_auth(*gh_subcommand(rest))
+    elif command in ("ssh-key", "gpg-key") and gh_subcommand(rest)[0] == "add":
+        raise security_ask(f"`gh {command} add` (a key for the whole account, every repo included)")
+    elif command == "config" and (setting := gh_subcommand(rest))[0] == "set":
+        check_gh_config_set(setting[1])
+    elif command == "alias" and (subcommand := gh_subcommand(rest)[0]) in ("set", "import"):
+        raise security_ask(f"`gh alias {subcommand}` (an alias runs as another command, which the guard can't follow)")
+    elif command in ("extension", "extensions", "ext") and gh_subcommand(rest)[0] in ("install", "upgrade"):
+        raise Ask("`gh extension install` downloads code that later runs as a gh command. Read it first.")
     elif command == "repo":
         subcommand, rest = gh_subcommand(rest)  # `gh repo --visibility=public edit` runs `edit` with the flag
         if subcommand in ("delete", "archive"):
@@ -877,6 +953,8 @@ def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple
         check_git(args)
     elif name == "gh":
         check_gh(args)
+    elif name.startswith("git-credential-") and "get" in args:  # a helper run by hand, as git would
+        raise credential_ask(f"{name} get")
     elif name in ("rm", "remove-item", "ri", "del", "rd", "rmdir", "erase"):
         check_delete(name, args, folders)
 
@@ -908,6 +986,150 @@ def join_continued_lines(text: str, powershell: bool) -> str:
     return "".join(out)
 
 
+def cut_heredocs(text: str) -> tuple[str, list[str]]:
+    """The text without heredoc bodies and their end lines (input for a command, not commands), and the bodies of
+    unquoted ones (`<<EOF`), where the shell still runs `$(…)` and backticks. The start line stays: the shell runs
+    what follows `<<EOF` on it (`cat <<'X' && git push -f`). An end marker that never comes cuts nothing, as before.
+    Each line is read once: a regex retried from every `<<` ran past the hook's timeout on long input (WL-138).
+    A body never runs past where bash ends it, or it would hide commands: a start counts only outside quotes and
+    comments, a bare word ends where bash's does (`<<EOF.` is no `EOF` heredoc), and any line whose first word is
+    the marker ends it (`EOF)` ends a heredoc inside `$(…)`); ending too early only makes the guard read more."""
+    lines = text.split("\n")
+    ends: dict[str, list[int]] = {}  # a line's first word → where such lines sit: the end markers a heredoc may find
+    for number, line in enumerate(lines):
+        if first := LEADING_WORD.match(line):
+            ends.setdefault(first.group(1), []).append(number)
+    kept: list[str] = []
+    expanding: list[str] = []
+    number = 0
+    while number < len(lines):
+        line = lines[number]
+        last = number
+        cut: list[tuple[int, int]] = []
+        for start in heredoc_starts(line):  # `cat <<A <<B`: B's body follows A's
+            found = ends.get(start.group(2) or start.group(4), [])
+            following = bisect.bisect_right(found, last)
+            if following == len(found):
+                break
+            if not (start.group(1) or start.group(3)):
+                expanding.append("\n".join(lines[last + 1 : found[following]]))
+            last = found[following]
+            cut.append(start.span())
+        for begin, end in reversed(cut):
+            line = line[:begin] + line[end:]
+        kept.append(line)
+        number = last + 1
+    return "\n".join(kept), expanding
+
+
+def heredoc_starts(line: str) -> list[re.Match[str]]:
+    """The `<<WORD`s bash reads on a line: not inside quotes or a comment (`echo "<<EOF"`, `cat <<EOF # <<X`)."""
+    if "<<" not in line:
+        return []
+    comments = [False] * len(line)
+    mask = quote_mask(line, False, comments)
+    return [start for start in HEREDOC_START.finditer(line) if not mask[start.start()] and not comments[start.start()]]
+
+
+def cut_herestrings(text: str) -> tuple[str, list[str]]:
+    """PowerShell here-strings (`@'⏎…⏎'@`, `@"⏎…⏎"@`) made `''`, and the bodies of `@"` ones, whose `$(…)` runs.
+    The closing `'@` / `"@` starts its line; read line by line, as `cut_heredocs()`."""
+    lines = text.split("\n")
+    closers: dict[str, list[int]] = {"'": [], '"': []}
+    for number, line in enumerate(lines):
+        if line[:2] in ("'@", '"@'):
+            closers[line[0]].append(number)
+    kept: list[str] = []
+    expanding: list[str] = []
+    number = 0
+    while number < len(lines):
+        line = lines[number].removesuffix("\r")
+        quote = line[-1:] if line[-2:] in ("@'", '@"') else ""
+        found = closers.get(quote, [])
+        following = bisect.bisect_right(found, number)
+        if not quote or following == len(found):
+            kept.append(lines[number])
+            number += 1
+            continue
+        end = found[following]
+        if quote == '"':
+            expanding.append("\n".join(lines[number + 1 : end]))
+        kept.append(line[:-2] + "''" + lines[end][2:])
+        number = end + 1
+    return "\n".join(kept), expanding
+
+
+def quoted_substitutions(text: str, powershell: bool, everywhere: bool = False) -> list[str]:
+    """The commands a shell runs from inside a double-quoted word: bash's `$(…)` and `` `…` ``, PowerShell's
+    `$(…)` (WL-138: `curl -H "Authorization: token $(gh auth token)"`). Unquoted ones are parts of their own already
+    (`split_commands()`); single quotes and escapes (`\\$(`, `` `$( ``) run nothing. `everywhere`: the whole text
+    expands, quotes or not (an unquoted heredoc's body, a PowerShell `@"` here-string's)."""
+    escape = "`" if powershell else "\\"
+    found: list[str] = []
+    single, double = False, everywhere
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if char == escape and not single:
+            i += 2
+            continue
+        if double and text.startswith("$(", i):
+            end = closing_paren(text, i + 2, escape)
+            found.append(text[i + 2 : end])
+            i = end + 1
+            continue
+        if double and char == "`" and not powershell:
+            end = i + 1
+            while end < len(text) and text[end] != "`":
+                end += 2 if text[end] == "\\" else 1
+            found.append(text[i + 1 : end])
+            i = end + 1
+            continue
+        if not (single or double or powershell) and text.startswith("$'", i):
+            i = ansi_c_end(text, i)
+            continue
+        if char == "'" and not double:
+            single = not single
+        elif char == '"' and not single and not everywhere:
+            double = not double
+        i += 1
+    return found
+
+
+def ansi_c_end(text: str, start: int) -> int:
+    """Just past bash's `$'…'` at `start`, a quote in which `\\` escapes (`$'it\\'s'`): read as a plain `'`, its
+    `\\'` closed it and the quotes after it were read the wrong way round."""
+    i = start + 2
+    while i < len(text) and text[i] != "'":
+        i += 2 if text[i] == "\\" else 1
+    return i + 1
+
+
+def closing_paren(text: str, start: int, escape: str) -> int:
+    """Where the `$(` before `start` closes, with its own quotes and escapes: `"$(echo ')'; rm -rf /)"` runs the
+    `rm`. The end of the text if it never closes."""
+    depth, single, double = 1, False, False
+    i = start
+    while i < len(text):
+        char = text[i]
+        if char == escape and not single:
+            i += 2
+            continue
+        if escape == "\\" and not (single or double) and text.startswith("$'", i):
+            i = ansi_c_end(text, i)
+            continue
+        if char == "'" and not double:
+            single = not single
+        elif char == '"' and not single:
+            double = not double
+        elif not single and not double and char in "()":
+            depth += 1 if char == "(" else -1
+            if not depth:
+                return i
+        i += 1
+    return len(text)
+
+
 def downloads_into_a_shell(text: str) -> bool:
     """A downloader word with a later `| sh` (or iex, python …) on the same line: lines split at `\\n` only, as
     the shell reads them."""
@@ -918,15 +1140,23 @@ def downloads_into_a_shell(text: str) -> bool:
 
 
 def check_command(command: str, powershell: bool = False, depth: int = 0,
-                  folders: tuple[Path | None, ...] = (None,), comments: bool = True) -> None:
+                  folders: tuple[Path | None, ...] = (None,), comments: bool = True, inner: bool = False) -> None:
+    """`inner`: a substitution, a slice of a command already scanned for secrets and cut of its heredocs."""
     if depth > MAX_DEPTH:  # an ask, not a pass: `cmd /c ` six times around a write would have run unseen
         raise Ask("This command is nested deeper than the guard reads; check what it runs.")
-    scan_text(command, "The command")
-    # A continued line is one command. Left in, it split the command, or `\` became a word that hid what followed
-    # (GitHub's docs write `gh api \⏎ --method PUT \⏎ /repos/…`), even the repo-delete block (WL-137 review).
-    body = HERESTRING.sub("''", HEREDOC.sub("", command))
-    if comments:  # bash and PowerShell; `cmd /c` has neither `#` comments nor `\` continuations (`C:\⏎` stays a root)
+    body, expanding = command, []
+    if not inner:
+        scan_text(command, "The command")
+        body, expanding = cut_heredocs(command)
+        body, more = cut_herestrings(body)
+        expanding += more
+    substitutions: list[str] = []
+    if comments:  # bash and PowerShell; `cmd /c` has no `#` comments, `\` continuations (`C:\⏎` stays a root) or `$(`
+        # A continued line is one command. Left in, it split the command, or `\` became a word that hid what
+        # followed (GitHub's docs write `gh api \⏎ --method PUT \⏎ /repos/…`), even the repo-delete block (WL-137).
         body = drop_comments(join_continued_lines(body, powershell), powershell)
+        substitutions = quoted_substitutions(body, powershell)  # `"$(git push -f)"` runs as well
+        substitutions += [found for text in expanding for found in quoted_substitutions(text, powershell, True)]
     plain = blank_quotes(body, powershell)
     if downloads_into_a_shell(plain) or any(pattern.search(plain) for pattern in DOWNLOAD_EXEC):
         raise Blocked("Never run a download directly. Download it, read it, then decide.")
@@ -943,6 +1173,15 @@ def check_command(command: str, powershell: bool = False, depth: int = 0,
             crash = crash or exc
         try:
             folders = moved(folders, cd_target(tokens))  # `cd /c/dev && rm -rf wholagged`
+        except Exception as exc:  # noqa: BLE001 - as above
+            crash = crash or exc
+    for text in substitutions:  # last, with every folder a `cd` before them leads to: `cd /c/dev; x="$(rm -rf …)"`
+        try:
+            check_command(text, powershell=powershell, depth=depth + 1, folders=folders, inner=True)
+        except Ask as exc:
+            ask = ask or exc
+        except Blocked:
+            raise
         except Exception as exc:  # noqa: BLE001 - as above
             crash = crash or exc
     if ask and crash:  # the user approves the whole command, so say what wasn't checked
