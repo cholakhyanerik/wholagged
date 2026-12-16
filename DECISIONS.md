@@ -3,6 +3,18 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-16
+
+- **The privacy policy is the whole site (the owner's decision).** WL-133, a page that presented the app with its
+  Store link, is deleted, and every plan that counted on such a page is cut: CLAUDE.md rule 16's example list
+  and `web.md`. A "download page" counts as the same thing: for wholagged it would hold just what WL-133 did.
+  `/`, `/hy` and `/ru` keep redirecting to the policy (302); nothing on the live site changes.
+- **Three older entries were edited, against this file's "don't rewrite history":** the owner asked for every
+  mention gone, and those entries planned such a page (the WL-132 footer entry, and two WL-84 entries on the
+  URLs and on Cloudflare). Only the plan was cut; the decisions they record stand.
+- **Shipped as a `docs:` commit with no version or release:** the app, the package and the site don't change,
+  as with the `docs:` commits for WL-5 and WL-118.
+
 ## 2026-12-15
 
 - **Substitutions inside double quotes are read for every check, not only for `gh auth token` (WL-138).** The
@@ -218,8 +230,8 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
   in the same session (finish-task step 10); automating that is WL-134.
 - **The review's low finding was fixed in this change, not filed (WL-132):** outside links on the site are now held
   to their exact place (`_outside_link_allowed()`); the Store entry would otherwise have added a third prefix hole.
-- **The site keeps no home page for now (WL-132):** the card asks for the Store link on the site's pages, and the
-  privacy pages are the only ones; their footer now leads with it. A home page is a larger `ux` card.
+- **The Store link goes in the privacy pages' footer (WL-132):** the card asks for the Store link on the site's
+  pages, and the privacy pages are the only ones; their footer now leads with it.
 - **WL-117 is done at "In certification", not at "live" (WL-117).** The card's last step was the submission;
   waiting for Microsoft is outside the session, so the follow-up (link the live page, or act on a failed
   certification) is its own card, WL-132, first in To Do.
@@ -691,8 +703,8 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
   a custom domain later is a DNS change plus a redirect.
 - **URLs: `/privacy/` in English, `/hy/privacy/` and `/ru/privacy/` (WL-84).** Partner Center takes one
   privacy URL for the app, so it gets the English page, and every page has the language bar. The language
-  prefix leaves room for later pages (a download page) in all three languages. `/`, `/hy` and `/ru` redirect
-  with 302 (not 301), so a later home page doesn't fight browsers' cached redirects.
+  prefix leaves room for later pages in all three languages. `/`, `/hy` and `/ru` redirect with 302 (not 301),
+  so their target can change later without fighting browsers' cached redirects.
 - **The CSP is `default-src 'none'` with only `style-src 'self'` and `img-src 'self'` (WL-84).** The pages need
   nothing else; no script can run even if one were injected, and `test_web.py` keeps pages free of inline
   styles, scripts and other origins so the policy never needs loosening.
@@ -1551,7 +1563,7 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
   through the `update-deps` skill instead. With alerts on, GitHub runs its own "Dependency Graph" job when
   the lockfile changes; it's free on a public repo and appears in `gh run list`.
 - **Cloudflare for anything web.** There is no web part yet. The privacy-policy page for the Store (WL-84)
-  and any later download page, update feed or licence server go on Cloudflare (Workers static assets,
+  and any later update feed or licence server go on Cloudflare (Workers static assets,
   DNS, Registrar).
 - **Task ids use the `WL-` prefix**, and only `XS`/`S` cards may be worked on. Bigger ones are split first.
 - **The pytest cache provider is off**, to keep the tree clean (rule 10). As a result `--lf` isn't available.

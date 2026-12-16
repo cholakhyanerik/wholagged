@@ -78,14 +78,6 @@ art the fallback, although Microsoft Learn calls both games-only; WL-117 shipped
       `wholagged.svg` (no title text, the plate centred), checked by pixels like the tile icon (WL-121)
 - [ ] uploaded in all three listings with the next Store update; the listings' intro and packaging.md say so
 
-### WL-133 · A home page for the website: what wholagged does, and the Store link
-`ux` · `P3` · `S` · STORE · depends on: —
-The site has only the privacy policy, so `/` redirects there; a player who opens the site's address finds no
-"what is this, where do I get it". WL-132 put the Store link in the policy's footer as a stopgap.
-- [ ] `/`, `/hy/`, `/ru/`: the question the app answers, three or four lines on what it does, the Store link first,
-      PyPI second, the privacy policy linked; same CSP rules, no script (`web.md`); `_redirects` drops `/`, `/hy`, `/ru`
-- [ ] `test_web.py` checks the pages (language bar, Store first, structure kept in hy/ru); redeploy
-
 ---
 
 ## Backlog (v1.0)

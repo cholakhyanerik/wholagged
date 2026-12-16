@@ -12,7 +12,9 @@ paths:
   ever needs code gets a Worker script; its responses then need the headers set in the script.
 - URL: `https://wholagged.cholakhyanerik.workers.dev` (no custom domain yet). The privacy policy is `/privacy/`
   (English, the one the Store listing names), `/hy/privacy/` and `/ru/privacy/`; `_redirects` sends `/`, `/hy`
-  and `/ru` there (302, until the site has a home page). Version preview URLs are off (`preview_urls`).
+  and `/ru` there (302). Version preview URLs are off (`preview_urls`).
+- The privacy policy is the whole site, by the owner's decision (2026-12-16): no page that presents the app or
+  points to where to get it, and no card for one. The READMEs and the Store listing do that.
 - `send_metrics: false`: Wrangler sends no usage telemetry from this project; `observability` off: no
   request logs (the policy says the site keeps nothing). `test_web.py` asserts both.
 - Keep Cloudflare's Bot Fight Mode, challenges and Web Analytics off for this site: they add cookies or a

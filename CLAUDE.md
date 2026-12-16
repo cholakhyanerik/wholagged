@@ -141,7 +141,7 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
     Details: `.claude/rules/i18n.md`, `docs.md`.
 15. **Follow the project's design** and improve the UI/UX where possible; file larger UX ideas as `ux`
     cards. *Why:* one consistent look. Details: `.claude/rules/gui.md`.
-16. **Web means Cloudflare.** Any web part (site, download page, privacy policy, API, update feed, licence
+16. **Web means Cloudflare.** Any web part (site, privacy policy, API, update feed, licence
     server) is hosted on Cloudflare (Workers with static assets, D1/KV/R2, DNS, Registrar for domains).
     *Why:* one provider for hosting, data and domains. Details: `.claude/rules/web.md`.
 17. **CLAUDE.md stays short:** about 200 lines, 400 at most.
