@@ -76,6 +76,12 @@ sends. `cat ~/.ssh/id_ed25519` read the key `origin` pushes with. The rest of th
   delete and `cd` rules and `inside_repo()` too): that opens an SMB session, which hands the user's NTLM hash to any
   host a command names before the command is judged. A test spies on `os.scandir` and `Path.resolve`.
 
+## Tests
+- A path test must hold on Linux too (CI): Git Bash's `/c/…` is `C:/…` on Windows only (`expand_path()`), so such a
+  case gets a Windows-only test, and the shared list spells it so both read it (`/*/*/.ss*/github`).
+- Wildcards read the test's folder: the autouse fixture's `private-patterns.txt` sits in `tmp_path`, so put the
+  test's files in a subfolder.
+
 ## Limits
 - It runs after the part's other rules, so `git add -f .env` stays blocked.
 - Not modelled: a program that opens the file itself (a script file, `ssh` finding its key), a variable used later

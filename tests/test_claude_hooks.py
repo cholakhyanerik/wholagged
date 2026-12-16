@@ -1740,7 +1740,7 @@ def test_main_asks_with_the_reason(monkeypatch, capsys):
         ("find ~ -regex '.*/id_ed.*' -exec cat {} +", False),
         ("cat $'.env'", False),
         ("cat ~/$'.ssh'/github", False),
-        ("cat /c/*/*/.ss*/github", False),
+        ("cat /*/*/.ss*/github", False),  # a wildcard home folder (`/home/u`, `C:/Users/u`)
         ("cat ~/.claude/private-patterns.txt", False),
         # an alias that starts with `!` runs a shell command (pre-existing, rule 6)
         ("git -c alias.x='!git push --force' x", False),
@@ -1936,6 +1936,11 @@ def test_the_second_audits_payloads_are_judged_in_time(tmp_path, monkeypatch):
     assert outcome(cds + "cat {1,2,3,4,5,6,7,8}{1,2,3,4,5,6,7,8}/" + ".a*/" * 28_000 + "x; git push --force") == "block"
     assert outcome("cat " + "a/" * 300 + "x") == "ask"  # past MAX_PATH_PARTS: no path the guard judges
     assert guard.time.monotonic() - started < 10
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Git Bash's `/c/` is the C: drive on Windows only")
+def test_a_git_bash_wildcard_home_folder_asks():
+    assert outcome("cat /c/*/*/.ss*/github") == "ask"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="device paths are Windows'")

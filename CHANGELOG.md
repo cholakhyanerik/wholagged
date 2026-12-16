@@ -4,6 +4,12 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.31] - 2026-12-16
+
+### Fixed
+- For contributors: a guard test that spelled a path the Git Bash way (`/c/…`, the C: drive on Windows only) now runs
+  on Windows alone, so the tests pass on Linux again. The app and its package didn't change. (WL-139)
+
 ## [0.9.30] - 2026-12-16
 
 ### Security
@@ -861,6 +867,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.31]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.30...v0.9.31
 [0.9.30]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.29...v0.9.30
 [0.9.29]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.28...v0.9.29
 [0.9.28]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.27...v0.9.28
