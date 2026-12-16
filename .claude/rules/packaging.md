@@ -35,7 +35,8 @@ paths:
 
 ## PyPI
 - Published by `.github/workflows/release.yml` (`.claude/rules/ci.md`). `[project.urls]` gives the PyPI
-  page its links: the README's relative links don't work there.
+  page its links: the README's relative links don't work there. The same three in both packages: `Source` (the
+  repo; not `Homepage`, the owner's choice), `Issues`, `Changelog`.
 - `wholagged` and `dota-netcheck` are on PyPI, so both names are ours; their publisher is `release.yml` +
   environment `pypi`, with no API token. To publish: `gh release create vX.Y.Z --verify-tag` on a task's
   tag. A tag alone uploads nothing. Release notes show only commands that are in `ALLOWED` in

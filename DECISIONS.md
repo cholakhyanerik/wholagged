@@ -14,6 +14,10 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
   URLs and on Cloudflare). Only the plan was cut; the decisions they record stand.
 - **Shipped as a `docs:` commit with no version or release:** the app, the package and the site don't change,
   as with the `docs:` commits for WL-5 and WL-118.
+- **PyPI's repo link is `Source`, released at once as 0.9.28 (the owner agreed to the rename).** PyPI shows
+  `[project.urls]` only from a new upload, and rule 8 releases every task rather than leaving it for the next one.
+  `Source` is a label PyPI knows (it gets the code icon); `Repository` would do as well. The app didn't change, so
+  no Store submission.
 
 ## 2026-12-15
 

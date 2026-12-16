@@ -4,6 +4,12 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.28] - 2026-12-16
+
+### Changed
+- On PyPI, the link to the GitHub repository is now called "Source" instead of "Homepage", for both `wholagged` and
+  `dota-netcheck`. It leads to the same place; the app didn't change. (owner's request)
+
 ## [0.9.27] - 2026-12-15
 
 ### Security
@@ -829,6 +835,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.28]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.27...v0.9.28
 [0.9.27]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.26...v0.9.27
 [0.9.26]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.25...v0.9.26
 [0.9.25]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.24...v0.9.25
