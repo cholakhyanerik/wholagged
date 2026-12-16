@@ -19,7 +19,11 @@ Asked first (permissionDecision "ask"; a blocked part of the same command still 
 - gh's token or the account's push access (WL-138): `gh auth token` (also in `"$(…)"` and unquoted heredocs),
   `--show-token`, `git credential fill` and helpers' `get`, `--scopes`, `gh ssh-key` / `gpg-key add`, `user/…keys`,
   `gh alias set`, `gh config set pager|editor|browser`, `gh extension install`, and `gh secret set` / `delete`
-  outside environment `store`.
+  outside environment `store`;
+- a private key or a credential file named by any command (WL-139): anything in an `.ssh` folder but its public files,
+  `.git-credentials`, gh's `hosts.yml`, Wrangler's login, `.env` and the rest of SECRET_FILE_RE's names but `*.pub`,
+  also in code given to an interpreter (.claude/rules/guard-credentials.md);
+- an encoded PowerShell command (`-EncodedCommand`), and a command the guard can't read within HOOK_SECONDS.
 
 File writes (Edit, Write, MultiEdit, NotebookEdit) inside the repo: secrets and private details are blocked.
 External tools (web, artifacts, MCP connectors): secrets are blocked; private details make Claude Code ask
@@ -35,12 +39,16 @@ the session. tests/test_claude_hooks.py covers it.
 from __future__ import annotations
 
 import bisect
+import fnmatch
+import itertools
 import json
 import os
+import posixpath
 import re
 import shlex
 import subprocess
 import sys
+import time
 import urllib.parse
 from pathlib import Path, PurePosixPath
 
@@ -71,11 +79,104 @@ SECRET_PATTERNS = [
         "hard-coded credential",
     ),
 ]
-SECRET_FILE_RE = re.compile(
-    r"(?i)(^|/)(\.env(\..+)?|\.dev\.vars|\.pypirc|\.npmrc|\.netrc|id_(rsa|ed25519|ecdsa)(\.pub)?"
-    r"|credentials[^/]*\.json|secrets?\.[a-z]+|settings\.local\.json)$"
-    r"|\.(pem|key|pfx|p12|keystore|jks)$"
+# `.credentials.json`: Claude Code's own login on Windows and Linux; `_netrc`: curl's and git's `.netrc` on Windows.
+CREDENTIAL_FILE_NAMES = (
+    r"\.env(\..+)?|\.dev\.vars|\.pypirc|\.npmrc|\.netrc|_netrc|\.git-credentials|id_(rsa|ed25519|ecdsa)(\.pub)?"
+    r"|\.?credentials[^/]*\.json|secrets?\.[a-z]+|settings\.local\.json|private-patterns\.txt"
+)  # `private-patterns.txt`: the owner's private details the guard reads (WL-139 audit)
+KEY_EXTENSIONS = r"pem|key|pfx|p12|keystore|jks"
+SECRET_FILE_RE = re.compile(rf"(?i)(^|/)({CREDENTIAL_FILE_NAMES})$|\.({KEY_EXTENSIONS})$")
+# A command that names a private key or a credential file asks first (WL-139): reading it puts the secret into the
+# transcript. SECRET_FILE_RE's names but public keys, gh's token file (`hosts.yml`), git's and AWS's `credentials`,
+# anything in an `.ssh` folder but its public files, and Wrangler's login (`.wrangler/config/`).
+CREDENTIAL_NAME = re.compile(rf"(?i)^(?:{CREDENTIAL_FILE_NAMES}|hosts\.yml|credentials)$")
+KEY_FILE = re.compile(rf"(?i).\.(?:{KEY_EXTENSIONS})$")  # `server.key`, `.tls.key`; not a bare `.key`
+PUBLIC_SSH_FILE = re.compile(r"(?i)^(?:.+\.pub|known_hosts(?:\.old)?|config|authorized_keys2?)$")
+# A home folder as `names_credential()` sees it (lower case, no leading `/`): Windows' (and its old `Documents and
+# Settings` junction), Linux's, macOS', root's, or a `~` / variable left unexpanded.
+HOME_FOLDER = re.compile(
+    r"(?:[a-z]:/)?(?:home|users|documents and settings)/[^/]+|root|~[^/]*|\$\{?(?:home|userprofile)\}?|%userprofile%"
 )
+HOME_SAMPLES = ("c:/users/x", "home/x", "users/x", "root", "c:/documents and settings/x")  # `is_home()`
+SHORT_NAME = re.compile(r"([^~./\s]{1,6})~\d{1,6}(?:\.([^./]{1,3}))?")  # Windows' 8.3 name: `ssh~1`, `id_ed2~1.pub`
+# `--file=x`, `-Path:x`, `dd if=x`, `gh api -F k=@x`. A name part can't start with `-`: `-*[\w.-]+` backtracked n² on
+# a word of dashes, and 64 kB of them ran the hook past its timeout (WL-139 review).
+OPTION_VALUE = re.compile(r"-*[\w.][\w.-]*[=:](.+)", re.DOTALL)
+GLUED_SHORT = re.compile(r"-[A-Za-z](.+)", re.DOTALL)  # `curl -d@.env`, `curl -T.env`
+REDIRECT_PREFIX = re.compile(r"^\d*[<>&]+")  # `<x`, `0<x`, `2>x`
+PATHLIKE = re.compile(r"(?:~|/|\$|%|[A-Za-z]:[\\/])")  # text that starts like a path is judged all the same
+NO_READ = {"test", "[", "test-path", "stat", "touch"}  # name a file without reading it or printing its name
+FIND_EXEC = {"-exec", "-execdir", "-ok", "-okdir"}
+FIND_NAME_TESTS = {"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename"}
+# Code given to an interpreter (`python -c`, or a heredoc fed to one) is searched for an SSH folder or a credential
+# file's name: `Path.home() / '.ssh' / 'id_rsa'` shows no path a word could match (WL-139 audit).
+INTERPRETER_NAME = re.compile(r"python[\d.]*|pythonw|py|node|deno|bun|perl|ruby|php|osascript")
+INTERPRETERS = r"python[\d.]*|pythonw|py|node|deno|bun|perl|ruby|php|osascript|bash|sh|zsh|dash|ksh|pwsh|powershell"
+# A heredoc's start line that feeds an interpreter, `uv run … -` too (uv reads a script from its input).
+INTERPRETER_LINE = re.compile(rf"(?i)(?:^|[\s/\\|;&(])(?:{INTERPRETERS})(?:\.exe)?(?=[\s;&|)]|$)")
+UV_RUN = re.compile(r"(?i)(?:^|\s)uv(?:\.exe)?\s+run\b")  # with a `-` word: `feeds_interpreter()`
+STDIN_WORD = re.compile(r"(?:^|\s)-(?=\s|$)")
+INTERPRETER_WORD = re.compile(rf"(?i)(?:^|[\s/\\])(?:{INTERPRETERS}|uv)(?:\.exe)?(?=\s|$)")  # a pipe's reader
+SHOPT = re.compile(r"\bshopt\s")  # `shopt -s dotglob` (`uses_dotglob()`)
+FIND_REGEX_HINT = re.compile(r"(?i)ssh|id_|credential|netrc|npmrc|pypirc|hosts|env|wrangler|pem|key|pfx|p12")
+MAX_PATH_CHARS = 4096  # PATH_MAX: a longer word is no path the guard judges, so it asks
+MAX_PATH_PARTS = 256
+CODE_CREDENTIAL = re.compile(
+    r"(?i)\.ssh\b|\.git-credentials|\bhosts\.yml\b|\.credentials\.json|(?<![\w.-])\.env\b(?![\w-])"
+    r"|(?<![\w.])[._]netrc\b|\.npmrc\b|\.pypirc\b|\.dev\.vars\b|\.wrangler\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b(?!\.pub)"
+    r"|\bsettings\.local\.json\b"
+)
+# Wildcard names guessed against where the guard doesn't read the folder (`*/.e*`): one of each kind.
+CREDENTIAL_SAMPLES = (
+    ".env", ".dev.vars", ".git-credentials", ".netrc", "_netrc", ".npmrc", ".pypirc", "hosts.yml", "credentials",
+    ".credentials.json", "credentials.json", "secrets.json", "settings.local.json", "id_rsa", "id_ed25519", "id_ecdsa",
+    "x.pem", "x.key", "x.pfx", "x.p12", "x.keystore", "x.jks",
+)
+FOLDER_LISTERS = {"ls", "dir", "gci", "get-childitem"}  # may name the `.ssh` folder, never a key in it
+# Options whose value is text, never a file (`text_words()`): a message, a jq filter or template, a title, notes, a
+# test selection; `git log`'s pickaxe and filters too.
+TEXT_OPTIONS = {
+    "git": {"-m", "--message"},
+    "gh": {"-q", "--jq", "-t", "--template", "--title", "-b", "--body", "-n", "--notes"},
+    "pytest": {"-k", "-m"},
+}
+GIT_LOG_COMMANDS = {"log", "show", "whatchanged", "reflog", "shortlog"}
+GIT_NO_READ = {"check-ignore", "check-attr", "ls-files", "status"}  # name files, print no content
+GIT_LOG_TEXT = {"-S", "-G", "--grep", "--author", "--committer"}
+# A search, a stream editor or jq takes a pattern before its files (`search_pattern()`): per program, the options that
+# take the next word(s), so `grep -A 3 '\.env' f` finds the pattern. Select-String's and findstr's in lower case.
+SEARCH_VALUE_OPTIONS = {
+    "grep": {opt: 1 for opt in (
+        "-A", "-B", "-C", "-m", "-d", "-D", "--after-context", "--before-context", "--context", "--max-count",
+        "--directories", "--devices", "--label", "--include", "--exclude", "--exclude-dir", "--exclude-from",
+        "--binary-files", "--group-separator",
+    )},
+    "rg": {opt: 1 for opt in (
+        "-A", "-B", "-C", "-m", "-M", "-t", "-T", "-g", "-j", "-E", "-r", "-d", "--after-context", "--before-context",
+        "--context", "--max-count", "--max-columns", "--type", "--type-not", "--glob", "--iglob", "--threads",
+        "--encoding", "--replace", "--max-depth", "--ignore-file", "--sort", "--sortr", "--colors", "--max-filesize",
+        "--path-separator", "--pre", "--pre-glob", "--type-add", "--type-clear", "--context-separator", "--engine",
+        "--field-match-separator", "--field-context-separator", "--dfa-size-limit", "--regex-size-limit",
+    )},
+    "select-string": {opt: 1 for opt in ("-path", "-literalpath", "-context", "-encoding", "-include", "-exclude",
+                                         "-culture")},
+    "findstr": {},
+    "sed": {"-l": 1, "--line-length": 1},
+    "awk": {"-v": 1, "-F": 1, "--assign": 1, "--field-separator": 1},
+    "jq": {"--arg": 2, "--argjson": 2, "--slurpfile": 2, "--rawfile": 2, "-L": 1, "--indent": 1},
+}
+SEARCH_ALIASES = {"egrep": "grep", "fgrep": "grep", "sls": "select-string", "gawk": "awk", "gojq": "jq", "jaq": "jq",
+                  "yq": "jq"}
+PATTERN_VALUE_OPTIONS = {"-e", "--regexp", "--expression", "-pattern", "--source"}  # the pattern itself
+LONG_PATTERN_OPTIONS = ("--regexp", "--expression", "--source", "--file", "--from-file")
+SELECT_STRING_SWITCHES = ("-casesensitive", "-simplematch", "-notmatch", "-allmatches", "-list", "-quiet", "-raw",
+                          "-noemphasis")
+PATTERN_FILE_OPTIONS = {"-f", "--file", "--from-file"}  # a file of patterns: judged, and no word is the pattern
+MAX_GLOBS = 64  # folder reads for wildcards in one command, so a crafted one can't run past the hook's 30 s
+GLOB_SECONDS = 5.0  # and the time they may take
+HOOK_SECONDS = 20.0  # all the guard may spend on one command before it asks (the hook times out at 30 s)
+MAX_FOLDER_NAMES = 4096  # names read from one folder; past them its wildcards are guessed (`globbed()`)
+MAX_NAME = 255  # a longer path part is no file name: not matched as a pattern (fnmatch compiles each)
 DOCUMENT_RE = re.compile(r"(?i)\.(pdf|docx?|xlsx?|xlsm|ods|odt|rtf|csv)$")
 # Store packages and resource indexes (WL-82): build output, and a Store build holds the Partner Center identity
 # compressed or in UTF-16, where the text scan can't see it.
@@ -83,9 +184,14 @@ PACKAGE_RE = re.compile(r"(?i)\.(msix|msixbundle|msixupload|appx|appxbundle|appx
 
 PY_TOOLS = re.compile(r"^(pip|pip3|pip3\.\d+|pipx|pipenv|poetry|virtualenv|conda|mamba)$")
 PY_INTERPRETERS = re.compile(r"^(python|python3|python3\.\d+|pythonw|py)$")
-WRAPPERS = {"sudo", "env", "command", "exec", "nohup", "time", "nice", "xargs", "&", "call", "start"}
+WRAPPERS = {"sudo", "env", "command", "exec", "nohup", "time", "nice", "xargs", "&", "call", "start", "timeout",
+            "stdbuf", "ionice", "flock", "chronic"}
 POSIX_SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 POWERSHELLS = {"powershell", "pwsh"}
+# PowerShell's own parameters that take a value, by any unambiguous prefix (`-ex Bypass`), and their aliases.
+PS_VALUE_PARAMS = ("-executionpolicy", "-version", "-inputformat", "-outputformat", "-windowstyle",
+                   "-configurationname", "-configurationfile", "-psconsolefile", "-workingdirectory", "-settingsfile")
+PS_VALUE_ALIASES = {"-ep", "-ex", "-if", "-of", "-wd", "-v", "-w", "-o", "-inp", "-config"}
 UV_RUN_VALUE_OPTS = {
     "--with", "-w", "--with-editable", "--with-requirements", "--python", "-p", "--package", "--group",
     "--extra", "--only-group", "--no-group", "--env-file", "--directory", "--project", "--index",
@@ -105,7 +211,11 @@ MSYS_DRIVE = re.compile(r"^/(?:cygdrive/)?([a-z])(?:/|$)", re.IGNORECASE)  # Git
 DRIVE_SHARE = re.compile(r"^//(?:[?.]/(?:unc/[^/]+/([a-z])\$|([a-z]):)|[^/?.][^/]*/([a-z])\$)(?:/|$)", re.IGNORECASE)
 PS_ENV = re.compile(r"\$(?:env:(\w+)|\{env:(\w+)\})", re.IGNORECASE)  # PowerShell's $env:X / ${env:X}
 WILDCARD = re.compile(r"[*?\[{]")  # glob characters and bash's {a,b}
-BRACE_LIST = re.compile(r"\{([^{}]*,[^{}]*)\}")
+BRACE_LIST = re.compile(r"\{([^{},]*,[^{}]*)\}")  # up to its first comma: `[^{}]*,` was n² on `{,,,…` (WL-139 audit)
+# A redirection before the command (`<x git push -f`, `2>/dev/null git …`): bash runs the command after it. Its target
+# is glued (`<x`) or the next word (`< x`).
+REDIRECTION = re.compile(r"\d*(?:<<<|<>|[<>]&|>>|&>>?|[<>])(.*)", re.DOTALL)
+GLUED_REDIRECTION = re.compile(r"(\d*(?:<<<|<>|[<>]&|>>|&>>?|[<>]))")  # `split_redirections()`
 CD_COMMANDS = {"cd", "chdir", "set-location", "sl", "pushd", "push-location"}
 MAX_FOLDERS = 16  # folders a command may be in after its `cd`s
 MAX_PATH_CHECKS = 2000  # targets × folders in one recursive delete: well under the hook's 30 s
@@ -119,7 +229,12 @@ WRAPPER_VALUE_OPTS = {
               "--max-procs", "-s", "--max-chars"},
     "time": {"-f", "--format", "-o", "--output"},
     "exec": {"-a"},
+    "timeout": {"-s", "--signal", "-k", "--kill-after"},
+    "ionice": {"-c", "--class", "-n", "--classdata", "-t"},
+    "flock": {"-w", "--timeout", "-E", "--conflict-exit-code"},
+    "stdbuf": {"-i", "--input", "-o", "--output", "-e", "--error"},
 }
+WRAPPER_POSITIONALS = {"timeout": 1, "flock": 1}  # `timeout 60 git push -f`, `flock /tmp/x git …`
 WRAPPER_CHDIR_OPTS = {"sudo": {"-D", "--chdir"}, "env": {"-C", "--chdir"}}  # they move where the program starts
 ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # `if x; then git push -f; fi`, `{ …; }`, `! cmd`: the command follows the keyword. Not `for` / `case` / `select`,
@@ -397,11 +512,47 @@ def blank_quotes(command: str, powershell: bool) -> str:
 
 
 def tokens_of(segment: str, powershell: bool = False) -> list[str]:
+    """A part's words. Bash's `$'…'` is read as `'…'` (`cat $'.env'`), and a redirection glued to a word is a word of
+    its own (`cat<.env`, `.env>&2`, `git<x push`: `split_redirections()`)."""
+    if not powershell:
+        segment = segment.replace("$'", "'")
     posix = not powershell and "\\" not in segment  # Windows paths would lose their backslashes
     try:
-        return [t if posix else t.strip("'\"") for t in shlex.split(segment, posix=posix)]
+        tokens = [t if posix else t.strip("'\"") for t in shlex.split(segment, posix=posix)]
     except ValueError:
-        return segment.split()
+        tokens = segment.split()
+    return split_redirections(tokens)
+
+
+def split_redirections(tokens: list[str]) -> list[str]:
+    """Each redirection glued into a word as a word of its own, with its target glued on: `cat<.env` is `cat` `<.env`.
+    Not in a word with a space (a quoted message, `-m "a -> b"`)."""
+    split: list[str] = []
+    for token in tokens:
+        pieces = GLUED_REDIRECTION.split(token) if not any(char.isspace() for char in token) else [token]
+        if len(pieces) == 1:
+            split.append(token)
+            continue
+        split += [piece for piece in [pieces[0]] + [op + rest for op, rest in zip(pieces[1::2], pieces[2::2],
+                                                                                    strict=True)] if piece]
+    return split
+
+
+def without_redirections(tokens: list[str]) -> tuple[list[str], list[str]]:
+    """A command's words without its redirections, and those (with their targets): `git push --force >log` is
+    `git push --force` to every rule, and `<.env` a word the credential check judges. The first word is the program
+    (`unwrap()` has taken any redirection before it)."""
+    kept, redirections = tokens[:1], []
+    i = 1
+    while i < len(tokens):
+        if redirect := REDIRECTION.fullmatch(tokens[i]):
+            step = 1 if redirect[1] else 2
+            redirections += tokens[i : i + step]
+            i += step
+        else:
+            kept.append(tokens[i])
+            i += 1
+    return kept, redirections
 
 
 def unwrap(tokens: list[str]) -> tuple[list[str], list[str]]:
@@ -427,6 +578,9 @@ def unwrap(tokens: list[str]) -> tuple[list[str], list[str]]:
         if ENV_ASSIGNMENT.match(tokens[0]) or first in SHELL_KEYWORDS:
             tokens = tokens[1:]
             continue
+        if redirect := REDIRECTION.fullmatch(tokens[0]):  # `<x git push -f` ran the push unseen (WL-139 audit)
+            tokens = tokens[1:] if redirect[1] else tokens[2:]
+            continue
         name = program(tokens[0])
         if name not in WRAPPERS:
             break
@@ -443,6 +597,8 @@ def unwrap(tokens: list[str]) -> tuple[list[str], list[str]]:
                 tokens = tokens_of(value) + tokens[1 if has_inline else 2 :]
                 break
             tokens = tokens[2:] if takes else tokens[1:]
+        else:
+            tokens = tokens[WRAPPER_POSITIONALS.get(name, 0) :]  # timeout's duration, flock's lock file
     return tokens, folders
 
 
@@ -483,6 +639,15 @@ def short_flags(tokens: list[str]) -> set[str]:
     return {ch for t in tokens if re.match(r"^-[A-Za-z]+$", t) for ch in t[1:]}
 
 
+def uv_subcommand(args: list[str]) -> int:
+    """Where uv's subcommand starts, past its global options (`uv --quiet run …`)."""
+    start = 0
+    while start < len(args) and args[start].startswith("-"):
+        option, has_inline, _ = args[start].partition("=")
+        start += 2 if option in UV_RUN_VALUE_OPTS and not has_inline else 1
+    return start
+
+
 def after_uv_run(args: list[str]) -> list[str]:
     """The command `uv run [options] <command>` runs; [] when it runs Python itself."""
     i = 0
@@ -500,18 +665,53 @@ def after_uv_run(args: list[str]) -> list[str]:
 
 def nested_command(name: str, args: list[str]) -> tuple[str, bool] | None:
     """The command string a shell runs: `bash -c "..."`, `pwsh -Command ...`, `cmd /c ...`."""
-    lowered = [a.lower() for a in args]
-    if name in POSIX_SHELLS and "-c" in lowered:
-        i = lowered.index("-c")
-        return (args[i + 1] if i + 1 < len(args) else ""), False
+    if name in POSIX_SHELLS:
+        found = shell_command_index(args)
+        return None if found is None else ((args[found[1]] if found[1] is not None else ""), False)
     if name in POWERSHELLS:
-        for flag in ("-command", "-c"):
-            if flag in lowered:
-                return " ".join(args[lowered.index(flag) + 1 :]), True
-    if name == "cmd":
-        for flag in ("/c", "/k"):
-            if flag in lowered:
-                return " ".join(args[lowered.index(flag) + 1 :]), False
+        return powershell_command(args)
+    if name == "cmd":  # `/c`, `/k` and `/r`, any case, glued too: `cmd /cgit push -f` (WL-139 audit)
+        for i, arg in enumerate(args):
+            if arg[:2].lower() in ("/c", "/k", "/r"):
+                return " ".join([arg[2:], *args[i + 1 :]]).strip(), False
+    return None
+
+
+def shell_command_index(args: list[str]) -> tuple[int, int | None] | None:
+    """Where a POSIX shell's `-c` option is (in any cluster: `-lc`, `-ec`) and the command it runs (the next word that
+    is no option); None for a script (`bash x.sh`). Before WL-139's audit, `bash -lc 'git push -f'` ran unseen."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if re.fullmatch(r"[-+][A-Za-z]*c[A-Za-z]*", arg) and arg.startswith("-"):
+            command = next((j for j in range(i + 1, len(args)) if not args[j].startswith(("-", "+"))), None)
+            return i, command
+        if arg == "--" or not arg.startswith(("-", "+")):
+            return None
+        i += 2 if arg in ("-o", "+o", "-O", "+O") else 1  # `bash -o pipefail -c …`
+    return None
+
+
+def powershell_command(args: list[str]) -> tuple[str, bool] | None:
+    """The command PowerShell runs: after `-Command` or any prefix of it (`-c`, `-comm`), `-Command:"…"`,
+    `-CommandWithArgs`, with `/` for `-` too, or its first word that is no parameter (Windows PowerShell 5.1 runs
+    `powershell "git push -f"`). An encoded command asks; a script (`-File`) is not read (WL-139 audit)."""
+    i = 0
+    while i < len(args):
+        arg = args[i].lower()
+        arg = "-" + arg[1:] if arg.startswith("/") else arg
+        if arg.startswith("-command:"):
+            return " ".join([args[i][len("-command:") :], *args[i + 1 :]]), True
+        if not arg.startswith("-"):
+            return " ".join(args[i:]), True
+        if len(arg) > 1 and ("-command".startswith(arg) or arg in ("-cwa", "-commandwithargs")):
+            return " ".join(args[i + 1 :]), True
+        if len(arg) > 1 and ("-encodedcommand".startswith(arg) or arg == "-ec"):
+            raise Ask("An encoded PowerShell command (`-EncodedCommand`) can't be read: decode it and check it.")
+        if len(arg) > 1 and "-file".startswith(arg):
+            return None
+        takes = arg in PS_VALUE_ALIASES or (len(arg) > 2 and any(name.startswith(arg) for name in PS_VALUE_PARAMS))
+        i += 2 if takes else 1
     return None
 
 
@@ -548,7 +748,20 @@ def expand_braces(word: str, limit: int = 64) -> list[str]:
 def shell_path(raw: str, cwd: Path | None = None) -> Path:
     """The absolute path a shell acts on. Relative paths start at `cwd` (where a `cd` earlier in the command
     may have moved to) or at the session's folder."""
-    return ((cwd or Path.cwd()) / expand_path(raw)).resolve()
+    return resolved((cwd or Path.cwd()) / expand_path(raw))
+
+
+def network_path(path: str) -> bool:
+    """A path another computer serves (`//host/share`, `\\\\host\\share`). `expand_path()` has made this PC's own admin
+    shares and device paths `C:/` already."""
+    return os.name == "nt" and path.replace("\\", "/").startswith("//")
+
+
+def resolved(path: Path) -> Path:
+    """`path.resolve()`, but a network path is only made absolute (a string operation): resolving or listing it on
+    Windows opens an SMB session, which hands the user's NTLM hash to any host a command names, before the command
+    is even judged (WL-139 review)."""
+    return Path(os.path.abspath(path)) if network_path(str(path)) else path.resolve()
 
 
 def dangerous_target(target: str, cwd: Path | None = None) -> bool:
@@ -577,7 +790,7 @@ def judged_folder(path: Path, cwd: Path | None) -> Path:
     (`/c/tmp/*/../../dev` reaches `C:/`)."""
     parts = path.parts
     first = next((i for i, part in enumerate(parts) if WILDCARD.search(part)), len(parts))
-    folder = ((cwd or Path.cwd()) / (Path(*parts[:first]) if first else Path("."))).resolve()
+    folder = resolved((cwd or Path.cwd()) / (Path(*parts[:first]) if first else Path(".")))
     depth = lowest = 0
     for part in parts[first:]:
         depth += -1 if part == ".." else 0 if part == "." else 1
@@ -590,6 +803,11 @@ def judged_folder(path: Path, cwd: Path | None) -> Path:
 # --------------------------------------------------------------------------- #
 # Rules
 # --------------------------------------------------------------------------- #
+def git_alias_ask() -> Ask:
+    return Ask("A git alias that starts with `!` runs a shell command the guard never reads (as `gh alias set` does); "
+               "check what it runs.")
+
+
 def check_git(args: list[str]) -> None:
     i = 0
     while i < len(args) and args[i].startswith("-"):
@@ -597,10 +815,16 @@ def check_git(args: list[str]) -> None:
         value = args[i + 1] if opt in GIT_VALUE_OPTS and i + 1 < len(args) else ""
         if (opt == "-c" and value.lower().startswith("core.hookspath")) or opt.lower().startswith("-ccore.hookspath"):
             raise Blocked("Overriding core.hooksPath skips git hooks. That is not allowed.")
+        setting = value if opt == "-c" else opt[2:] if opt.startswith("-c") else ""
+        if setting.lower().startswith("alias.") and setting.partition("=")[2].lstrip().startswith("!"):
+            raise git_alias_ask()  # `git -c alias.x='!git push -f' x` (WL-139 audit)
         i += 2 if opt in GIT_VALUE_OPTS else 1
     if i >= len(args):
         return
     sub, rest = args[i], args[i + 1 :]
+    if sub == "config" and any(a.lower().startswith("alias.") and b.lstrip().startswith("!")
+                               for a, b in itertools.pairwise(rest)):
+        raise git_alias_ask()
     if (sub == "credential" and rest[:1] == ["fill"]) or (sub.startswith("credential-") and "get" in rest):
         raise credential_ask(f"git {sub} {'fill' if sub == 'credential' else 'get'}")  # `credential-store --file x get`
     flags = short_flags(rest)
@@ -883,6 +1107,451 @@ def check_delete(name: str, args: list[str], folders: tuple[Path | None, ...] = 
                       "is not allowed. Name the exact paths to delete.")
 
 
+GLOB_STATE: dict = {}  # the command being judged: its deadlines, folder reads and their results (`reset_globs()`)
+
+
+def reset_globs(dotglob: bool = False) -> None:
+    """A fresh budget for each command the hook judges (`check_command` at the top)."""
+    now = time.monotonic()
+    GLOB_STATE.update(until=now + HOOK_SECONDS, late=False, reads=MAX_GLOBS, read_until=now + GLOB_SECONDS,
+                      folders={}, globs={}, dotglob=dotglob)
+
+
+reset_globs()
+
+
+def uses_dotglob(command: str) -> bool:
+    """`shopt -s dotglob` somewhere in the command: bash's `*` takes dot names then. Read piece by piece, in linear
+    time (one pattern from every `shopt` to the line's end was n²: 36 s for 168 kB, WL-139 audit)."""
+    return any("dotglob" in piece and SHOPT.search(piece) for piece in re.split(r"[\n;&|]", command))
+
+
+def out_of_time() -> None:
+    """Ask once the guard has spent HOOK_SECONDS on a command's files: past the hook's 30 s timeout the call would
+    run. From then on only the credential work stops (`GLOB_STATE["late"]`, `check_tokens`): every part still meets
+    the other rules, so a `git push --force` later in the command stays blocked."""
+    if GLOB_STATE["late"] or time.monotonic() > GLOB_STATE["until"]:
+        GLOB_STATE["late"] = True
+        raise Ask("This command takes the guard too long to read for credential files; check what it names.")
+
+
+def key_file_ask(what: str, name: str) -> Ask:
+    return Ask(f"{what} names {shown(name)}, which may hold a private key or a credential (an SSH key, gh's, git's or "
+               "Wrangler's login, a `.env`): reading it puts the secret into the transcript (rule 9). Confirm the "
+               "command needs that file.")
+
+
+def feeds_interpreter(line: str) -> bool:
+    """Whether a heredoc's start line feeds an interpreter: the piece of the line that holds a `<<` (split at `;` and
+    `&`, pipes kept: `cat <<'X' | python -`) runs one, or runs `uv run … -`. Not `uv run ruff … && git commit -F - <<X`:
+    the commit's message is text."""
+    for piece in re.split(r"[;&]", line):
+        if "<<" in piece and (INTERPRETER_LINE.search(piece) or (UV_RUN.search(piece) and STDIN_WORD.search(piece))):
+            return True
+    return False
+
+
+def interpreter_ask(fed: list[tuple[str, list[str]]], body: str) -> Ask | None:
+    """An ask for code an interpreter reads from its input that names an SSH folder or a credential file
+    (`CODE_CREDENTIAL`), which no word of the command shows: a heredoc fed to it (`uv run python - <<'EOF'`,
+    `bash <<'X'`; each start line read once, with all its bodies: once per body was n², WL-139 audit), or a line piped
+    into it (`echo "…" | uv run python -`)."""
+    try:
+        for line, bodies in fed:
+            out_of_time()
+            if feeds_interpreter(line):
+                for text in bodies:
+                    if found := CODE_CREDENTIAL.search(text):
+                        return key_file_ask("The script fed to it", found[0])
+        for line in body.split("\n"):
+            pieces = line.split("|")
+            piped = len(pieces) > 1 and any(INTERPRETER_WORD.search(piece) for piece in pieces[1:])
+            if piped and (found := CODE_CREDENTIAL.search(line)):
+                return key_file_ask("The text piped into it", found[0])
+    except Ask as exc:
+        return exc
+    return None
+
+
+def check_credential_words(name: str, words: list[str], tokens: list[str], redirections: list[str],
+                           folders: tuple[Path | None, ...], powershell: bool) -> None:
+    """Ask before a command names a private key or a credential file (WL-139): reading one puts the secret into the
+    transcript, and from there into anything Claude sends. `words` are all of the part's words, assignments' and
+    wrappers' too (`K=~/.ssh/id_rsa`, `xargs -a x`); `tokens` the program and its arguments without `redirections`
+    (`<.env`), which are judged as well. Not judged: a bare program name (only as written: `gc (".env")` leaves the
+    file where a program goes), text (`text_words()`, unless it starts like a path), a nested shell's command and what
+    `uv run` runs (each judged as a command of its own), and what a test or `touch` names (`NO_READ`). A listing or a
+    `cd` may name the `.ssh` folder itself (`ls -la ~/.ssh`), never a key in it. Code given to an interpreter
+    (`python -c`) is searched for such names (`CODE_CREDENTIAL`)."""
+    args = tokens[1:]
+    first = next((i for i, word in enumerate(words) if tokens and word is tokens[0]), None)
+    if name and first is not None:
+        judged = words[:first] + redirections
+        if name in NO_READ:
+            rest: list[str] = []
+        elif nested_command(name, args) is not None:
+            # `bash -c 'cat "$0"' ~/.ssh/id_rsa`: a POSIX shell's words after its command are its `$0`, `$1` …
+            found = shell_command_index(args) if name in POSIX_SHELLS else None
+            rest = [arg for i, arg in enumerate(args) if found and i not in found]
+        elif name == "uv" and (inner := uv_run_inner(args)):
+            rest = args[: len(args) - len(inner)]
+        else:
+            skipped = text_words(name, args)
+            rest = [arg for i, arg in enumerate(args) if i not in skipped or PATHLIKE.match(arg)]
+    else:  # `env -S "cat .env"` made new words; an assignment alone has no program
+        judged, rest = words + args + redirections, []
+    check_code_words(name, args, redirections)
+    if name == "find" and any(arg in FIND_EXEC for arg in args):  # `find ~ -name 'id_*' -exec cat {} +`
+        for test, value in itertools.pairwise(args):
+            pattern = value.replace("\\", "/").rpartition("/")[2].casefold()
+            if (test.lower() in FIND_NAME_TESTS and any(fnmatch.fnmatchcase(s, pattern) for s in CREDENTIAL_SAMPLES)
+                    or test.lower() in ("-regex", "-iregex") and FIND_REGEX_HINT.search(value)):
+                raise key_file_ask("`find … -exec`", value)
+    dots = powershell or GLOB_STATE["dotglob"] or os.name == "nt"  # Windows programs expand `*` to dot names too
+    if tokens and first is not None:  # the program word as written: `gc (".env")`
+        for raw in word_paths(tokens[0], powershell):
+            if names_credential(as_path(raw), dots) == "file":
+                raise key_file_ask("The command", raw)
+    listing = name in FOLDER_LISTERS or name in CD_COMMANDS
+    try:
+        here = Path.cwd()
+    except OSError:  # the session's folder is gone
+        here = ROOT
+    for word, folder_passes in [(word, False) for word in judged] + [(word, listing) for word in rest]:
+        out_of_time()
+        for raw in word_paths(word, powershell):
+            kind = credential_path(raw, folders, here, dots)
+            if kind == "file" or (kind == "folder" and not folder_passes):
+                raise key_file_ask(f"`{shown(name or word)}`", raw)
+
+
+def check_code_words(name: str, args: list[str], redirections: list[str]) -> None:
+    """Code given to an interpreter (`python -c`, `-Ic`, `node -e`, `perl -le`, a `<<<` here-string), as the program or
+    what `uv run` runs, that names an SSH folder or a credential file: `Path.home().joinpath('.ssh', 'id_rsa')` shows
+    no path a word could match. Every word after the interpreter is searched, so a glued or clustered code option
+    needs no list."""
+    if name == "uv":
+        start = uv_subcommand(args)
+        inner = after_uv_run(args[start + 1 :]) if args[start : start + 1] == ["run"] else []
+        name, args = (program(inner[0]), inner[1:]) if inner else ("", [])
+    if INTERPRETER_NAME.fullmatch(name):
+        for code in args + redirections:
+            if found := CODE_CREDENTIAL.search(code):
+                raise key_file_ask(f"`{shown(name)}`'s code", found[0])
+
+
+def word_paths(word: str, powershell: bool) -> list[str]:
+    """The paths a word may name: itself and without quote characters (PowerShell's `gc .e'nv'`, and bash's in a part
+    with a backslash, where shlex keeps them), the value of `--file=x`, `-Path:x`, `dd if=x`, `gh api -F k=@x` or a
+    glued short option (`curl -d@.env`, `-T.env`), PowerShell's list pieces (`gc a,b`), each without a leading
+    redirection (`<x`, `0<x`) or `@` (curl's and gh's "send this file"), and without gh's `#label`
+    (`gh release upload v1 x#y`). PowerShell's escapes are dropped (``~\\.s`sh``)."""
+    if powershell:
+        word = word.replace("`", "")
+    found = [word, unquoted(word)]
+    for pattern in (OPTION_VALUE, GLUED_SHORT):
+        found += [value[1] for text in found[:2] if (value := pattern.match(text))]
+    if powershell:
+        found += [piece for text in found for piece in text.split(",")]
+    cleaned: list[str] = []
+    for text in found:
+        text = REDIRECT_PREFIX.sub("", text).lstrip("@")
+        cleaned += [text, text.partition("#")[0]] if "#" in text else [text]
+    return [raw for raw in dict.fromkeys(cleaned) if raw and "\n" not in raw]
+
+
+def as_path(raw: str) -> str:
+    """A word as a path with `/` separators, variables and `~` expanded (on Linux too: a PowerShell test names
+    `~\\.ssh\\id_rsa`)."""
+    try:
+        return expand_path(raw).replace("\\", "/")
+    except ValueError:
+        return raw.replace("\\", "/")
+
+
+def text_words(name: str, args: list[str]) -> set[int]:
+    """Where `args` hold text, never a file: a search's pattern (`search_pattern()`), a message (`git commit -m`,
+    `-am`, `--message=…`), `git log`'s pickaxe and filters (`-S`, `--grep`), a jq filter or template, a title or notes
+    (`gh … --jq`, `gh release create -n`) and a test selection (`pytest -k`). Else a message or a filter that ends in
+    a key's path (`-m "docs: never cat ~/.ssh/id_rsa"`) would ask."""
+    options = TEXT_OPTIONS.get(name, set())
+    if name == "git":
+        sub = 0
+        while sub < len(args) and args[sub].startswith("-"):  # git's own options: `git -C x log`
+            sub += 2 if args[sub] in GIT_VALUE_OPTS else 1
+        command = args[sub] if sub < len(args) else ""
+        if command == "grep":
+            return {sub + 1 + i for i in search_pattern("grep", args[sub + 1 :])}
+        if command in GIT_NO_READ:  # `git check-ignore -v .env` reads no file
+            return set(range(sub + 1, len(args)))
+        if command in GIT_LOG_COMMANDS:
+            options = options | GIT_LOG_TEXT
+    found = search_pattern(name, args)
+    for i, arg in enumerate(args):
+        if arg in options:
+            found.add(i + 1)
+        elif arg.startswith("--") and arg.partition("=")[0] in options:
+            found.add(i)
+        elif options and arg.startswith("-") and not arg.startswith("--") and len(arg) > 2:
+            for j, letter in enumerate(arg[1:], 1):  # `-am msg`: the value follows; `-mmsg`: it is glued on
+                if not letter.isalpha():
+                    break
+                if f"-{letter}" in options:
+                    found.add(i + 1 if j == len(arg) - 1 else i)
+                    break
+    return found
+
+
+def search_pattern(name: str, args: list[str]) -> set[int]:
+    """Where a search, a stream editor or jq takes its pattern (`grep -A 3 '\\.env' f`, `jq .key f`, `sed 's/a/b/' f`):
+    the value of `-e` / `-Pattern` (also glued: `-e.`, `-ie.`), else its first word that is neither an option nor an
+    option's value (`SEARCH_VALUE_OPTIONS`). With `-f` the pattern is in a file: that file is judged, and no word is a
+    pattern."""
+    name = SEARCH_ALIASES.get(name, name)
+    if name not in SEARCH_VALUE_OPTIONS:
+        return set()
+    takes = SEARCH_VALUE_OPTIONS[name]
+    slashes = name == "findstr"  # cmd's `/i`, `/c:text`, `/g:file`
+    fold = slashes or name == "select-string"  # options in any case, never in clusters
+    found: set[int] = set()
+    given = False
+    i = 0
+    while i < len(args):
+        key = args[i].lower() if fold else args[i]
+        option, glued, _ = key.partition("=")
+        if key == "--":
+            if not given and i + 1 < len(args):
+                found.add(i + 1)
+            break
+        if REDIRECTION.fullmatch(key):  # `grep <.env .`: a redirection is no pattern (its target is judged)
+            i += 1 if REDIRECTION.fullmatch(key)[1] else 2
+            continue
+        if option.startswith("--") and len(option) > 2:  # GNU takes any unambiguous prefix: `--reg=.`, `--e=p`
+            longer = [full for full in LONG_PATTERN_OPTIONS if full.startswith(option)]
+            option = longer[0] if len(longer) == 1 else option
+        if name == "select-string":  # PowerShell: any prefix, and every parameter but a switch takes a value
+            option = "-pattern" if len(option) > 4 and "-pattern".startswith(option) else option
+            if option.startswith("-") and option != "-pattern":
+                switch = len(option) > 2 and any(full.startswith(option) for full in SELECT_STRING_SWITCHES)
+                i += 1 if switch else 2
+                continue
+        if option in PATTERN_VALUE_OPTIONS or (slashes and key.startswith("/c:")):
+            given = True
+            found.add(i if glued or slashes else i + 1)
+            i += 1 if glued or slashes else 2
+        elif option in PATTERN_FILE_OPTIONS or (slashes and key.startswith("/g:")):
+            given = True
+            i += 1 if glued or slashes else 2
+        elif not fold and key.startswith("-") and not key.startswith("--") and len(key) > 2:
+            step = 1  # a cluster of short options: `-ie.` gives the pattern `.`, `-A3` a value, `-rf x` a file
+            for j in range(1, len(key)):
+                letter, rest = f"-{key[j]}", key[j + 1 :]
+                if letter in PATTERN_VALUE_OPTIONS:
+                    given = True
+                    found.add(i if rest else i + 1)
+                    step = 1 if rest else 2
+                    break
+                if letter in PATTERN_FILE_OPTIONS:
+                    given = True
+                    step = 1 if rest else 2
+                    break
+                if letter in takes:
+                    step = 1 if rest else 1 + takes[letter]
+                    break
+            i += step
+        elif key.startswith("-") or (slashes and key.startswith("/")):
+            i += 1 + (0 if glued else takes.get(key, 0))
+        else:
+            if not given:
+                found.add(i)
+            break
+    return found
+
+
+def uv_run_inner(args: list[str]) -> list[str]:
+    """The command `uv [options] run [options] <command>` runs and the guard judges on its own; [] for none, and for
+    Python itself (`check_program` doesn't follow it)."""
+    start = uv_subcommand(args)
+    if args[start : start + 1] != ["run"]:
+        return []
+    inner = after_uv_run(args[start + 1 :])
+    return inner if inner and not PY_INTERPRETERS.match(program(inner[0])) else []
+
+
+def credential_path(raw: str, folders: tuple[Path | None, ...], here: Path, dots: bool) -> str:
+    """"file" when a command word names a credential file, "folder" when only the `.ssh` folder (or Wrangler's
+    `config`) itself, else "". Judged as written (brace lists expanded), from each folder the command may be in
+    (`cd ~/.ssh && cat github`), and by what a wildcard in its last part stands for there (`globbed()`). `dots`: a
+    wildcard takes dot names (PowerShell, Windows programs, bash after `dotglob`). A path too long to judge, or a
+    brace list past `expand_braces()`'s limit, asks: judged as written, `{,,,…}{,,,…}.env` passed (WL-139 audit)."""
+    path = as_path(raw)
+    if len(path) > MAX_PATH_CHARS or path.count("/") > MAX_PATH_PARTS:
+        raise key_file_ask("A path too long to judge", path[:80] + "…")
+    relative = not re.match(r"(?:/|[A-Za-z]:/|~|\$|%)", path)
+    places = [folder or here for folder in folders] if relative else [None]
+    variants = expand_braces(path)
+    if variants == [path] and BRACE_LIST.search(path):
+        raise key_file_ask("A brace list with more words than the guard expands", path[:80] + "…")
+    kinds: set[str] = set()
+    for variant in variants:
+        out_of_time()
+        kinds.add(names_credential(variant, dots))
+        kinds.update(names_credential(f"{place.as_posix()}/{variant}", dots) for place in places if place is not None)
+        if "file" not in kinds:
+            kinds.add(globbed(variant, places, dots))
+        if "file" in kinds:
+            return "file"
+    return "folder" if "folder" in kinds else ""
+
+
+def path_parts(path: str) -> list[str]:
+    """A path's parts as Windows reads them too, in lower case: trailing dots and spaces dropped (`.ssh.` is `.ssh`,
+    `"id_rsa "` is `id_rsa`) and an alternate data stream cut off (`.env::$DATA` is `.env`)."""
+    parts: list[str] = []
+    for i, part in enumerate(posixpath.normpath(path).casefold().split("/")):
+        if ":" in part and not (i == 0 and len(part) == 2):  # but a drive, `c:`
+            part = part.split(":", 1)[0]
+        if part != "..":
+            part = part.rstrip(". ")
+        if part:
+            parts.append(part)
+    return parts
+
+
+def names_credential(path: str, dots: bool) -> str:
+    """"file" when a path (`/` separators) names a private key or a credential file, "folder" for the `.ssh` folder
+    or a Wrangler `config` folder itself, else "". A wildcard or 8.3 folder part counts as a folder it could match
+    (`matches_name()`); a wildcard file name only in such a folder (`globbed()` reads the others)."""
+    parts = path_parts(path)
+    absolute = bool(re.match(r"(?:/|[A-Za-z]:|~|\$|%)", path))
+    if not parts or any(char.isspace() for char in parts[-1]):  # a sentence (`… ~/.ssh/id_rsa keys`) is no file
+        return ""
+    last = parts[-1]
+    # A wildcard or an 8.3 name stands for `.ssh` only in a home folder (`~/.ss*`, PowerShell's `~\*\github`,
+    # `%USERPROFILE%\SSH~1`), not `src\*\x.py`. A home folder has at most three parts (`c:/users/x`).
+    ssh = [i for i, part in enumerate(parts) if part == ".ssh" or (
+        i <= 3 and matches_name(part, ".ssh", dots) and is_home("/".join(parts[:i]), absolute))]
+    short = SHORT_NAME.fullmatch(last)
+    if ssh:
+        if ssh[-1] == len(parts) - 1:
+            return "folder"  # `tar czf x.tgz ~/.ssh`, `grep -r . ~/.ssh` read every key in it
+        if short:
+            return "" if short[2] == "pub" else "file"
+        public = last.endswith(".pub") if WILDCARD.search(last) else PUBLIC_SSH_FILE.match(last)
+        return "" if public else "file"
+    for i, (part, following) in enumerate(itertools.pairwise(parts)):  # a wildcard needs its dot here: not `*/*`
+        if matches_name(part, ".wrangler", False) and matches_name(following, "config", False):
+            return "folder" if i + 2 == len(parts) else "file"
+    if WILDCARD.search(last):
+        return ""
+    if short:  # Windows' 8.3 name for a long one: `GIT-CR~1` is `.git-credentials`
+        key = short[2] in ("pem", "key", "pfx", "p12", "jks")
+        return "file" if key or any(squeezed(sample).startswith(short[1]) for sample in CREDENTIAL_SAMPLES
+                                    if not sample.startswith("x.")) else ""
+    if (CREDENTIAL_NAME.match(last) and not last.endswith(".pub")) or KEY_FILE.search(last):
+        return "file"
+    return ""
+
+
+def is_home(folder: str, absolute: bool) -> bool:
+    """A home folder (`HOME_FOLDER`), or an absolute wildcard path that could be one (`c:/*/*`, from `/c/*/*/.ss*/x`;
+    a relative word is judged from its folders too, `credential_path()`)."""
+    if HOME_FOLDER.fullmatch(folder):
+        return True
+    return bool(absolute and WILDCARD.search(folder) and len(folder) <= MAX_NAME) and any(
+        fnmatch.fnmatchcase(home, folder.replace("[^", "[!")) for home in HOME_SAMPLES
+    )
+
+
+def squeezed(name: str) -> str:
+    """A long name as its 8.3 name begins: no dots or spaces (`.ssh` → `ssh`)."""
+    return name.replace(".", "").replace(" ", "")
+
+
+def matches_name(part: str, name: str, dots: bool) -> bool:
+    """A path part that is `name`, its 8.3 name (`ssh~1`), or a wildcard the shell would match to it: bash's skips dot
+    names unless it starts with a dot (`.ss*`) or `dotglob` is on, PowerShell's doesn't (`~\\*\\github`)."""
+    if part == name:
+        return True
+    if (short := SHORT_NAME.fullmatch(part)) and not short[2]:
+        return squeezed(name).startswith(short[1])
+    if len(part) > MAX_NAME or not WILDCARD.search(part):
+        return False
+    return (dots or part.startswith(".") or not name.startswith(".")) and fnmatch.fnmatchcase(
+        name, part.replace("[^", "[!")
+    )
+
+
+def globbed(path: str, places: list[Path | None], dots: bool) -> str:
+    """The kind (`names_credential()`) of what a wildcard in a path's last part stands for, as the shell expands it:
+    "file" if one is a credential file, else "folder" if one is the `.ssh` folder, else "". Worked out once per folder
+    and pattern in a command (`glob_kinds()`): a list per variant made `{*,*,…}` quadratic."""
+    folder, slash, last = path.rpartition("/")
+    if not WILDCARD.search(last) or len(last) > MAX_NAME:
+        return ""
+    pattern = last.casefold().replace("[^", "[!")
+    target = ((folder or "/") + ("/" if folder.endswith(":") else "")) if slash else ""
+    kinds: set[str] = set()
+    for place in places:
+        out_of_time()
+        where = target if place is None else (f"{place.as_posix()}/{target}" if target else place.as_posix())
+        key = (where.casefold() if os.name == "nt" else where, pattern, dots)
+        if key not in GLOB_STATE["globs"]:
+            GLOB_STATE["globs"][key] = glob_kinds(where, WILDCARD.search(folder) is not None, pattern, dots)
+        kinds.add(GLOB_STATE["globs"][key])
+        if "file" in kinds:
+            return "file"
+    return "folder" if "folder" in kinds else ""
+
+
+def glob_kinds(where: str, wild: bool, pattern: str, dots: bool) -> str:
+    """What `pattern` matches in the folder `where`, read once per command (`folder_names()`). A folder the guard
+    doesn't read (`wild`: a wildcard in it, which could walk a drive; a network share; one past MAX_FOLDER_NAMES
+    names) is guessed instead: the pattern against usual credential names (`*/.e*` matches `.env`), unless it is
+    wildcards only (`*/*`)."""
+
+    def hits(name: str) -> bool:
+        return bool((dots or pattern.startswith(".") or not name.startswith("."))
+                    and fnmatch.fnmatchcase(name.casefold(), pattern))
+
+    names = None if wild or network_path(where) else folder_names(where)
+    if names is None:
+        guessable = re.sub(r"[*?\[\]{}!^]", "", pattern)
+        return "file" if guessable and any(hits(sample) for sample in CREDENTIAL_SAMPLES) else ""
+    found = ""
+    for name in names:
+        if hits(name) and (kind := names_credential(f"{where}/{name}", dots)):
+            if kind == "file":
+                return "file"
+            found = kind
+    return found
+
+
+def folder_names(folder: str) -> list[str] | None:
+    """The names in a folder, read once per command; None past MAX_FOLDER_NAMES of them. Past MAX_GLOBS reads or
+    GLOB_SECONDS it asks instead, as a guard past its 30 s lets the call run."""
+    cache = GLOB_STATE["folders"]
+    key = folder.casefold() if os.name == "nt" else folder
+    if key in cache:
+        return cache[key]
+    if GLOB_STATE["reads"] <= 0 or time.monotonic() > GLOB_STATE["read_until"]:
+        raise Ask("This command has more wildcards than the guard expands to look for credential files; check what "
+                  "they name.")
+    GLOB_STATE["reads"] -= 1
+    names: list[str] | None = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if len(names) == MAX_FOLDER_NAMES:
+                    names = None
+                    break
+                names.append(entry.name)
+    except (OSError, ValueError):
+        names = []
+    cache[key] = names
+    return names
+
+
 def cd_target(tokens: list[str]) -> list[str]:
     """Where a `cd` / `Set-Location` / `pushd` segment may move to ([] for anything else, `cd -` and `popd`, which
     only go back to a folder the command was already in)."""
@@ -917,13 +1586,21 @@ def after_assignment(tokens: list[str]) -> list[str]:
 def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple[Path | None, ...] = (None,)) -> None:
     if depth > MAX_DEPTH:  # `uv run ` a thousand times was a RecursionError, and the guard failed open
         raise Ask("This command is nested deeper than the guard reads; check what it runs.")
+    words = tokens  # every word, an assignment's and a wrapper's too: `K=~/.ssh/id_rsa`, `$k = "~\.ssh\id_rsa"`
     if powershell:
         tokens = after_assignment(tokens)
     tokens, wrapper_folders = unwrap(tokens)
     folders = moved(folders, wrapper_folders)  # env -C /c/dev rm -rf wholagged
-    if not tokens:
-        return
-    name, args = program(tokens[0]), tokens[1:]
+    tokens, redirections = without_redirections(tokens)  # `git push --force >log`
+    name = program(tokens[0]) if tokens else ""
+    if tokens:
+        check_program(name, tokens[1:], powershell, depth, folders)
+    if not GLOB_STATE["late"]:  # out of time: the rules above still run on every part, so a block stays a block
+        check_credential_words(name, words, tokens, redirections, folders, powershell)
+
+
+def check_program(name: str, args: list[str], powershell: bool, depth: int, folders: tuple[Path | None, ...]) -> None:
+    """The rules for one program and its arguments, wrappers and assignments taken off."""
     if PY_TOOLS.match(name):
         raise Blocked(f"`{name}` is not used here: uv is mandatory (uv add / uv remove / uv sync / uvx).")
     if PY_INTERPRETERS.match(name):
@@ -932,10 +1609,7 @@ def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple
             "or `uv run --no-project python ...` (stand-alone scripts)."
         )
     if name == "uv":
-        start = 0
-        while start < len(args) and args[start].startswith("-"):  # global options: `uv --quiet run …`
-            option, has_inline, _ = args[start].partition("=")
-            start += 2 if option in UV_RUN_VALUE_OPTS and not has_inline else 1
+        start = uv_subcommand(args)
         options, args = args[:start], args[start:]
         if args[:1] == ["pip"] and args[1:2] and args[1] in ("install", "uninstall", "sync"):
             raise Blocked("`uv pip install` bypasses uv.lock. Use `uv add` / `uv remove` / `uv sync`.")
@@ -957,6 +1631,20 @@ def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple
         raise credential_ask(f"{name} get")
     elif name in ("rm", "remove-item", "ri", "del", "rd", "rmdir", "erase"):
         check_delete(name, args, folders)
+    elif name == "find":  # `find . -exec git push -f \;` runs a command of its own (WL-139 audit)
+        for inner in find_commands(args):
+            check_tokens(inner, powershell, depth + 1, folders)
+
+
+def find_commands(args: list[str]) -> list[list[str]]:
+    """The commands a `find` runs: each `-exec` / `-execdir` / `-ok` / `-okdir` up to its `;` or `+`."""
+    commands: list[list[str]] = []
+    for i, arg in enumerate(args):
+        if arg in FIND_EXEC:
+            end = next((j for j in range(i + 1, len(args)) if args[j] in (";", "+", "\\;")), len(args))
+            if end > i + 1:
+                commands.append(args[i + 1 : end])
+    return commands
 
 
 def join_continued_lines(text: str, powershell: bool) -> str:
@@ -986,9 +1674,10 @@ def join_continued_lines(text: str, powershell: bool) -> str:
     return "".join(out)
 
 
-def cut_heredocs(text: str) -> tuple[str, list[str]]:
-    """The text without heredoc bodies and their end lines (input for a command, not commands), and the bodies of
-    unquoted ones (`<<EOF`), where the shell still runs `$(…)` and backticks. The start line stays: the shell runs
+def cut_heredocs(text: str) -> tuple[str, list[str], list[tuple[str, list[str]]]]:
+    """The text without heredoc bodies and their end lines (input for a command, not commands), the bodies of
+    unquoted ones (`<<EOF`), where the shell still runs `$(…)` and backticks, and every body with its start line (a
+    script fed to `python -`: `interpreter_ask()`). The start line stays: the shell runs
     what follows `<<EOF` on it (`cat <<'X' && git push -f`). An end marker that never comes cuts nothing, as before.
     Each line is read once: a regex retried from every `<<` ran past the hook's timeout on long input (WL-138).
     A body never runs past where bash ends it, or it would hide commands: a start counts only outside quotes and
@@ -1001,25 +1690,30 @@ def cut_heredocs(text: str) -> tuple[str, list[str]]:
             ends.setdefault(first.group(1), []).append(number)
     kept: list[str] = []
     expanding: list[str] = []
+    fed: list[tuple[str, list[str]]] = []
     number = 0
     while number < len(lines):
         line = lines[number]
         last = number
         cut: list[tuple[int, int]] = []
+        bodies: list[str] = []
         for start in heredoc_starts(line):  # `cat <<A <<B`: B's body follows A's
             found = ends.get(start.group(2) or start.group(4), [])
             following = bisect.bisect_right(found, last)
             if following == len(found):
                 break
+            bodies.append("\n".join(lines[last + 1 : found[following]]))
             if not (start.group(1) or start.group(3)):
-                expanding.append("\n".join(lines[last + 1 : found[following]]))
+                expanding.append(bodies[-1])
             last = found[following]
             cut.append(start.span())
+        if bodies:
+            fed.append((line, bodies))  # the start line once, with all its bodies
         for begin, end in reversed(cut):
             line = line[:begin] + line[end:]
         kept.append(line)
         number = last + 1
-    return "\n".join(kept), expanding
+    return "\n".join(kept), expanding, fed
 
 
 def heredoc_starts(line: str) -> list[re.Match[str]]:
@@ -1144,10 +1838,12 @@ def check_command(command: str, powershell: bool = False, depth: int = 0,
     """`inner`: a substitution, a slice of a command already scanned for secrets and cut of its heredocs."""
     if depth > MAX_DEPTH:  # an ask, not a pass: `cmd /c ` six times around a write would have run unseen
         raise Ask("This command is nested deeper than the guard reads; check what it runs.")
-    body, expanding = command, []
+    body, expanding, fed = command, [], []
+    if not depth and not inner:
+        reset_globs(dotglob=uses_dotglob(command))  # bash's `*` takes dot names then
     if not inner:
         scan_text(command, "The command")
-        body, expanding = cut_heredocs(command)
+        body, expanding, fed = cut_heredocs(command)
         body, more = cut_herestrings(body)
         expanding += more
     substitutions: list[str] = []
@@ -1160,7 +1856,8 @@ def check_command(command: str, powershell: bool = False, depth: int = 0,
     plain = blank_quotes(body, powershell)
     if downloads_into_a_shell(plain) or any(pattern.search(plain) for pattern in DOWNLOAD_EXEC):
         raise Blocked("Never run a download directly. Download it, read it, then decide.")
-    ask = crash = None
+    ask: Ask | None = interpreter_ask(fed, body)
+    crash = None
     for segment in split_commands(body, powershell):
         tokens = tokens_of(segment, powershell)
         try:
@@ -1196,9 +1893,11 @@ def check_command(command: str, powershell: bool = False, depth: int = 0,
 # Entry point
 # --------------------------------------------------------------------------- #
 def inside_repo(path: str) -> bool:
+    """Whether a tool writes into the repo: device and admin-share spellings (`\\\\?\\C:\\dev\\…`, `//localhost/c$/…`)
+    are read as `C:/…` first (`expand_path()`), or the secret scan was skipped for them (WL-139 audit)."""
     try:
-        Path(path).resolve().relative_to(ROOT)
-    except ValueError:
+        resolved(Path(expand_path(path))).relative_to(ROOT)
+    except (ValueError, OSError):
         return False
     return True
 

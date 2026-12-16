@@ -4,6 +4,25 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.30] - 2026-12-16
+
+### Security
+- For contributors: Claude Code now asks before a command names a private key or a credential file, since reading
+  one puts the secret into the session: anything in an `.ssh` folder but its public files (`*.pub`, `known_hosts`,
+  `config`), `.git-credentials`, gh's `hosts.yml`, Wrangler's and Claude Code's own logins, `.netrc`, `.env` and other
+  secret-looking names. It also catches such a file sent with `curl -d@…` or `gh release upload …#label`, read
+  through a redirection (`<.env`), a wildcard that matches one where the command runs, a plain name after
+  `cd ~/.ssh`, Windows' other spellings of a name (`SSH~1`, a trailing dot, `::$DATA`), and Python or Node code that
+  names one. Listing the `.ssh` folder, a test of a file, a search's pattern, a commit message and public keys need no
+  prompt. `.git-credentials`, `_netrc` and `.credentials.json` also can't be committed now. (WL-139)
+- For contributors: the command guard no longer misses a forbidden command written after a redirection
+  (`<x git push --force`, `git<x push …`), inside `bash -lc '…'`, `cmd /r …`, `powershell "…"` or a shortened
+  `-Command`, after `timeout 60`, or in `find … -exec`. It asks before an encoded PowerShell command and a git alias
+  that runs a shell command. It never opens a network path a command names (`//host/share`), which on Windows would
+  have sent the user's sign-in hash to that computer before the command was even judged, and it scans a file written
+  through a `\\?\C:\…` path like any other. Crafted commands can no longer keep it busy past its time limit. The app
+  and its package didn't change. (WL-139)
+
 ## [0.9.29] - 2026-12-16
 
 ### Dependencies
@@ -842,6 +861,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.30]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.29...v0.9.30
 [0.9.29]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.28...v0.9.29
 [0.9.28]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.27...v0.9.28
 [0.9.27]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.26...v0.9.27

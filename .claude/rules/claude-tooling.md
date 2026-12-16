@@ -26,7 +26,17 @@ paths:
 - `guard.py` fails open (a crash lets the call run): keep `tests/test_claude_hooks.py` green when changing it.
 - The guard also checks commands nested in `uv run`, `bash -c`, `powershell -Command` and `cmd /c`. Deeper than
   `MAX_DEPTH` (4) it asks instead of reading on: before WL-137, `uv run ` ×1000 was a RecursionError (fail open)
-  and `cmd /c ` ×6 went unread.
+  and `cmd /c ` ×6 went unread. Each shell's own spellings (WL-139 audits; before them each ran `git push -f`
+  unseen):
+  - bash: any option cluster with `c` (`-lc`, `-ec`, `-o pipefail -c`: `shell_command_index()`), the command being
+    the next word that is no option; `bash x.sh` runs a script, not read.
+  - cmd: `/c`, `/k` and `/r`, any case, glued too (`cmd /cgit …`).
+  - PowerShell (`powershell_command()`): any prefix of `-Command` (`-comm`, `-co`), `-Command:"…"`,
+    `-CommandWithArgs`, `/` for `-`, and the first word that is no parameter (5.1 runs `powershell "git push -f"`);
+    parameters that take a value by prefix or alias (`PS_VALUE_PARAMS`, `PS_VALUE_ALIASES`: `-ex Bypass`). An
+    encoded command (`-EncodedCommand`, `-enc`, `-e`, `-ec`) asks; `-File` runs a script, not read.
+  - `find … -exec` / `-execdir` / `-ok` runs its command up to `;` or `+` (`find_commands()`), judged as a command.
+  - A git alias that starts with `!` (`git -c alias.x='!…'`, `git config alias.x '!…'`) asks, as `gh alias set` does.
 - A continued line is one command (`join_continued_lines()`, before splitting): bash's `\⏎` is removed, PowerShell's
   `` `⏎ `` becomes a space. Left in, `\` was a word of its own that hid the endpoint of GitHub's docs-style
   `gh api \⏎ --method PUT \⏎ /repos/…`, and even the repo-delete block. Not inside single quotes, where both shells
@@ -51,8 +61,13 @@ paths:
   - Limits, because a crash or a hook past its 30 s timeout lets the call run: brace expansion is iterative and
     stops at 64 words (the word then counts as a wildcard), and one recursive delete may need at most 2000
     target × folder checks (`MAX_PATH_CHECKS`), or it is blocked.
-  - `unwrap()` knows each wrapper's options that take a value (`sudo -u root rm`, `nice -n 5 rm`) and reads
-    `env -S "…"` as the command; uv's global options before `run` (`uv --quiet run …`) are skipped.
+  - `unwrap()` knows each wrapper's options that take a value (`sudo -u root rm`, `nice -n 5 rm`) and the words it
+    takes before the command (`WRAPPER_POSITIONALS`: `timeout 60 git …`, `flock /tmp/x git …`), and reads
+    `env -S "…"` as the command; uv's global options before `run` (`uv --quiet run …`) are skipped, and so is a
+    redirection before the command (`REDIRECTION`: `<x git push -f`, `2>/dev/null git …` ran unseen before WL-139).
+  - Redirections are no arguments (`without_redirections()` in `check_tokens`): `git push --force >log` and
+    `git<x push --force` (`tokens_of()` splits a redirection glued into a word without spaces) meet the git rules as
+    `git push --force`.
   - Comments are dropped before splitting (`drop_comments()`: an unquoted `#` that starts a word, to the line's
     end), so `# don't` opens no quote that would hide the next lines; not inside `cmd /c`, which has no `#` comments.
   - A part that starts with a shell keyword (`if`, `then`, `do`, `while`, `!`, `{`, `coproc` …: `SHELL_KEYWORDS`),
@@ -87,9 +102,9 @@ paths:
     inside `$(…)`): ending too early only makes the guard read more.
   - Not modelled: bash backslash escapes (`\.\./x`), variables set in the same command (`D=/c/dev; rm -rf $D`),
     `case` branches (a `case x in a)` inside `$(…)` ends it early), backticks nested inside backticks, and shells fed
-    by a heredoc or a pipe (`bash <<'X'`, `… | bash`); for gh, a token gh never hands out (`GH_TOKEN` already set,
-    gh's config files read as text), aliases that exist already, and `GH_PAGER` / `GH_BROWSER` / `GH_EDITOR`. The
-    guard is a net for mistakes, not a sandbox.
+    by a heredoc or a pipe (`bash <<'X'`, `… | bash`); for gh, a token gh never hands out (`GH_TOKEN` already set),
+    aliases that exist already, and `GH_PAGER` / `GH_BROWSER` / `GH_EDITOR`. The guard is a net for mistakes, not a
+    sandbox.
 - Documents and spreadsheets (pdf, docx, xlsx, csv) are not committed unless listed in
   `.claude/hooks/allowed-documents.txt`.
 - `stop_check.py` runs the tests when code, `CLAUDE.md`, `.claude/rules/`, a README, `alias/`, `packaging/` or `web/`
@@ -169,6 +184,7 @@ paths:
     command).
   - `gh secret set` / `delete` (alias `remove`) of any name outside environment `store`, as the same `gh api`
     write asks (`check_gh_secret_delete()`); `STORE_*` names keep their own reason.
+- And before any command names a private key or a credential file (WL-139): `guard-credentials.md`.
 
 ## Agents and skills
 - Subagents use `model: inherit` and no `effort` field (rule 13).

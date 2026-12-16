@@ -5,6 +5,56 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-16
 
+- **A credential file named by a command asks, never blocks (WL-139).** The owner may need `ssh -i`, `ssh-add` or a
+  look at `~/.ssh/config`'s neighbours; an ask lets them decide, while a block would push them to switch the guard
+  off. It runs after a part's other rules, so a blocked part (`git add -f .env`) stays blocked.
+- **Wider than the card's list (WL-139).** Any name in an `.ssh` folder but its public files counts, not only `id_*`
+  (keys are often named `github` or `work`), and so does the `.ssh` folder itself (`tar`, `cp -r`, `grep -r` read
+  every key in it). Added from this machine's own logins: Wrangler's `.wrangler/config/` (the website's Cloudflare
+  login), Claude Code's `.credentials.json`, git's and AWS's `credentials`, Windows' `_netrc`. `hosts.yml` counts
+  anywhere, though Ansible uses the name too: none is used here, and the cost is one prompt.
+- **What needs no prompt (WL-139):** a listing or a `cd` naming the `.ssh` folder itself (`ls -la ~/.ssh`), but not
+  a key in it, as its output can reach `xargs cat` (review); a test, `stat`, `touch` and git's `check-ignore`, which
+  read nothing (audit); text the program never opens: a search's or jq's pattern (`grep '\.env'` reads like a
+  Windows path once `\` is a separator), a commit message, gh's `--jq` and notes, `pytest -k`; a last part with a
+  space, which is a sentence rather than a file. `rm` of such a file still asks: it may be the user's only key.
+- **A wildcard is expanded on disk, last part only (WL-139).** Matching a pattern against the list of names would ask
+  for every `cat *` and `*.yml`; listing the folder asks only where a credential really is, the way the shell expands
+  it. A folder it doesn't list (a wildcard in it could walk a drive; a network share; one past 4096 names) is guessed
+  from the pattern instead. Each folder is listed and each pattern judged once per command, at most 64 reads and
+  5 s, and the whole command may take 20 s; then it asks, so a crafted command can't run the hook past its 30 s.
+- **Code given to an interpreter is searched for these names (WL-139 audit).** `uv run python -c "…"` and a heredoc
+  fed to Python are the likeliest way a mistaken session reads a key, and no word shows the path. The cost: a script
+  that writes docs mentioning `.env` asks too, so such text is written with the Edit tool. A replay of about 7900
+  past commands found 37 new asks, mostly such scripts in guard work, and no slow command.
+- **Older gaps closed in the same card (rule 6):** a redirection before or glued into the command
+  (`<x git push --force`, `git<x push …`), `bash -lc`, `cmd /r` and `/cgit`, PowerShell's `/c`, positional command
+  and shortened `-Command`, `timeout` / `flock` / `stdbuf` / `ionice` / `chronic`, and `find -exec` let every rule be
+  skipped; an encoded PowerShell command and a git alias starting with `!` now ask. `inside_repo()` reads
+  `\\?\C:\…` as `C:\…`, so the Write tool's secret scan covers that spelling too.
+- **Out of time, only the credential check stops (second audit).** An ask at 20 s for the whole command turned a
+  later `git push --force` into an ask; now every part still meets the other rules, which are cheap.
+- **On Windows a wildcard takes dot names.** Its programs expand a quoted `*` themselves (`findstr . *` prints
+  `.env`), and the guard can't tell a quoted `*` from bash's once shlex has read it; the cost is a prompt for `cat *`
+  in a folder that holds a `.env`.
+- **`private-patterns.txt` counts as a credential file:** a `cat` of it puts the owner's private details into the
+  transcript (second audit). Committing it was never allowed, and now names it too.
+- **Three audit rounds, then stop.** The rules file lists what isn't modelled (names fed through pipes and
+  substitutions, variables used later, scripts that open the file themselves): the guard is a net for mistakes, not a
+  sandbox, and WL-140 covers the Read and Grep tools.
+- **The guard's credential rules got a rules file of their own (`guard-credentials.md`):** `claude-tooling.md` had
+  passed 230 lines, and the rules say to split a file that grows.
+- **A network path is never opened, by the new code or the old (WL-139 review, rule 6).** Listing or resolving
+  `//host/share` on Windows starts an SMB session that sends the user's NTLM hash to that host before the command is
+  judged; the delete and `cd` rules resolved such paths already. They are now only made absolute.
+- **A wildcard folder part stands for `.ssh` only right under a home folder.** PowerShell's `*` matches dot names, so
+  `~\*\github` must ask, but `gc src\*\x.py` shouldn't.
+- **`.git-credentials`, `_netrc` and `.credentials.json` joined `SECRET_FILE_RE` (WL-139):** they are secrets wherever
+  they are, so committing one is now blocked too.
+- **The Read and Grep tools get the same check in their own card (WL-140)** rather than a `Read(~/.ssh/**)` deny
+  rule, which the card left to the owner: a hook edit needs no permission-rule change.
+- **The Wrangler update ships as its own `chore:` commit and version (0.9.29), released together with WL-139 as
+  0.9.30:** finish-task allows one release for two tasks in a session, and one push saves an Actions run.
 - **The privacy policy is the whole site (the owner's decision).** WL-133, a page that presented the app with its
   Store link, is deleted, and every plan that counted on such a page is cut: CLAUDE.md rule 16's example list
   and `web.md`. A "download page" counts as the same thing: for wholagged it would hold just what WL-133 did.

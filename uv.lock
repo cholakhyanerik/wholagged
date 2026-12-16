@@ -205,7 +205,7 @@ wheels = [
 
 [[package]]
 name = "wholagged"
-version = "0.9.29"
+version = "0.9.30"
 source = { editable = "." }
 dependencies = [
     { name = "pyside6-essentials" },

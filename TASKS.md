@@ -35,21 +35,21 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-139 · The guard asks before a command reads a private key or a credential file
-`security` · `P2` · `XS` · CI · depends on: —
-Found in the WL-138 audit: `cat ~/.ssh/id_ed25519` reads the key `origin` pushes with (no passphrase), more
-directly than `gh auth token`, and nothing asks; the Read deny list covers `*.pem` / `*.key` / `*.pfx` / `*.p12` only.
-- [ ] `guard.py` asks before a command that names a private key or credential file: `id_*` without `.pub` under an
-      `.ssh` folder, `.git-credentials`, gh's `hosts.yml`, any file `SECRET_FILE_RE` matches; reading `*.pub` passes
-- [ ] tests in `test_claude_hooks.py`; `claude-tooling.md` says so, and that a `Read(~/.ssh/**)` deny rule in
-      `.claude/settings.json` is the owner's change to make
-
 ### WL-93 · SECURITY.md and private vulnerability reporting
 `security` · `P2` · `XS` · QUALITY · depends on: —
 Found in the WL-5 audit: reporting is off (`private-vulnerability-reporting` gives `enabled: false`), so a flaw in
 WL-134's submission flow could only be reported in a public issue, before a fix.
 - [ ] `gh api -X PUT repos/cholakhyanerik/wholagged/private-vulnerability-reporting`, read back
 - [ ] `SECURITY.md`: how to report privately, what is in scope (the app, the release workflows, the website)
+
+### WL-140 · The guard asks before Read or Grep open a credential file
+`security` · `P2` · `XS` · CI · depends on: —
+Found in WL-139: the guard asks before a command names `~/.ssh/id_ed25519`, but the Read and Grep tools open it
+unasked, as the PreToolUse hook doesn't see them; `settings.json` denies Read of `.env`, `*.pem`, `*.key`, `*.pfx` and
+`*.p12` only, and a deny rule for `~/.ssh/**` is a permission edit the auto-mode classifier may refuse.
+- [ ] the PreToolUse matcher in `.claude/settings.json` adds `Read|Grep`; `guard.py` asks when Read's `file_path` or
+      Grep's `path` names what `names_credential()` matches (Grep's `glob` too), relative paths from the event's `cwd`
+- [ ] tests in `test_claude_hooks.py`; `claude-tooling.md` drops "the owner's change to make"
 
 ### WL-134 · Store updates without a browser: send the release's MSIX from `store.yml`
 `ci` · `P2` · `S` · STORE · depends on: WL-93
