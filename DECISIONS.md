@@ -28,6 +28,8 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 - **Fonts are enlarged on macOS (WL-142 review),** where Qt counts 72 points to the inch; nobody has seen it on a real Mac yet.
 - **After a run the focus goes back to the main button (WL-142).** Qt used to hand it to the next button when the main one was
   disabled; with a visible ring that would look like a key press nobody made.
+- **The Store submission of 0.10.0 is its own card (WL-144).** It needs the owner's login to Partner Center, and the owner asked
+  for this release without questions; PyPI has the version and the package is saved, so nothing is lost by waiting.
 - **The window shrinks to a small screen (WL-142).** 1200 × 860 doesn't fit 1920 × 1080 at 125 %, and the copy button is at
   the bottom. Only `run_gui()` does it; the tests and the screenshots use the full size.
 - **The four numbers go 2 × 2 in a two-column window under about 1130 px too (WL-142):** "Ping մինչև router" doesn't fit a
