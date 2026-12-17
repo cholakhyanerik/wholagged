@@ -22,7 +22,9 @@ paths:
     the repo it finds only the project's. `--no-config` also skips user-level `uv.toml`; `-I` keeps `PYTHON*`
     variables and the script's folder off `sys.path`.
   - The hook then starts in the repo, so `guard.py` first moves to the event's `cwd` (`enter_session_cwd()`): a
-    command's relative paths (`rm -rf ..`) are judged from the session's folder, as before.
+    command's relative paths (`rm -rf ..`) are judged from the session's folder, as before. It also sets
+    `NoDefaultCurrentDirectoryInExePath`: Windows looks for a program in the current folder before PATH, so a
+    `git.exe` planted there would have run as the guard's own git.
 - `guard.py` fails open (a crash lets the call run): keep `tests/test_claude_hooks.py` green when changing it.
 - The guard also checks commands nested in `uv run`, `bash -c`, `powershell -Command` and `cmd /c`. Deeper than
   `MAX_DEPTH` (4) it asks instead of reading on: before WL-137, `uv run ` ×1000 was a RecursionError (fail open)
@@ -184,7 +186,9 @@ paths:
     command).
   - `gh secret set` / `delete` (alias `remove`) of any name outside environment `store`, as the same `gh api`
     write asks (`check_gh_secret_delete()`); `STORE_*` names keep their own reason.
-- And before any command names a private key or a credential file (WL-139): `guard-credentials.md`.
+- And before any command, Read or Grep names a private key or a credential file (WL-139, WL-140):
+  `guard-credentials.md`. A tool the guard judges must be in the PreToolUse matcher of `settings.json` too
+  (`test_the_settings_send_the_guard_every_tool_it_judges`).
 
 ## Agents and skills
 - Subagents use `model: inherit` and no `effort` field (rule 13).

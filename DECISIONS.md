@@ -5,6 +5,19 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-17
 
+- **The guard judges Read and Grep in its hook, with no new deny rule (WL-140).** An ask lets the owner approve the rare
+  real need, and a permission rule is theirs to add. The price is the hook's 0.2 s on each Read and Grep.
+- **Grep asks for a folder that holds a credential file right in it, past the card.** `~/.claude` and `~/.config/gh` name
+  no secret, but a search for "token" there prints the login. One listing finds it; deeper folders stay unseen, as for
+  `grep -r`, since a walk could take minutes. In the repo a file git ignores doesn't count when the search has no
+  glob: Grep skips it then. With a glob it doesn't (review), so `*.json` in `.claude/` asks.
+- **`*.json` and `**/*.yml` pass as Grep globs** although `secrets.json` and `hosts.yml` match them: asking at each
+  ordinary search would teach everyone to approve without reading. 3788 past calls replayed gave no ask.
+- **The Glob tool isn't hooked:** it shows names only, and `ls ~/.ssh` passes too.
+- **Grep's own list of names (`GLOB_SAMPLES`), not a longer shared one (audit).** In the shared list `secrets.yaml` and
+  `private-patterns.txt` would make `cat */*.yaml` and `cat */*.txt` ask, which nobody needs.
+- **The guard no longer runs a `git.exe` from the session's folder (audit, rule 6).** Commits and pushes had the same
+  hole before this card; one environment variable closes it for all of them.
 - **`SECURITY.md` is English only, reports are welcome in three languages (WL-93).** GitHub shows one security policy
   per repo, and its readers are researchers; players reach it through the READMEs' Security section, which is
   translated.

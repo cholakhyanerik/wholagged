@@ -4,6 +4,17 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.34] - 2026-12-17
+
+### Security
+- For contributors: Claude Code now also asks before its Read and Grep tools open a private key or a credential file
+  (anything in an `.ssh` folder but its public files, `.env`, `.git-credentials`, gh's, Wrangler's and Claude Code's own
+  logins), as it already did for commands. Grep asks too when its file filter picks such a file or when one lies in
+  the folder it searches; a search of `*.json` or `*.yml` elsewhere needs no prompt. The app and its package didn't
+  change. (WL-140)
+- For contributors: on Windows the guard no longer runs a `git.exe` that lies in the session's current folder instead
+  of the installed git. (WL-140)
+
 ## [0.9.33] - 2026-12-17
 
 ### Security
@@ -883,6 +894,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.34]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.33...v0.9.34
 [0.9.33]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.32...v0.9.33
 [0.9.32]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.31...v0.9.32
 [0.9.31]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.30...v0.9.31

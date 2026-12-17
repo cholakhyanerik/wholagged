@@ -62,7 +62,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "^(Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|WebFetch|WebSearch|Artifact|ArtifactComments|mcp__.*)$",
+        "matcher": "^(Bash|PowerShell|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|WebFetch|WebSearch|Artifact|ArtifactComments|mcp__.*)$",
         "hooks": [
           {
             "type": "command",

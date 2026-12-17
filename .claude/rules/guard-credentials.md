@@ -4,11 +4,12 @@ paths:
   - "tests/test_claude_hooks.py"
 ---
 
-# The guard's credential-file ask (WL-139)
+# The guard's credential-file ask (WL-139, WL-140)
 
 `guard.py` asks before a Bash or PowerShell command names a private key or a credential file
 (`check_credential_words()`): reading one puts the secret into the transcript, and from there into anything Claude
-sends. `cat ~/.ssh/id_ed25519` read the key `origin` pushes with. The rest of the guard: `claude-tooling.md`.
+sends. `cat ~/.ssh/id_ed25519` read the key `origin` pushes with. The Read and Grep tools ask for the same files
+(`check_file_tool()`). The rest of the guard: `claude-tooling.md`.
 
 ## What counts (`names_credential()`, `path_parts()`)
 - Anything in an `.ssh` folder but `*.pub`, `known_hosts`, `config` and `authorized_keys`; the `.ssh` folder itself
@@ -18,7 +19,8 @@ sends. `cat ~/.ssh/id_ed25519` read the key `origin` pushes with. The rest of th
   `.credentials.json`, `private-patterns.txt`, `*.pem`, `*.key`, …) but `*.pub`. A bare `.key` is no name.
 - Windows' other spellings: trailing dots and spaces (`.ssh.`, `"id_rsa "`), an alternate stream (`.env::$DATA`),
   an 8.3 name (`SSH~1`, `GIT-CR~1`: `SHORT_NAME`, matched by its first letters).
-- A last part with a space inside is a sentence, not a file (`… ~/.ssh/id_rsa keys`).
+- A last part with a space inside is a sentence, not a file (`… ~/.ssh/id_rsa keys`), but not in a tool's path
+  (`is_path`: Read of `~/.ssh/my key` asks).
 - A wildcard or 8.3 folder part counts as `.ssh` only right under a home folder (`is_home()`: `HOME_FOLDER`, at most
   three parts, or an absolute wildcard path that could be one, `/c/*/*/.ss*`), so `gc src\*\x.py` passes. A wildcard
   takes dot names (`dots`) in PowerShell, on Windows (its programs expand a quoted `*` themselves: `findstr . *`) and
@@ -58,6 +60,26 @@ sends. `cat ~/.ssh/id_ed25519` read the key `origin` pushes with. The rest of th
   `git grep` too). Text that starts like a path (`PATHLIKE`: `~`, `/`, `$`, `%`, `C:\`) is judged all the same.
 - A nested shell's command and what `uv run` runs: each is judged as a command of its own (`uv_run_inner()`).
 
+## The Read and Grep tools (`check_file_tool()`, WL-140)
+- Read's `file_path` and Grep's `path` are judged as written and where they lead (`resolved()`: a link, an 8.3 name),
+  relative ones from the event's `cwd`. The `.ssh` folder itself asks for Grep only: Read gives no folder's content.
+- Grep's `glob` (`grep_globs()`: split at spaces and commas outside braces, excluding patterns dropped) asks when a
+  pattern names such a file (`.env`, `.ssh/**`) or matches one of `GLOB_SAMPLES` (`id_*`, `*.pem`), but not when it
+  takes in a whole ordinary type (`ORDINARY_SAMPLES`): `*.json` and `**/*.yml` match `secrets.json` and `hosts.yml`.
+  `\` is read both as ripgrep's escape (`id\_rsa`) and as a Windows separator; `**` as no folder too.
+- Grep also asks when a credential file or the `.ssh` folder lies right in the folder it searches or its glob names
+  (`~`, `~/.claude`, `login/**/*.json`: `credentials_in()`, one listing with `folder_names()`) and the glob takes it in.
+  Source code and samples there (`HARMLESS_NAME`: `secrets.py`, `.env.example`) don't count.
+- In the repo, without a glob, a file git ignores doesn't count (`skipped_by_grep()`), as the tool skips it; else every
+  Grep in `.claude/` would ask for `settings.local.json`. Checked with the tool: a glob that takes files in (`*.json`)
+  beats `.gitignore`, and a search right in an ignored folder reads it, so both ask. At most two `git check-ignore`
+  calls; past `MAX_IGNORED` files it asks.
+- Grep's `pattern` is text. Glob isn't hooked: it lists names, like `ls`.
+- The hook costs about 0.2 s per call. A replay of this project's 3788 past Read and Grep calls asked for none.
+- Not modelled: a credential file deeper under the searched folder (Grep in `~/.config` reads `gh/hosts.yml`, as
+  `grep -r token ~/.config` does), or in one with over `MAX_GREP_NAMES` names; a `!` pattern or Grep's `type` that
+  leaves the file out (`!.credentials.json` in `~/.claude` still asks).
+
 ## Wildcards and time
 - A wildcard in the last part is expanded where the command runs (`globbed()`): `cat .e*` asks only where a `.env`
   is. Each folder is listed once per command (`folder_names()`, `os.scandir`, at most `MAX_FOLDER_NAMES` names) and
@@ -88,8 +110,6 @@ sends. `cat ~/.ssh/id_ed25519` read the key `origin` pushes with. The rest of th
   (`cat $K`), names fed through a pipe or a substitution (`ls ~/.ssh | xargs cat`, `cd ~/.ssh && cat $(ls)`,
   `gci ~/.ssh | gc`), a wildcard folder part that isn't `.ssh` (`~/.config/*/x`: guessed by the name only), bash's
   `\` escapes and `$@` inside a name, cmd's `^`, a `.wrangler` wildcard without its dot (PowerShell's `~\*\config`).
-- The Read, Grep and Glob tools aren't hooked: `settings.json` denies Read of `.env`, `*.pem`, `*.key`, `*.pfx`,
-  `*.p12` only. A `Read(~/.ssh/**)` deny rule (and the token files above) is the owner's change to make, as the
-  auto-mode classifier may refuse edits to permission rules; WL-140 hooks Read and Grep instead.
+- `settings.json` denies Read of `.env`, `*.pem`, `*.key`, `*.pfx` and `*.p12` outright; the hook's ask covers the rest.
 - A replay of this project's past commands (about 8000) found no slow one; the new asks were scripts that write
   docs about these files, tests that plant them, and real reads of gh's or Wrangler's login or the patterns file.

@@ -35,15 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-140 · The guard asks before Read or Grep open a credential file
-`security` · `P2` · `XS` · CI · depends on: —
-Found in WL-139: the guard asks before a command names `~/.ssh/id_ed25519`, but the Read and Grep tools open it
-unasked, as the PreToolUse hook doesn't see them; `settings.json` denies Read of `.env`, `*.pem`, `*.key`, `*.pfx` and
-`*.p12` only, and a deny rule for `~/.ssh/**` is a permission edit the auto-mode classifier may refuse.
-- [ ] the PreToolUse matcher in `.claude/settings.json` adds `Read|Grep`; `guard.py` asks when Read's `file_path` or
-      Grep's `path` names what `names_credential()` matches (Grep's `glob` too), relative paths from the event's `cwd`
-- [ ] tests in `test_claude_hooks.py`; `claude-tooling.md` drops "the owner's change to make"
-
 ### WL-141 · SessionStart tells when a private vulnerability report is waiting
 `security` · `P2` · `XS` · QUALITY · depends on: —
 Found in the WL-93 review: only GitHub's notification to the owner announces a report, so a session can start on the

@@ -23,6 +23,7 @@ Asked first (permissionDecision "ask"; a blocked part of the same command still 
 - a private key or a credential file named by any command (WL-139): anything in an `.ssh` folder but its public files,
   `.git-credentials`, gh's `hosts.yml`, Wrangler's login, `.env` and the rest of SECRET_FILE_RE's names but `*.pub`,
   also in code given to an interpreter (.claude/rules/guard-credentials.md);
+- the same file opened by the Read or Grep tool (WL-140): Read's `file_path`, Grep's `path` and `glob`;
 - an encoded PowerShell command (`-EncodedCommand`), and a command the guard can't read within HOOK_SECONDS.
 
 File writes (Edit, Write, MultiEdit, NotebookEdit) inside the repo: secrets and private details are blocked.
@@ -132,6 +133,13 @@ CREDENTIAL_SAMPLES = (
     ".credentials.json", "credentials.json", "secrets.json", "settings.local.json", "id_rsa", "id_ed25519", "id_ecdsa",
     "x.pem", "x.key", "x.pfx", "x.p12", "x.keystore", "x.jks",
 )
+# For Grep's `glob` (`glob_picks_credential()`): more names, and those of ordinary files. A glob that matches one of
+# the latter takes in a whole common type (`*.json`, `**/*.yml`), not a credential.
+GLOB_SAMPLES = (*CREDENTIAL_SAMPLES, ".env.local", "secret.yaml", "secrets.yaml", "secrets.yml", "credentials-x.json",
+                "private-patterns.txt")
+ORDINARY_SAMPLES = ("x.json", "x.yml", "x.yaml", "x.txt")
+HARMLESS_NAME = re.compile(r"(?i)\.(?:pyi?|[jt]sx?|md|html|example|sample|template)$")  # `credentials_in()`
+MAX_IGNORED = 20  # credential files in one repo folder that `skipped_by_grep()` asks git about, in one call
 FOLDER_LISTERS = {"ls", "dir", "gci", "get-childitem"}  # may name the `.ssh` folder, never a key in it
 # Options whose value is text, never a file (`text_words()`): a message, a jq filter or template, a title, notes, a
 # test selection; `git log`'s pickaxe and filters too.
@@ -176,6 +184,7 @@ MAX_GLOBS = 64  # folder reads for wildcards in one command, so a crafted one ca
 GLOB_SECONDS = 5.0  # and the time they may take
 HOOK_SECONDS = 20.0  # all the guard may spend on one command before it asks (the hook times out at 30 s)
 MAX_FOLDER_NAMES = 4096  # names read from one folder; past them its wildcards are guessed (`globbed()`)
+MAX_GREP_NAMES = 50_000  # the same for the one or two folders a Grep searches (`credentials_in()`)
 MAX_NAME = 255  # a longer path part is no file name: not matched as a pattern (fnmatch compiles each)
 DOCUMENT_RE = re.compile(r"(?i)\.(pdf|docx?|xlsx?|xlsm|ods|odt|rtf|csv)$")
 # Store packages and resource indexes (WL-82): build output, and a Store build holds the Partner Center identity
@@ -1136,10 +1145,10 @@ def out_of_time() -> None:
         raise Ask("This command takes the guard too long to read for credential files; check what it names.")
 
 
-def key_file_ask(what: str, name: str) -> Ask:
-    return Ask(f"{what} names {shown(name)}, which may hold a private key or a credential (an SSH key, gh's, git's or "
-               "Wrangler's login, a `.env`): reading it puts the secret into the transcript (rule 9). Confirm the "
-               "command needs that file.")
+def key_file_ask(what: str, name: str, verb: str = "names") -> Ask:
+    return Ask(f"{what} {verb} {shown(name)}, which may hold a private key or a credential (an SSH key, gh's, git's or "
+               "Wrangler's login, a `.env`): reading it puts the secret into the transcript (rule 9). Confirm that "
+               "file is needed.")
 
 
 def feeds_interpreter(line: str) -> bool:
@@ -1214,16 +1223,112 @@ def check_credential_words(name: str, words: list[str], tokens: list[str], redir
             if names_credential(as_path(raw), dots) == "file":
                 raise key_file_ask("The command", raw)
     listing = name in FOLDER_LISTERS or name in CD_COMMANDS
-    try:
-        here = Path.cwd()
-    except OSError:  # the session's folder is gone
-        here = ROOT
+    here = session_folder()
     for word, folder_passes in [(word, False) for word in judged] + [(word, listing) for word in rest]:
         out_of_time()
         for raw in word_paths(word, powershell):
             kind = credential_path(raw, folders, here, dots)
             if kind == "file" or (kind == "folder" and not folder_passes):
                 raise key_file_ask(f"`{shown(name or word)}`", raw)
+
+
+def session_folder() -> Path:
+    try:
+        return Path.cwd()
+    except OSError:  # the session's folder is gone
+        return ROOT
+
+
+def check_file_tool(tool: str, tool_input: dict) -> None:
+    """Ask before the Read or Grep tool opens a private key or a credential file (WL-140): Read's `file_path` or Grep's
+    `path` names one (as written, or where a link or an 8.3 name leads), Grep's `glob` picks one, or one lies in the
+    folder Grep searches. Relative paths are the session's. The `.ssh` folder itself asks for Grep only, which reads
+    every key in it; Read gives no content of a folder."""
+    reset_globs()
+    given = tool_input.get("file_path" if tool == "Read" else "path")
+    given = (given.strip() if isinstance(given, str) else "") or "."  # the tools trim a path too
+    path = as_path(given)
+    if len(path) > MAX_PATH_CHARS or path.count("/") > MAX_PATH_PARTS:
+        raise key_file_ask("A path too long to judge", path[:80] + "…")
+    full = session_folder() / path
+    spellings = [full.as_posix()]
+    try:
+        spellings.append(resolved(full).as_posix())
+    except (OSError, RuntimeError, ValueError):
+        pass  # a link loop, a NUL in the name: judged as written
+    kinds = {names_credential(spelling, True, is_path=True) for spelling in spellings}
+    if "file" in kinds or ("folder" in kinds and tool == "Grep"):
+        raise key_file_ask(f"`{tool}`", given)
+    if tool == "Grep":
+        glob = tool_input.get("glob")
+        picked = grep_globs(glob) if isinstance(glob, str) else []
+        for piece in picked:
+            out_of_time()
+            if glob_picks_credential(spellings[-1], piece):
+                raise key_file_ask("`Grep`'s glob", piece)
+        if not picked:  # no glob, or only excluding ones: every file
+            found = credentials_in(spellings[-1])
+            if found and not skipped_by_grep(spellings[-1], found):
+                raise key_file_ask("`Grep`", found[0], "would search")
+
+
+def grep_globs(glob: str) -> list[str]:
+    """The patterns Grep's `glob` takes in, split at spaces and at commas outside braces as the tool does; brace lists
+    expanded (first, so the commas left are separators), the excluding ones (`!*.py`) dropped."""
+    if len(glob) > MAX_PATH_CHARS:
+        raise key_file_ask("A glob too long to judge", glob[:80] + "…")
+    found: list[str] = []
+    for word in glob.split():
+        variants = expand_braces(word)
+        if variants == [word] and BRACE_LIST.search(word):
+            raise key_file_ask("A brace list with more words than the guard expands", word[:80] + "…")
+        found += [piece for variant in variants for piece in variant.split(",")]
+    # ripgrep reads `{.env}` as `.env`, and `\` as an escape (`id\_rsa`); a session may mean a Windows path by it.
+    plain = [piece.replace("{", "").replace("}", "") for piece in found]
+    pieces = [piece.replace("\\", by) for piece in plain for by in ("", "/")]
+    return [piece for piece in dict.fromkeys(pieces) if piece and not piece.startswith("!")]
+
+
+def glob_picks_credential(folder: str, piece: str) -> bool:
+    """Whether one of Grep's patterns picks a credential file in `folder`. It names one (`.env`, `.ssh/**`), or its
+    last part matches a usual name (`id_*`, `*.pem`) without taking in every file of an ordinary type (`*.json` would
+    ask at each search), or a file it matches lies right there (`*.json` in `~/.claude`, `credentials_in()`)."""
+    *above, last = piece.split("/")
+    prefix = "/".join(part for part in above if part not in ("", ".", "**"))  # `**` stands for no folder too
+    pattern = last.casefold().replace("[^", "[!")
+
+    def takes(samples: tuple[str, ...]) -> bool:
+        return len(last) <= MAX_NAME and any(fnmatch.fnmatchcase(sample, pattern) for sample in samples)
+
+    where = f"{folder}/{prefix}" if prefix else folder
+    if prefix or re.sub(r"[*?\[\]!^]", "", last):  # more than wildcards
+        if names_credential(f"{where}/{last}", True, is_path=True):
+            return True
+        if takes(GLOB_SAMPLES) and not takes(ORDINARY_SAMPLES):
+            return True
+    return not WILDCARD.search(prefix) and bool(credentials_in(where, pattern))
+
+
+def credentials_in(folder: str, pattern: str = "*") -> list[str]:
+    """The credential files, and the `.ssh` folder, right in `folder` whose name matches `pattern`. Never lists a
+    network share. Source code and samples (`secrets.py`, `.env.example`) hold no secret: left in, each Grep in their
+    folder would ask."""
+    if network_path(folder) or len(pattern) > MAX_NAME:
+        return []
+    return [f"{folder}/{name}" for name in folder_names(folder, MAX_GREP_NAMES) or ()
+            if fnmatch.fnmatchcase(name.casefold(), pattern) and not HARMLESS_NAME.search(name)
+            and names_credential(f"{folder}/{name}", True, is_path=True)]
+
+
+def skipped_by_grep(folder: str, files: list[str]) -> bool:
+    """Whether a Grep of `folder` in the repo without a glob skips all these files, because git ignores them. A glob
+    that takes files in beats `.gitignore`, and so does a search right in an ignored folder (both checked with the
+    tool, WL-140 review). `--no-index`: judged by the patterns alone, as ripgrep does."""
+    if not files or len(files) > MAX_IGNORED or not inside_repo(folder):
+        return False
+    if git("check-ignore", "-q", "--no-index", "--", folder)[0] == 0:
+        return False
+    return len(git("check-ignore", "--no-index", "--", *files)[1].splitlines()) == len(files)
 
 
 def check_code_words(name: str, args: list[str], redirections: list[str]) -> None:
@@ -1419,13 +1524,15 @@ def path_parts(path: str) -> list[str]:
     return parts
 
 
-def names_credential(path: str, dots: bool) -> str:
+def names_credential(path: str, dots: bool, is_path: bool = False) -> str:
     """"file" when a path (`/` separators) names a private key or a credential file, "folder" for the `.ssh` folder
     or a Wrangler `config` folder itself, else "". A wildcard or 8.3 folder part counts as a folder it could match
-    (`matches_name()`); a wildcard file name only in such a folder (`globbed()` reads the others)."""
+    (`matches_name()`); a wildcard file name only in such a folder (`globbed()` reads the others). `is_path`: a tool's
+    path, so a space in its last part (`~/.ssh/my key`) doesn't make it a sentence."""
     parts = path_parts(path)
     absolute = bool(re.match(r"(?:/|[A-Za-z]:|~|\$|%)", path))
-    if not parts or any(char.isspace() for char in parts[-1]):  # a sentence (`… ~/.ssh/id_rsa keys`) is no file
+    # A sentence (`… ~/.ssh/id_rsa keys`) is no file.
+    if not parts or (not is_path and any(char.isspace() for char in parts[-1])):
         return ""
     last = parts[-1]
     # A wildcard or an 8.3 name stands for `.ssh` only in a home folder (`~/.ss*`, PowerShell's `~\*\github`,
@@ -1528,8 +1635,8 @@ def glob_kinds(where: str, wild: bool, pattern: str, dots: bool) -> str:
     return found
 
 
-def folder_names(folder: str) -> list[str] | None:
-    """The names in a folder, read once per command; None past MAX_FOLDER_NAMES of them. Past MAX_GLOBS reads or
+def folder_names(folder: str, most: int | None = None) -> list[str] | None:
+    """The names in a folder, read once per command; None past `most` (MAX_FOLDER_NAMES) of them. Past MAX_GLOBS reads or
     GLOB_SECONDS it asks instead, as a guard past its 30 s lets the call run."""
     cache = GLOB_STATE["folders"]
     key = folder.casefold() if os.name == "nt" else folder
@@ -1543,7 +1650,7 @@ def folder_names(folder: str) -> list[str] | None:
     try:
         with os.scandir(folder) as entries:
             for entry in entries:
-                if len(names) == MAX_FOLDER_NAMES:
+                if len(names) == (most or MAX_FOLDER_NAMES):
                     names = None
                     break
                 names.append(entry.name)
@@ -1917,6 +2024,8 @@ def decide(event: dict) -> None:
     tool_input = event.get("tool_input") or {}
     if tool in ("Bash", "PowerShell"):
         check_command(tool_input.get("command") or "", powershell=tool == "PowerShell")
+    elif tool in ("Read", "Grep"):
+        check_file_tool(tool, tool_input)
     elif tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         check_write(tool_input)
     elif EXTERNAL_TOOLS.match(tool):
@@ -1931,7 +2040,10 @@ def decide(event: dict) -> None:
 
 def enter_session_cwd(event: dict) -> None:
     """The hook starts in the repo (`uv run --directory`, so uv never takes an interpreter from a `.venv` where the
-    session happens to be), but a command's relative paths are the session's: judge them from its folder."""
+    session happens to be), but a command's relative paths are the session's: judge them from its folder. Windows
+    looks for a program in the current folder before PATH, so a `git.exe` planted there would run as the guard's own
+    git (WL-140 audit): the variable turns that off."""
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     cwd = event.get("cwd")
     if isinstance(cwd, str) and cwd:
         try:

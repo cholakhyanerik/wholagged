@@ -2008,3 +2008,219 @@ def test_the_reason_names_the_credential_file():
     with pytest.raises(guard.Ask) as asked:
         guard.check_command("cat ~/.ssh/id_ed25519")
     assert str(asked.value).startswith('`cat` names "~/.ssh/id_ed25519", which may hold a private key'), asked.value
+
+
+# The Read and Grep tools open a file with no command to judge (WL-140).
+def tool_outcome(tool: str, **tool_input: object) -> str:
+    try:
+        guard.decide({"tool_name": tool, "tool_input": tool_input})
+    except guard.Ask:
+        return "ask"
+    return "allow"
+
+
+CREDENTIAL_PATHS = [
+    "~/.ssh/id_ed25519",
+    "~/.ssh/github",
+    "~/.ssh/my key",  # a tool's path is never a sentence
+    "~\\.ssh\\id_rsa",
+    "C:\\Users\\x\\.ssh\\id_rsa",
+    "/home/x/.ssh/sub/key",
+    "src/../.env",
+    ".env",
+    ".env.local",
+    " .env",  # the tools trim a path
+    ".env::$DATA",
+    "~/SSH~1/github",
+    "~/.git-credentials",
+    "~/.config/gh/hosts.yml",
+    "C:\\Users\\x\\AppData\\Roaming\\GitHub CLI\\hosts.yml",
+    "~/.aws/credentials",
+    "~/.claude/.credentials.json",
+    "~/.claude/private-patterns.txt",
+    "~/.wrangler/config/default.toml",
+    "build/server.pem",
+]
+
+
+@pytest.mark.parametrize("path", CREDENTIAL_PATHS)
+def test_read_and_grep_ask_before_they_open_a_credential_file(path):
+    assert tool_outcome("Read", file_path=path) == "ask"
+    assert tool_outcome("Grep", pattern="x", path=path) == "ask"
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["README.md", "src/wholagged/gui.py", ".claude/settings.json", "~/.ssh/id_ed25519.pub", "~/.ssh/known_hosts",
+     "~/.ssh/config", "app/[slug]/page.tsx", "docs/env.md", "~/.claude/projects/x/memory/MEMORY.md", "a\x00b", ""],
+)
+def test_read_and_grep_open_ordinary_files_unasked(path):
+    assert tool_outcome("Read", file_path=path) == "allow"
+    assert tool_outcome("Grep", pattern="\\.env|id_rsa", path=path) == "allow"  # the pattern is text
+
+
+def test_only_grep_reads_the_files_of_an_ssh_folder():
+    for folder in ("~/.ssh", "~/.ssh/", "~/.wrangler/config"):
+        assert tool_outcome("Read", file_path=folder) == "allow"  # an error, no content
+        assert tool_outcome("Grep", pattern="x", path=folder) == "ask"
+
+
+@pytest.mark.parametrize(
+    "glob",
+    [".env", ".env*", "**/.env", "*.{ts,env},.env", "*.py .env", "{.env}", "\\.env", "id_*", "**/id_*", "*.pem", "*.{crt,key}",
+     ".ssh/**", "**/.ssh/*", "hosts.y*", "*credentials*", "secret*", ".*", "/.env", "!*.md .env", "id\\_rsa",
+     "**/hos\\ts.yml", ".ssh\\github", "**/private-pat*", "**/secrets.y*ml", "**/.env.*", "credentials-*.json",
+     "{" + ",".join("abcdefgh") + "}{" + ",".join("abcdefghi") + "}", "a" * 5000],
+)
+def test_grep_asks_when_its_glob_picks_a_credential_file(glob):
+    assert tool_outcome("Grep", pattern="x", path="src", glob=glob) == "ask"
+
+
+@pytest.mark.parametrize(
+    "glob",
+    ["*.py", "**/*.py", "*.{ts,tsx}", "*.json", "**/*.yml", "*.{json,yml,yaml}", "*.md,*.txt", "*", "**", "**/*",
+     "!.env", "!*.pem", "*.txt", "*.yaml", "test_*.py", ".github/**/*.yml", ".ssh/*.pub", "package*.json", "", None],
+)
+def test_grep_takes_ordinary_globs_unasked(glob, tmp_path, monkeypatch):
+    (tmp_path / "work" / "src").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path / "work")  # not the repo: this PC's may hold a `.env`
+    assert tool_outcome("Grep", pattern="x", path="src", glob=glob) == "allow"
+    assert tool_outcome("Grep", pattern="x", glob=glob) == "allow"  # no path: the session's folder
+
+
+def test_grep_asks_where_the_searched_folder_holds_a_credential_file(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    (work / "sub").mkdir(parents=True)
+    (work / ".credentials.json").write_text("{}", encoding="utf-8")
+    (work / "notes.md").write_text("x", encoding="utf-8")
+    folder = str(work)
+    assert tool_outcome("Grep", pattern="token", path=folder) == "ask"
+    assert tool_outcome("Grep", pattern="token", path=folder, glob="!*.md") == "ask"
+    assert tool_outcome("Grep", pattern="token", path=folder, glob="*.json") == "ask"
+    assert tool_outcome("Grep", pattern="token", path=folder, glob="**/*.json") == "ask"
+    assert tool_outcome("Grep", pattern="token", path=str(work / "sub"), glob="*.json") == "allow"
+    assert tool_outcome("Grep", pattern="token", path=folder, glob="*.md") == "allow"
+    assert tool_outcome("Grep", pattern="token", path=str(work / "notes.md")) == "allow"
+    monkeypatch.chdir(work)
+    assert tool_outcome("Grep", pattern="token") == "ask"
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    assert tool_outcome("Grep", pattern="token", path=str(home)) == "ask"
+    assert tool_outcome("Grep", pattern="token", path=str(home), glob="*.py") == "allow"
+
+
+def test_grep_in_the_repo_passes_over_the_files_it_skips_itself(tmp_path, monkeypatch):
+    """Grep skips what git ignores, but a glob that takes files in beats `.gitignore`, and so does a search right in an
+    ignored folder (checked with the tool, WL-140 review)."""
+    repo = tmp_path / "repo"
+    (repo / "built").mkdir(parents=True)
+    guard.subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".gitignore").write_text("local.env\nsecrets.json\n.env\nbuilt/\n", encoding="utf-8")
+    for name in (".env", "secrets.json", "built/credentials.json"):
+        (repo / name).write_text("x", encoding="utf-8")
+    monkeypatch.setattr(guard, "ROOT", repo.resolve())
+    folder = str(repo)
+    assert tool_outcome("Grep", pattern="x", path=folder) == "allow"
+    assert tool_outcome("Grep", pattern="x", path=folder, glob="!*.md") == "allow"
+    assert tool_outcome("Grep", pattern="x", path=folder, glob="*.json") == "ask"
+    assert tool_outcome("Grep", pattern="x", path=folder, glob="*") == "ask"
+    assert tool_outcome("Grep", pattern="x", path=str(repo / "built")) == "ask"
+    (repo / "id_rsa").write_text("x", encoding="utf-8")  # not ignored
+    assert tool_outcome("Grep", pattern="x", path=folder) == "ask"
+    (repo / "id_rsa").unlink()
+    monkeypatch.setattr(guard, "MAX_IGNORED", 1)
+    assert tool_outcome("Grep", pattern="x", path=folder) == "ask"
+
+
+def test_source_code_and_samples_beside_a_search_need_no_prompt(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    for name in ("secrets.py", "secrets.md", ".env.example"):
+        (work / name).write_text("x", encoding="utf-8")
+    for glob in (None, "*.py", "*"):
+        assert tool_outcome("Grep", pattern="x", path=str(work), glob=glob) == "allow"
+
+
+def test_a_double_star_stands_for_no_folder_too(tmp_path):
+    (tmp_path / "work" / "login").mkdir(parents=True)
+    (tmp_path / "work" / "login" / ".credentials.json").write_text("{}", encoding="utf-8")
+    folder = str(tmp_path / "work")
+    for glob in ("login/*.json", "login/**", "login/**/*.json", "**/login/**/*", "./login/*"):
+        assert tool_outcome("Grep", pattern="x", path=folder, glob=glob) == "ask", glob
+    for glob in ("**/*.py", "**/README.md", "**/src/*.py"):  # `**` isn't taken for the `.ssh` folder
+        assert tool_outcome("Grep", pattern="x", path="/home/x", glob=glob) == "allow", glob
+
+
+def test_grep_judges_a_big_folder_too(tmp_path):
+    for i in range(guard.MAX_FOLDER_NAMES + 1):
+        (tmp_path / f"f{i}.log").write_bytes(b"")
+    (tmp_path / "zz.pem").write_bytes(b"")
+    (tmp_path / "private-patterns.txt").unlink()  # the autouse fixture's
+    with pytest.raises(guard.Ask, match=r"^`Grep` would search .*zz\.pem"):
+        guard.decide({"tool_name": "Grep", "tool_input": {"pattern": "x", "path": str(tmp_path)}})
+
+
+@pytest.mark.skipif(os.name != "nt", reason="only Windows looks for a program in the current folder")
+def test_a_git_planted_in_the_sessions_folder_never_runs(tmp_path, monkeypatch):
+    planted = Path(os.environ["SystemRoot"]) / "System32" / "whoami.exe"  # harmless, and no git
+    (tmp_path / "git.exe").write_bytes(planted.read_bytes())
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "1")  # restored after the test
+    monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath")
+    monkeypatch.chdir(tmp_path)
+    guard.enter_session_cwd({"cwd": str(tmp_path)})
+    assert guard.git("--version")[1].startswith("git version")
+
+
+def test_the_tools_relative_paths_are_the_sessions(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".ssh").mkdir()
+    monkeypatch.chdir(tmp_path)  # restored after the test
+    event = {"tool_name": "Read", "tool_input": {"file_path": "github"}}
+    assert run_main(monkeypatch, event | {"cwd": str(tmp_path)}) == 0
+    assert capsys.readouterr().out == ""
+    assert run_main(monkeypatch, event | {"cwd": str(tmp_path / ".ssh")}) == 0
+    decision = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert decision["permissionDecision"] == "ask"
+    assert decision["permissionDecisionReason"].startswith("guard.py: `Read` names github, which may hold a private key")
+
+
+def test_a_link_is_judged_by_where_it_leads(tmp_path):
+    (tmp_path / ".ssh").mkdir()
+    (tmp_path / ".ssh" / "github").write_text("x", encoding="utf-8")
+    link = tmp_path / "notes.txt"
+    try:
+        link.symlink_to(tmp_path / ".ssh" / "github")
+    except OSError:
+        pytest.skip("this account may not create symbolic links")
+    assert tool_outcome("Read", file_path=str(link)) == "ask"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="`//host/share` is a network path on Windows only")
+def test_the_tools_network_paths_are_never_opened(monkeypatch):
+    opened = []
+    monkeypatch.setattr(guard.os, "scandir", lambda folder: opened.append(folder) or iter(()))
+    monkeypatch.setattr(guard.Path, "resolve", lambda self, strict=False: opened.append(str(self)) or self)
+    for path in ("//files.example/share", "\\\\files.example\\s\\a.txt"):
+        assert tool_outcome("Read", file_path=path) == "allow"
+        assert tool_outcome("Grep", pattern="x", path=path, glob="*.json") == "allow"
+    assert tool_outcome("Read", file_path="//files.example/share/.env") == "ask"
+    assert not [path for path in opened if "files.example" in path], opened
+
+
+def test_crafted_globs_are_judged_in_time(tmp_path):
+    for i in range(2000):
+        (tmp_path / f"f{i}.txt").write_bytes(b"")
+    started = guard.time.monotonic()
+    for glob in (",".join(f"a{i}*" for i in range(700)), "{" * 4000, "," * 4000, "*a" * 2000, "*/" * 2000 + "x"):
+        tool_outcome("Grep", pattern="x", path=str(tmp_path), glob=glob)
+    tool_outcome("Read", file_path="a/" * 30_000)
+    assert guard.time.monotonic() - started < 10
+
+
+def test_the_settings_send_the_guard_every_tool_it_judges():
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    [group] = settings["hooks"]["PreToolUse"]
+    for tool in ("Bash", "PowerShell", "Read", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit", "WebFetch",
+                 "WebSearch", "Artifact", "ArtifactComments", "mcp__mail__send_message"):
+        assert guard.re.search(group["matcher"], tool), tool
+    for tool in ("Glob", "TaskStop", "ReadMcpResourceTool"):  # they show no file's content, or no local file
+        assert not guard.re.search(group["matcher"], tool), tool
