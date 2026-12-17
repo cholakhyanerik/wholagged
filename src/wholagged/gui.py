@@ -1,30 +1,61 @@
-"""PySide6 window for wholagged."""
+"""PySide6 window for wholagged. Its look, "Dark Glass", is described in .claude/rules/gui.md (Design)."""
 
 from __future__ import annotations
 
 import contextlib
 import sys
+from collections.abc import Callable
+from itertools import pairwise
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QFont, QGuiApplication, QIcon
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QCloseEvent,
+    QColor,
+    QDesktopServices,
+    QFocusEvent,
+    QFont,
+    QFontDatabase,
+    QFontMetricsF,
+    QGuiApplication,
+    QIcon,
+    QKeyEvent,
+    QLinearGradient,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+    QResizeEvent,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QMessageBox,
-    QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from . import APP_NAME, __version__
-from .checks import CHECKS, CheckSpec, run_checks
+from .checks import (
+    CHECKS,
+    HIGH_PING_MS,
+    JITTER_WARN_MS,
+    LOSS_WARN_PCT,
+    CheckSpec,
+    fmt_ms,
+    run_checks,
+)
 from .i18n import LANGUAGES, get_language, render, set_language, t
 from .icmp import LOAD_LIBRARY_SEARCH_SYSTEM32
 from .locales import LANGUAGE_LABELS, LANGUAGE_NAMES
@@ -36,171 +67,908 @@ STEAMSTAT_URL = "https://steamstat.us/"
 ISDOWN_URL = "https://isdown.app/status/dota-2"
 # wholagged-<px>.png, made from packaging/icon/wholagged.svg by packaging/icon/make_icons.py (WL-76).
 ICONS = Path(__file__).with_name("icons")
+GAME = "DOTA 2"  # the game's name, the same in every language
+NO_VALUE = "—"
+DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 
-BG = "#111317"
-CARD = "#1a1d23"
-CARD_HI = "#21252c"
-BORDER = "#2b3038"
-TEXT = "#e9e7e4"
-MUTED = "#8d939e"
-ACCENT = "#c8402e"
-RUNNING = "#58a6ff"
+# -- design tokens (.claude/rules/gui.md, Design) ------------------------------ #
+BG = "#0b0c10"
+GLOW_WINE = "#7a1a3e"
+GLOW_PLUM = "#3b1a63"
+GLOW_EMBER = "#e5482f"
+SOLID = "#16181e"  # a waiting check on the route; menus and tooltips
+TEXT = "#f2efec"
+TEXT2 = "#a9aeb7"
+TEXT3 = "#6f7580"
+ACCENT = "#f0603c"
+ACCENT_TEXT = "#ff8a65"  # the advice numbers, the keyboard focus
+RUNNING = "#5ab0ff"
 
 STATUS_COLORS = {
-    Status.OK: "#3fb950",
-    Status.WARN: "#d29922",
-    Status.FAIL: "#f85149",
-    Status.SKIP: "#6e7681",
+    Status.OK: "#3fc56b",
+    Status.WARN: "#f2b33d",
+    Status.FAIL: "#ff5a5f",
+    Status.SKIP: "#8a909b",
 }
 # The words are `status.<status>` and `side.<side>.chip` in the catalogues.
 SIDE_COLORS = {
-    Side.YOU: "#f85149",
-    Side.ISP: "#d29922",
-    Side.VALVE: "#a371f7",
-    Side.PC: "#3fb950",
-    Side.UNCLEAR: "#d29922",
+    Side.YOU: "#ff5a5f",
+    Side.ISP: "#f2b33d",
+    Side.VALVE: "#b48cff",
+    Side.PC: "#3fc56b",
+    Side.UNCLEAR: "#f2b33d",
 }
+# A check's mark on the ring, the route and its row: "" (waiting), "running" or its status.
+MARK_COLORS = {"running": RUNNING, **STATUS_COLORS}
 
+WINDOW = QSize(1200, 860)
+WINDOW_MIN = QSize(760, 640)
+TWO_COLUMNS = 1040  # narrower than this: one column, the verdict right after the hero
+MARGIN_X, MARGIN_Y = 24, 20
+CARD_GAP, COLUMN_GAP = 12, 16
+VERDICT_WIDTH = 400
+SCROLLBAR, SCROLLBAR_GAP = 4, 8  # its width, and what it keeps from the content
+LINK_PAD = 6  # room for a link's focus ring: the link starts this much left of the texts around it
+
+# The fonts' points are the design's pixels at 96 to the inch; on a Mac Qt counts 72, so the same points come out small.
+FONT_SCALE = 96 / 72 if sys.platform == "darwin" else 1.0
+REGULAR, MEDIUM = QFont.Weight.Normal, QFont.Weight.Medium
+SEMIBOLD, BOLD, EXTRABOLD = QFont.Weight.DemiBold, QFont.Weight.Bold, QFont.Weight.ExtraBold
+
+
+def _color(value: str, alpha: float = 1.0) -> QColor:
+    color = QColor(value)
+    color.setAlphaF(alpha)
+    return color
+
+
+def _rgba(value: str, alpha: float) -> str:
+    """The same for a style sheet."""
+    c = QColor(value)
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {round(alpha * 255)})"
+
+
+def _white(alpha: float) -> str:
+    return _rgba("#ffffff", alpha)
+
+
+def _vertical(top: str, bottom: str) -> str:
+    return f"qlineargradient(x1: 0, y1: 0, x2: 0, y2: 1, stop: 0 {top}, stop: 1 {bottom})"
+
+
+# Fonts are set in code (`_set_font()`): a style sheet has no tabular digits.
 STYLE = f"""
-QWidget {{ background: {BG}; color: {TEXT}; }}
-QScrollArea {{ border: none; }}
+QWidget {{ color: {TEXT}; }}
+QMainWindow {{ background: {BG}; }}
+QScrollArea {{ background: transparent; border: none; }}
 QLabel {{ background: transparent; }}
-QLabel#title {{ font-size: 21pt; font-weight: 700; }}
-QLabel#subtitle {{ color: {MUTED}; font-size: 10.5pt; }}
-QLabel#muted {{ color: {MUTED}; }}
-QLabel#details {{ color: {MUTED}; font-size: 9pt; }}
-QLabel#rowTitle {{ font-size: 11pt; font-weight: 600; }}
-QLabel#headline {{ font-size: 15pt; font-weight: 700; }}
-QFrame#card {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 10px; }}
-QPushButton {{
-    background: {CARD_HI}; border: 1px solid {BORDER}; border-radius: 8px;
-    padding: 8px 14px; font-size: 10pt;
+QLabel#muted {{ color: {TEXT2}; }}
+QLabel#faint {{ color: {TEXT3}; }}
+QLabel#explanation {{ color: {_rgba(TEXT, 0.85)}; }}
+QLabel#advice {{ color: {_rgba(TEXT, 0.93)}; }}
+QLabel#adviceNumber {{
+    color: {ACCENT_TEXT}; background: {_rgba(ACCENT, 0.18)}; border: 1px solid {_rgba(ACCENT, 0.4)};
+    border-radius: 11px;
 }}
-QPushButton:hover {{ border-color: #4a515c; }}
-QPushButton:disabled {{ color: #5b616b; }}
+QLabel#details {{
+    color: {TEXT2}; background: {_rgba("#000000", 0.24)}; border: 1px solid {_white(0.04)}; border-radius: 12px;
+    margin-left: {LINK_PAD}px;
+}}
+QFrame#glass, QFrame#verdict {{
+    background: {_vertical(_white(0.075), _white(0.035))}; border: 1px solid {_white(0.09)}; border-radius: 20px;
+}}
+QFrame#hero {{
+    background: {_white(0.03)}; border: 1px solid {_white(0.09)}; border-radius: 20px;
+}}
+QFrame#topbar, QFrame#tile {{
+    background: {_vertical(_white(0.075), _white(0.035))}; border: 1px solid {_white(0.09)}; border-radius: 16px;
+}}
+QFrame#line {{ background: {_white(0.09)}; border: none; }}
+QFrame#segment {{
+    background: {_rgba("#000000", 0.24)}; border: 1px solid {_white(0.07)}; border-radius: 18px;
+}}
 QPushButton#primary {{
-    background: {ACCENT}; border: none; color: white; font-weight: 700;
-    font-size: 11pt; padding: 11px 22px;
+    background: {_vertical("#ff7a4d", "#e5482f")}; border: none; border-radius: 22px; color: white; padding: 0 24px;
 }}
-QPushButton#primary:hover {{ background: #d9503d; }}
-QPushButton#primary:disabled {{ background: #5a2a23; color: #c9a8a2; }}
+QPushButton#primary:hover {{ background: {_vertical("#ff8a5e", "#ee5237")}; }}
+QPushButton#primary:pressed {{ background: {_vertical("#e5482f", "#cc3b24")}; }}
+QPushButton#primary:disabled {{ background: {_white(0.06)}; border: 1px solid {_white(0.09)}; color: {TEXT3}; }}
+QPushButton#ghost {{
+    background: {_white(0.06)}; border: 1px solid {_white(0.1)}; border-radius: 18px; padding: 0 14px;
+}}
+QPushButton#ghost:hover {{ background: {_white(0.11)}; border-color: {_white(0.2)}; }}
+QPushButton#ghost:pressed {{ background: {_white(0.04)}; }}
 QPushButton#link {{
-    background: transparent; border: none; color: {MUTED}; padding: 2px 0;
-    font-size: 9pt; text-align: left;
+    background: transparent; border: none; color: {TEXT3}; padding: 2px {LINK_PAD}px; text-align: left;
 }}
 QPushButton#link:hover {{ color: {TEXT}; }}
-QPushButton#lang {{ color: {MUTED}; padding: 4px 10px; font-size: 9pt; font-weight: 600; }}
-QPushButton#lang:hover {{ color: {TEXT}; }}
-QPushButton#lang:checked {{ color: {TEXT}; border-color: {ACCENT}; }}
-QProgressBar {{
-    background: {CARD}; border: none; border-radius: 3px; max-height: 6px;
+QPushButton#lang {{
+    background: transparent; border: none; border-radius: 14px; color: {TEXT2}; padding: 0 14px;
 }}
-QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
+QPushButton#lang:hover {{ color: {TEXT}; }}
+QPushButton#lang:checked {{ background: {_vertical("#ff7a4d", "#e5482f")}; color: white; }}
+QScrollBar:vertical {{ background: transparent; border: none; width: {SCROLLBAR}px; margin: 0; }}
+QScrollBar::handle:vertical {{ background: {_white(0.16)}; border-radius: 2px; min-height: 32px; }}
+QScrollBar::handle:vertical:hover {{ background: {_white(0.3)}; }}
+QScrollBar[keyboard="true"]::handle:vertical {{ background: {ACCENT_TEXT}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+QMenu, QToolTip {{ background: {SOLID}; color: {TEXT}; border: 1px solid #2b2e36; }}
+QMenu::item {{ padding: 6px 20px; }}
+QMenu::item:selected {{ background: #2b2e36; }}
+QMenu::item:disabled {{ color: {TEXT3}; }}
 """
+
+
+def _font(base: QFont, pt: float, weight: QFont.Weight = REGULAR, *, micro: bool = False, digits: bool = False) -> QFont:
+    """`base` in a role's size and weight. `micro`: capitals with 8 % tracking; `digits`: all of one width, so a
+    number doesn't jump while it changes."""
+    font = QFont(base)
+    font.setPointSizeF(pt * FONT_SCALE)
+    font.setVariableAxis(QFont.Tag("opsz"), pt)  # Segoe UI Variable draws each size its own way
+    font.setWeight(weight)
+    if micro:
+        font.setCapitalization(QFont.Capitalization.AllUppercase)
+        font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 108)
+    if digits:
+        font.setFeature(QFont.Tag("tnum"), 1)
+    return font
+
+
+def _set_font(widget: QWidget, pt: float, weight: QFont.Weight = REGULAR, **role: bool) -> None:
+    widget.setFont(_font(widget.font(), pt, weight, **role))
+
+
+def _label(name: str, pt: float, weight: QFont.Weight = REGULAR, *, wrap: bool = False, **role: bool) -> QLabel:
+    """A label without its text: `retranslate()` sets that. Always plain text, as some of it is Valve's."""
+    label = QLabel()
+    label.setObjectName(name)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setWordWrap(wrap)
+    _set_font(label, pt, weight, **role)
+    return label
 
 
 def _details_label(is_open: bool) -> str:
     return f"{t('gui.details')} {'▾' if is_open else '▸'}"
 
 
-def _dot(color: str) -> str:
-    return f"background: {color}; border-radius: 6px; min-width: 12px; max-width: 12px; min-height: 12px; max-height: 12px;"
+# -- painting ------------------------------------------------------------------ #
+def _painter(target: QWidget | QPixmap) -> QPainter:
+    p = QPainter(target)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    return p
 
 
+def _draw_round_rect(p: QPainter, rect: QRectF, radius: float, fill: QColor, border: QColor, *,
+                     dashed: bool = False) -> None:
+    """A rounded rectangle whose 1 px border stays inside `rect`."""
+    pen = QPen(border, 1)
+    if dashed:
+        pen.setDashPattern([5, 4])
+    p.setPen(pen)
+    p.setBrush(fill)
+    p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), radius - 0.5, radius - 0.5)
+
+
+def _draw_glow(p: QPainter, center: QPointF, radius_x: float, radius_y: float, color: str, alpha: float) -> None:
+    """An elliptical glow: `color` in the centre, gone at 70 % of the radius."""
+    gradient = QRadialGradient(0, 0, 1)
+    gradient.setColorAt(0, _color(color, alpha))
+    gradient.setColorAt(0.7, _color(color, 0))
+    p.save()
+    p.translate(center)
+    p.scale(radius_x, radius_y)
+    p.fillRect(QRectF(-1, -1, 2, 2), gradient)
+    p.restore()
+
+
+def _draw_button_glow(p: QPainter, button: QPushButton) -> None:
+    """The soft light under an enabled main button, drawn by its card: a few rounded rectangles, no effect object."""
+    if not button.isEnabled():
+        return
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(_color(GLOW_EMBER, 0.035))
+    rect = QRectF(button.geometry()).translated(0, 5)
+    for grow in range(0, 16, 2):
+        radius = rect.height() / 2 + grow
+        p.drawRoundedRect(rect.adjusted(-grow, -grow, grow, grow), radius, radius)
+
+
+def _clip_to_card(p: QPainter, card: QWidget) -> QRectF:
+    """Keeps what a card paints over its glass inside its border; returns that area."""
+    rect = QRectF(card.rect()).adjusted(1, 1, -1, -1)
+    clip = QPainterPath()
+    clip.addRoundedRect(rect, 19, 19)
+    p.setClipPath(clip)
+    return rect
+
+
+def _icon_paths() -> dict[str, tuple[QPainterPath, QPainterPath]]:
+    """The line icons on a 24 × 24 grid: what is stroked, and the dots that are filled."""
+    icons = {name: (QPainterPath(), QPainterPath()) for name in ("pc", "home", "isp", "valve", "again", "out")}
+
+    def line(name: str, *points: tuple[float, float]) -> None:
+        icons[name][0].moveTo(*points[0])
+        for point in points[1:]:
+            icons[name][0].lineTo(*point)
+
+    def dots(name: str, *centers: tuple[float, float]) -> None:
+        for center in centers:
+            icons[name][1].addEllipse(QPointF(*center), 0.9, 0.9)
+
+    icons["pc"][0].addRoundedRect(3, 4, 18, 12, 2.5, 2.5)
+    line("pc", (8, 20), (16, 20))
+    line("pc", (12, 16), (12, 20))
+    icons["home"][0].addRoundedRect(3, 12.5, 18, 7.5, 2.5, 2.5)
+    line("home", (7, 12.5), (5.5, 5.5))
+    line("home", (17, 12.5), (18.5, 5.5))
+    dots("home", (7.5, 16.25), (10.5, 16.25))
+    icons["isp"][0].addEllipse(QPointF(12, 12), 9, 9)
+    icons["isp"][0].addEllipse(QPointF(12, 12), 3.8, 9)
+    line("isp", (3.5, 9), (20.5, 9))
+    line("isp", (3.5, 15), (20.5, 15))
+    icons["valve"][0].addRoundedRect(4, 3.5, 16, 7, 2, 2)
+    icons["valve"][0].addRoundedRect(4, 13.5, 16, 7, 2, 2)
+    dots("valve", (8, 7), (8, 17))
+    line("valve", (12, 7), (16, 7))
+    line("valve", (12, 17), (16, 17))
+    icons["again"][0].arcMoveTo(3, 3, 18, 18, -19.5)
+    icons["again"][0].arcTo(3, 3, 18, 18, -19.5, -295.5)
+    icons["again"][0].lineTo(22.5, 9.5)
+    line("again", (22.5, 4), (22.5, 9.5), (17, 9.5))
+    line("out", (7, 17), (17, 7))
+    line("out", (9, 7), (17, 7), (17, 15))
+    return icons
+
+
+ICON_PATHS = _icon_paths()
+
+
+def _draw_icon(p: QPainter, name: str, rect: QRectF, color: QColor) -> None:
+    lines, dots = ICON_PATHS[name]
+    p.save()
+    p.translate(rect.topLeft())
+    p.scale(rect.width() / 24, rect.height() / 24)
+    p.strokePath(lines, QPen(color, 1.75, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    p.fillPath(dots, color)
+    p.restore()
+
+
+def _set_button_icon(button: QPushButton, name: str, color: str, *, after: bool = False) -> None:
+    """A line icon beside a button's text (↻ before it, ↗ after it), not part of the text. Drawn for each scale of
+    the screen, with the gap to the text inside the picture: Qt's own gap is too small."""
+    size, gap = 14, 4
+    icon = QIcon()
+    for ratio in (1, 2, 3):
+        pixmap = QPixmap((size + gap) * ratio, size * ratio)
+        pixmap.setDevicePixelRatio(ratio)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        p = _painter(pixmap)
+        _draw_icon(p, name, QRectF(gap if after else 0, 0, size, size), QColor(color))
+        p.end()
+        icon.addPixmap(pixmap)
+    button.setIcon(icon)
+    button.setIconSize(QSize(size + gap, size))
+    button.setLayoutDirection(Qt.LayoutDirection.RightToLeft if after else Qt.LayoutDirection.LeftToRight)
+
+
+# -- building blocks ------------------------------------------------------------ #
+class Backdrop(QWidget):
+    """The window's background: three glows on the dark base, drawn once for a size and kept as a pixmap."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.cache: QPixmap | None = None
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        self.cache = None
+        super().resizeEvent(event)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        if self.cache is None or self.cache.devicePixelRatio() != self.devicePixelRatioF():  # moved to another screen
+            self.cache = self._render()
+        QPainter(self).drawPixmap(0, 0, self.cache)
+
+    def _render(self) -> QPixmap:
+        ratio = self.devicePixelRatioF()
+        pixmap = QPixmap(self.size() * ratio)
+        pixmap.setDevicePixelRatio(ratio)
+        pixmap.fill(QColor(BG))
+        w, h = self.width(), self.height()
+        p = QPainter(pixmap)
+        _draw_glow(p, QPointF(0.06 * w, -0.08 * h), 760, 520, GLOW_WINE, 0.55)
+        _draw_glow(p, QPointF(1.04 * w, -0.04 * h), 620, 460, GLOW_PLUM, 0.45)
+        _draw_glow(p, QPointF(1.02 * w, 1.08 * h), 760, 560, GLOW_EMBER, 0.20)
+        p.end()
+        return pixmap
+
+
+class Painted(QWidget):
+    """A fixed-size picture: `draw(painter, rect)`."""
+
+    def __init__(self, px: int, draw: Callable[[QPainter, QRectF], None]) -> None:
+        super().__init__()
+        self.setFixedSize(px, px)
+        self._draw = draw
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        self._draw(_painter(self), QRectF(self.rect()))
+
+
+class Button(QPushButton):
+    """A button whose focus ring shows for the keyboard only, as the design has it: the main button has the focus
+    from the start, and a ring after each click would be noise."""
+
+    def __init__(self, name: str, pt: float, weight: QFont.Weight, height: int | None = None) -> None:
+        super().__init__()
+        self.setObjectName(name)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        _set_font(self, pt, weight)
+        if height:
+            self.setFixedHeight(height)
+        self.keyboard = False
+
+    def focusInEvent(self, event: QFocusEvent) -> None:
+        if event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason):
+            self.keyboard = True
+        elif event.reason() is Qt.FocusReason.MouseFocusReason:
+            self.keyboard = False
+        super().focusInEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        self._set_keyboard(True)
+        super().keyPressEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        self._set_keyboard(False)
+        super().mousePressEvent(event)
+
+    def _set_keyboard(self, keyboard: bool) -> None:
+        self.keyboard = keyboard
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        if not (self.keyboard and self.hasFocus()):
+            return
+        p = _painter(self)
+        rect = QRectF(self.rect())
+        link = self.objectName() == "link"
+        radius = 6.0 if link else rect.height() / 2
+        if not link:  # a dark gap, so the ring is seen on the orange too
+            p.setPen(QPen(QColor(BG), 2))
+            p.drawRoundedRect(rect.adjusted(3, 3, -3, -3), radius - 3, radius - 3)
+        p.setPen(QPen(QColor(ACCENT_TEXT), 2))
+        p.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius - 1, radius - 1)
+
+
+class PrimaryButton(Button):
+    """A main button. Its card draws the glow around it, so the card is drawn again when the button changes."""
+
+    def __init__(self) -> None:
+        super().__init__("primary", 10.5, SEMIBOLD, 44)
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.EnabledChange) and self.parentWidget():
+            self.parentWidget().update()
+        return super().event(event)
+
+
+class Pill(QLabel):
+    """A fully rounded label: a status with its dot, a side's chip (filled or outlined), the version, the count."""
+
+    def __init__(self, pt: float, weight: QFont.Weight, pad: tuple[int, int], *, dot: bool = False,
+                 micro: bool = False) -> None:
+        super().__init__()
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        _set_font(self, pt, weight, micro=micro)
+        x, y = pad
+        self.setContentsMargins(x + 11 if dot else x, y, x, y)
+        self._pad = x
+        self._dot: QColor | None = None
+        self._fill = self._border = QColor(Qt.GlobalColor.transparent)
+
+    def set_colors(self, text: str, fill: QColor, border: QColor, dot: str | None = None) -> None:
+        self.setStyleSheet(f"color: {text};")
+        self._fill, self._border = fill, border
+        self._dot = QColor(dot) if dot else None
+        self.update()
+
+    def set_status(self, color: str) -> None:
+        self.set_colors(color, _color(color, 0.14), _color(color, 0.40), color)
+
+    def set_side(self, side: Side, *, filled: bool) -> None:
+        color = SIDE_COLORS[side]
+        if filled:
+            self.set_colors(BG, _color(color), _color(color))
+        else:
+            self.set_colors(color, _color(color, 0.10), _color(color, 0.45))
+        self.setText(t(f"side.{side}.chip"))
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        p = _painter(self)
+        rect = QRectF(self.rect())
+        _draw_round_rect(p, rect, rect.height() / 2, self._fill, self._border)
+        if self._dot:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(self._dot)
+            p.drawEllipse(QPointF(self._pad + 3, rect.center().y()), 3, 3)
+        p.end()
+        super().paintEvent(event)
+
+
+class Scroll(QScrollArea):
+    """A see-through scroll area with a thin bar. Its content keeps `gap` px free on the right while there is no bar:
+    with the bar's width and gap, the cards don't move when it comes and goes. The keyboard reaches it (arrows, Page
+    Down) while there is something to scroll; the bar then takes the focus colour."""
+
+    def __init__(self, gap: int) -> None:
+        super().__init__()
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.viewport().setAutoFillBackground(False)
+        self.gap = gap
+        self.verticalScrollBar().rangeChanged.connect(self._on_range)
+
+    def set_content(self, content: QWidget) -> None:
+        self.setWidget(content)
+        content.setAutoFillBackground(False)  # setWidget() turns it on
+        self._on_range(0, self.verticalScrollBar().maximum())
+
+    def _on_range(self, _low: int, high: int) -> None:
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus if high > 0 else Qt.FocusPolicy.NoFocus)
+        if content := self.widget():
+            margins = content.layout().contentsMargins()
+            margins.setRight(SCROLLBAR_GAP if high > 0 else self.gap)
+            content.layout().setContentsMargins(margins)
+
+    def focusInEvent(self, event: QFocusEvent) -> None:
+        super().focusInEvent(event)
+        self._mark_bar(True)
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        super().focusOutEvent(event)
+        self._mark_bar(False)
+
+    def _mark_bar(self, focused: bool) -> None:
+        bar = self.verticalScrollBar()
+        bar.setProperty("keyboard", focused)
+        bar.style().unpolish(bar)
+        bar.style().polish(bar)
+
+
+# -- the hero: the question, the main button, the progress ring ------------------- #
+def _count(marks: list[str]) -> str:
+    """The finished checks of all: "3/7"."""
+    return f"{sum(mark not in ('', 'running') for mark in marks)}/{len(marks)}"
+
+
+class ProgressRing(QWidget):
+    """One arc per check, clockwise from 12 o'clock, in the colour of its status; "3/7" in the middle."""
+
+    RADIUS, WIDTH, GAP = 52, 10, 12  # GAP: degrees between the arcs' ends; their round caps take most of it
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedSize(128, 128)
+        self.marks = [""] * len(CHECKS)
+        self.caption = ""
+
+    def show_marks(self, marks: list[str], caption: str) -> None:
+        self.setAccessibleName(f"{t('gui.checks_title')}: {_count(marks)}" + (f", {caption}" if caption else ""))
+        if (marks, caption) != (self.marks, self.caption):
+            self.marks, self.caption = marks, caption
+            self.update()
+
+    def texts(self) -> list[str]:
+        """What it paints, for the tests and the Store screenshots' texts: these aren't labels."""
+        return [text for text in (_count(self.marks), self.caption) if text]
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        p = _painter(self)
+        rect = QRectF(self.rect())
+        circle = QRectF(0, 0, 2 * self.RADIUS, 2 * self.RADIUS)
+        circle.moveCenter(rect.center())
+
+        def pen(color: QColor, width: int = self.WIDTH) -> QPen:
+            return QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+
+        p.setPen(pen(_color("#ffffff", 0.07)))
+        p.drawEllipse(circle)
+        step = 360 / len(self.marks)
+        span = round(-16 * (step - self.GAP))  # in 1/16 of a degree, clockwise
+        for i, mark in enumerate(self.marks):
+            start = round(16 * (90 - i * step - self.GAP / 2))
+            if mark == "running":
+                for halo in (4, 8):
+                    p.setPen(pen(_color(RUNNING, 0.14), self.WIDTH + halo))
+                    p.drawArc(circle, start, span)
+            p.setPen(pen(QColor(MARK_COLORS[mark]) if mark else _color("#ffffff", 0.10)))
+            p.drawArc(circle, start, span)
+
+        p.setPen(QColor(TEXT))
+        p.setFont(_font(self.font(), 19.5, BOLD, digits=True))
+        p.drawText(rect.translated(0, -6 if self.caption else 0), Qt.AlignmentFlag.AlignCenter, _count(self.marks))
+        p.setPen(QColor(TEXT2))
+        p.setFont(_font(self.font(), 8, MEDIUM))
+        p.drawText(rect.translated(0, 16), Qt.AlignmentFlag.AlignCenter, self.caption)
+
+
+class HeroCard(QFrame):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("hero")
+        self.setMinimumHeight(230)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(24, 22, 24, 22)
+        lay.setSpacing(20)
+        left = QVBoxLayout()
+        left.setSpacing(0)
+        game = Pill(8.25, BOLD, (10, 4), dot=True, micro=True)
+        game.setText(GAME)
+        game.set_colors(TEXT2, _color("#000000", 0.24), _color("#ffffff", 0.06), ACCENT)
+        self.question = _label("question", 16, SEMIBOLD, wrap=True)
+        self.question.setMaximumWidth(480)
+        self.run_btn = PrimaryButton()
+        self.status_lbl = _label("muted", 9.5, wrap=True)
+        run_row = QHBoxLayout()
+        run_row.setSpacing(14)
+        run_row.addWidget(self.run_btn)
+        run_row.addWidget(self.status_lbl, 1)
+        left.addWidget(game)
+        left.addSpacing(14)
+        left.addWidget(self.question)
+        left.addStretch(1)
+        left.addSpacing(18)
+        left.addLayout(run_row)
+        lay.addLayout(left, 1)
+        self.ring = ProgressRing()
+        lay.addWidget(self.ring, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)  # the glass
+        p = _painter(self)
+        rect = _clip_to_card(p, self)
+        wine = QLinearGradient(rect.topLeft(), rect.topLeft() + QPointF(rect.height(), rect.height()) * 1.2)  # 135°
+        wine.setColorAt(0, _color(GLOW_WINE, 0.38))
+        wine.setColorAt(1, _color(GLOW_WINE, 0))
+        p.fillRect(rect, wine)
+        _draw_glow(p, QRectF(self.ring.geometry()).center(), 380, 230, ACCENT, 0.20)
+        _draw_button_glow(p, self.run_btn)
+
+
+# -- the four metrics ------------------------------------------------------------- #
+def metrics(results: dict[str, CheckResult]) -> dict[str, tuple[str, Status | None]]:
+    """Each tile's value and status, from what the checks measured anyway; "—" and no status until then. The router's
+    tile has its check's status, so it warns about loss there too. The relays' check names only its first problem, so
+    their three numbers are held against its limits one by one."""
+    tiles: dict[str, tuple[str, Status | None]] = dict.fromkeys(("router", "valve", "loss", "jitter"), (NO_VALUE, None))
+    if gateway := results.get("gateway"):
+        measured = gateway.latency_ms is not None and gateway.status is not Status.SKIP
+        tiles["router"] = (fmt_ms(gateway.latency_ms) if measured else NO_VALUE, gateway.status)
+    if relays := results.get("relays"):
+        for tile, key, problem, limit, show in (
+            ("valve", "best_ms", "high_ping", HIGH_PING_MS, fmt_ms),
+            ("loss", "loss", "lossy", LOSS_WARN_PCT, "{:.0f}%".format),
+            ("jitter", "jitter", "jittery", JITTER_WARN_MS, fmt_ms),
+        ):
+            value = relays.data.get(key)
+            if value is None or relays.status is Status.SKIP:
+                tiles[tile] = (NO_VALUE, relays.status)
+            else:
+                bad = relays.data.get(problem) or value > limit
+                tiles[tile] = (show(value), Status.WARN if bad else Status.OK)
+    return tiles
+
+
+class MetricTile(QFrame):
+    def __init__(self, name: str) -> None:
+        super().__init__()
+        self.setObjectName("tile")
+        self.name = name
+        self.status: Status | None = None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 11, 16, 11)
+        lay.setSpacing(2)
+        self.caption = _label("muted", 9.5)
+        self.caption.setContentsMargins(0, 0, 18, 0)  # the dot's place
+        self.value = _label("value", 19.5, SEMIBOLD, digits=True)
+        lay.addWidget(self.caption)
+        lay.addWidget(self.value)
+        self.show_value(NO_VALUE, None)
+
+    def show_value(self, value: str, status: Status | None) -> None:
+        self.status = status
+        color = TEXT3 if value == NO_VALUE else STATUS_COLORS[status] if status in (Status.WARN, Status.FAIL) else TEXT
+        self.value.setText(value)
+        self.value.setStyleSheet(f"color: {color};")
+        self.update()
+
+    def retranslate(self) -> None:
+        self.caption.setText(t(f"gui.metric.{self.name}"))
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        if self.status is None:
+            return
+        p = _painter(self)
+        p.setPen(Qt.PenStyle.NoPen)
+        for radius, alpha in ((8, 0.22), (4, 1.0)):
+            p.setBrush(_color(STATUS_COLORS[self.status], alpha))
+            p.drawEllipse(QPointF(self.width() - 21, 20), radius, radius)
+
+
+class MetricTiles(QWidget):
+    """The tiles in one row, or 2 × 2: in the one-column window (`square`), and where a caption wouldn't fit."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.tiles = {name: MetricTile(name) for name in metrics({})}
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(CARD_GAP)
+        self.square = False
+        self.columns = 0
+
+    def arrange(self) -> None:
+        widest = max(tile.minimumSizeHint().width() for tile in self.tiles.values())
+        columns = 4 if not self.square and self.width() >= 4 * widest + 3 * CARD_GAP else 2
+        if columns == self.columns:
+            return
+        self.columns = columns
+        for tile in self.tiles.values():
+            self.grid.removeWidget(tile)
+        for i, tile in enumerate(self.tiles.values()):
+            self.grid.addWidget(tile, i // columns, i % columns)
+        for column in range(4):
+            self.grid.setColumnStretch(column, int(column < columns))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self.arrange()
+
+    def show_results(self, results: dict[str, CheckResult]) -> None:
+        for name, (value, status) in metrics(results).items():
+            self.tiles[name].show_value(value, status)
+
+    def retranslate(self) -> None:
+        for tile in self.tiles.values():
+            tile.retranslate()
+        self.arrange()
+
+
+# -- where the problem is ---------------------------------------------------------- #
+ZONES = ("pc", "home", "isp", "valve")  # the nodes, named `gui.zone.<zone>`
+SEGMENTS = (("gateway",), ("internet", "dns"), ("steam_api", "steam_cm", "dota_gc", "relays"))  # the checks between
+# A verdict's side → its first and last node, and the segment in its colour. "isp" ends before Valve's node.
+HIGHLIGHTS: dict[Side, tuple[int, int, int | None]] = {
+    Side.PC: (0, 0, None),
+    Side.YOU: (0, 1, 0),
+    Side.ISP: (2, 2, 2),
+    Side.VALVE: (3, 3, None),
+    Side.UNCLEAR: (2, 3, None),
+}
+
+
+class RouteStrip(QWidget):
+    """The signal's path, PC → home → provider → Valve, with the checks on it and the verdict's side lit up."""
+
+    NODE, NODE_Y, EDGE = 21, 30, 50  # a node's radius and height; from the strip's edge to the first node
+    ZONE_HALF = 44  # the lit zone reaches this far past its nodes, or further for a long name
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(92)
+        self.marks = {spec.key: "" for spec in CHECKS}
+        self.side: Side | None = None
+        self.names = [""] * len(ZONES)
+
+    def show_marks(self, marks: dict[str, str], side: Side | None) -> None:
+        names = [t(f"gui.zone.{zone}") for zone in ZONES]
+        self.setAccessibleName(t("gui.route_title") + (f": {t(f'side.{side}.chip')}" if side else ""))
+        if (marks, side, names) != (self.marks, self.side, self.names):
+            self.marks, self.side, self.names = marks, side, names
+            self.update()
+
+    def texts(self) -> list[str]:
+        """The names it paints (the checks' numbers aside), like `ProgressRing.texts()`."""
+        return list(self.names)
+
+    def node_x(self, i: int) -> float:
+        return self.EDGE + i * (self.width() - 2 * self.EDGE) / (len(ZONES) - 1)
+
+    def lit_nodes(self) -> list[str]:
+        first, last, _ = HIGHLIGHTS[self.side] if self.side else (0, -1, None)
+        return list(ZONES[first : last + 1])
+
+    def lit_zone(self) -> QRectF | None:
+        """The rectangle behind the verdict's side; None without a verdict."""
+        if self.side is None:
+            return None
+        first, last, segment = HIGHLIGHTS[self.side]
+        font = QFontMetricsF(_font(self.font(), 9, SEMIBOLD))
+
+        before_number = 0.375 * (self.node_x(1) - self.node_x(0)) - 10  # don't cross check 2 in a narrow strip
+
+        def half(i: int) -> float:
+            return max(self.ZONE_HALF, min(font.horizontalAdvance(self.names[i]) / 2 + 8, before_number))
+
+        left = self.node_x(first) - half(first)
+        if segment == last:  # the segment after the last node is part of the zone
+            right = self.node_x(last + 1) - self.NODE - 8
+        else:
+            right = self.node_x(last) + half(last)
+        return QRectF(left, 4, right - left, 84)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        p = _painter(self)
+        lit, lit_segment, color = self.lit_nodes(), None, TEXT
+        if zone := self.lit_zone():
+            lit_segment, color = HIGHLIGHTS[self.side][2], SIDE_COLORS[self.side]
+            _draw_round_rect(p, zone, 16, _color(color, 0.10), _color(color, 0.45), dashed=self.side is Side.UNCLEAR)
+
+        numbers = {spec.key: n for n, spec in enumerate(CHECKS, 1)}
+        for s, keys in enumerate(SEGMENTS):
+            x0, x1 = self.node_x(s), self.node_x(s + 1)
+            p.setPen(QPen(_color(color, 0.70) if s == lit_segment else _color("#ffffff", 0.14), 2))
+            p.drawLine(QPointF(x0 + self.NODE + 4, self.NODE_Y), QPointF(x1 - self.NODE - 4, self.NODE_Y))
+            step = 0.25 if len(keys) < 3 else 0.15
+            for i, key in enumerate(keys):
+                x = x0 + (0.5 + step * (i - (len(keys) - 1) / 2)) * (x1 - x0)
+                self._draw_number(p, QPointF(x, self.NODE_Y), numbers[key], self.marks[key])
+
+        for i, zone_name in enumerate(ZONES):
+            center = QPointF(self.node_x(i), self.NODE_Y)
+            on = zone_name in lit
+            p.setBrush(_color("#ffffff", 0.06))
+            p.setPen(QPen(_color(color, 0.75) if on else _color("#ffffff", 0.14), 1.25))
+            p.drawEllipse(center, self.NODE - 0.5, self.NODE - 0.5)
+            _draw_icon(p, zone_name, QRectF(center.x() - 10, center.y() - 10, 20, 20), QColor(color if on else TEXT2))
+            p.setPen(QColor(TEXT if on else TEXT2))
+            p.setFont(_font(self.font(), 9, SEMIBOLD if on else REGULAR))
+            p.drawText(QRectF(center.x() - 100, 56, 200, 22), Qt.AlignmentFlag.AlignCenter, self.names[i])
+
+    def _draw_number(self, p: QPainter, center: QPointF, number: int, mark: str) -> None:
+        if mark:
+            p.setPen(Qt.PenStyle.NoPen)
+            if mark in ("running", Status.WARN, Status.FAIL):
+                p.setBrush(_color(MARK_COLORS[mark], 0.25))
+                p.drawEllipse(center, 12, 12)
+            p.setBrush(QColor(MARK_COLORS[mark]))
+        else:
+            p.setPen(QPen(_color("#ffffff", 0.16), 1))
+            p.setBrush(QColor(SOLID))
+        p.drawEllipse(center, 8, 8)
+        p.setPen(QColor(BG if mark else TEXT3))
+        p.setFont(_font(self.font(), 7.125, EXTRABOLD))  # 9.5 px
+        p.drawText(QRectF(center.x() - 10, center.y() - 10, 20, 20), Qt.AlignmentFlag.AlignCenter, str(number))
+
+
+class RouteCard(QFrame):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("glass")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 14, 18, 10)
+        lay.setSpacing(8)
+        header = QHBoxLayout()
+        self.title = _label("cardTitle", 10.5, SEMIBOLD)
+        self.title.setMinimumHeight(28)  # the chip's, so the card keeps its height when it comes
+        self.chip = Pill(8.25, BOLD, (12, 5), micro=True)
+        header.addWidget(self.title, 1)
+        header.addWidget(self.chip)
+        lay.addLayout(header)
+        self.strip = RouteStrip()
+        lay.addWidget(self.strip)
+
+    def show_marks(self, marks: dict[str, str], side: Side | None) -> None:
+        self.title.setText(t("gui.route_title"))
+        self.strip.show_marks(marks, side)
+        if side:
+            self.chip.set_side(side, filled=False)
+        else:
+            self.chip.clear()
+        self.chip.setVisible(side is not None)
+
+
+# -- the checks --------------------------------------------------------------------- #
 class CheckRow(QFrame):
     def __init__(self, spec: CheckSpec, index: int) -> None:
         super().__init__()
-        self.setObjectName("card")
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(16, 12, 16, 12)
-        outer.setSpacing(4)
-
-        top = QHBoxLayout()
-        top.setSpacing(12)
-        self.dot = QLabel()
-        self.dot.setFixedSize(12, 12)
-        top.addWidget(self.dot, 0, Qt.AlignmentFlag.AlignVCenter)
-
-        text_col = QVBoxLayout()
-        text_col.setSpacing(2)
-        self.title = QLabel()  # the texts come from retranslate(), the one place that sets them
-        self.title.setObjectName("rowTitle")
-        self.summary = QLabel()
-        self.summary.setObjectName("muted")
-        self.summary.setTextFormat(Qt.TextFormat.PlainText)  # shows text from Valve's API: never as HTML
-        self.summary.setWordWrap(True)
-        text_col.addWidget(self.title)
-        text_col.addWidget(self.summary)
-        top.addLayout(text_col, 1)
-
-        self.state = QLabel()
-        self.state.setObjectName("muted")
-        self.state.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        top.addWidget(self.state)
-        outer.addLayout(top)
-
-        self.toggle = QPushButton()
-        self.toggle.setObjectName("link")
-        self.toggle.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.toggle.clicked.connect(self._toggle_details)
-        self.toggle.hide()
-        self.details = QLabel()
-        self.details.setObjectName("details")
-        self.details.setTextFormat(Qt.TextFormat.PlainText)
-        self.details.setWordWrap(True)
-        self.details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.details.hide()
-        detail_box = QVBoxLayout()
-        detail_box.setContentsMargins(24, 0, 0, 0)
-        detail_box.setSpacing(2)
-        detail_box.addWidget(self.toggle, 0, Qt.AlignmentFlag.AlignLeft)
-        detail_box.addWidget(self.details)
-        outer.addLayout(detail_box)
-
         self.spec = spec
-        self.index = index
         self.running = False
         self.result: CheckResult | None = None
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(12, 11, 12, 11)
+        lay.setSpacing(14 - LINK_PAD)
+        self.badge = _label("badge", 11, BOLD, digits=True)
+        self.badge.setText(str(index))
+        self.badge.setFixedSize(38, 38)
+        self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignTop)
+
+        text_col = QVBoxLayout()
+        text_col.setSpacing(1)
+        self.title = _label("rowTitle", 10.5, SEMIBOLD)  # the texts come from retranslate(), which alone sets them
+        self.summary = _label("muted", 9.5, wrap=True)
+        self.toggle = Button("link", 9, REGULAR)
+        self.toggle.clicked.connect(self._toggle_details)
+        self.details = _label("details", 9, wrap=True, digits=True)
+        self.details.setContentsMargins(13, 9, 13, 9)
+        self.details.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.title.setContentsMargins(LINK_PAD, 0, 0, 0)
+        self.summary.setContentsMargins(LINK_PAD, 0, 0, 1)
+        text_col.addWidget(self.title)
+        text_col.addWidget(self.summary)
+        text_col.addWidget(self.toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        text_col.addWidget(self.details)
+        text_col.addStretch(1)
+        lay.addLayout(text_col, 1)
+
+        state_col = QVBoxLayout()
+        state_col.setSpacing(4)
+        self.state = Pill(9, SEMIBOLD, (9, 3), dot=True)
+        self.latency = _label("faint", 9, digits=True)
+        state_col.addWidget(self.state, 0, Qt.AlignmentFlag.AlignRight)
+        state_col.addWidget(self.latency, 0, Qt.AlignmentFlag.AlignRight)
+        state_col.addStretch(1)
+        lay.addLayout(state_col)
         self.set_pending()
 
     def set_pending(self) -> None:
         self.running = False
         self.result = None
-        self.dot.setStyleSheet(_dot("#3a3f48"))
-        self.state.setStyleSheet("")
         self.toggle.hide()
         self.details.hide()
         self.details.clear()  # no last run's lines left behind, in its language, under a result without details
+        self._show_mark()
         self.retranslate()
 
     def set_running(self) -> None:
         self.running = True
-        self.dot.setStyleSheet(_dot(RUNNING))
-        self.state.setStyleSheet(f"color: {RUNNING};")
+        self._show_mark()
         self.retranslate()
 
     def set_result(self, res: CheckResult) -> None:
         self.running = False
         self.result = res
-        color = STATUS_COLORS[res.status]
-        self.dot.setStyleSheet(_dot(color))
-        self.state.setStyleSheet(f"color: {color}; font-weight: 600;")
         # Open the details of problems right away.
         self.details.setVisible(bool(res.details) and res.status in (Status.WARN, Status.FAIL))
         self.toggle.setVisible(bool(res.details))
+        self._show_mark()
         self.retranslate()
+
+    @property
+    def mark(self) -> str:
+        """The check's state as the ring and the route show it too (`MARK_COLORS`)."""
+        return self.result.status if self.result else "running" if self.running else ""
+
+    def _show_mark(self) -> None:
+        color = MARK_COLORS[self.mark] if self.mark else None
+        fill, border = (_rgba(color, 0.16), _rgba(color, 0.42)) if color else (_white(0.05), _white(0.09))
+        self.badge.setStyleSheet(f"color: {color or TEXT3}; background: {fill}; border: 1px solid {border};"
+                                 " border-radius: 11px;")
+        if color:
+            self.state.set_status(color)
+        self.state.setVisible(bool(color))
+        self.update()
 
     def retranslate(self) -> None:
         """Every text in the current language. The result may have been made in another one (a run finished
         before a switch, or one made mid-run while the user switched), so its texts go through `render()`; the
         state word and the toggle are plain `t()` words, looked up again from the status and the toggle."""
         res = self.result
-        self.title.setText(f"{self.index}. {self.spec.title}")
-        self.summary.setText(render(res.summary) if res else self.spec.hint)
-        if res:
-            self.state.setText(t(f"status.{res.status}"))
-        else:
-            self.state.setText(t("status.running") if self.running else "")
+        self.title.setText(self.spec.title)
+        hint = f"{self.spec.hint}…" if self.running else self.spec.hint
+        self.summary.setText(render(res.summary) if res else hint)
+        self.state.setText(t(f"status.{self.mark}") if self.mark else "")
+        self.latency.setText(fmt_ms(res.latency_ms) if res and res.latency_ms is not None else "")
         if res and res.details:
             self.details.setText("\n".join(render(line) for line in res.details))
         self.toggle.setText(_details_label(self.details_open()))
@@ -213,69 +981,233 @@ class CheckRow(QFrame):
         self.details.setVisible(not self.details_open())
         self.toggle.setText(_details_label(self.details_open()))
 
+    def paintEvent(self, event: QPaintEvent) -> None:
+        p = _painter(self)
+        p.fillRect(QRectF(0, 0, self.width(), 1), _color("#ffffff", 0.06))  # the line above each row
+        if self.running:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(_color(RUNNING, 0.07))
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(0, 1, 0, 0), 12, 12)
 
-class VerdictCard(QFrame):
+
+class ChecksCard(QFrame):
     def __init__(self) -> None:
         super().__init__()
-        self.setObjectName("card")
+        self.setObjectName("glass")
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(20, 18, 20, 18)
-        lay.setSpacing(8)
-        self.chip = QLabel()
-        self.chip.setAlignment(Qt.AlignmentFlag.AlignLeft)
-        self.headline = QLabel()
-        self.headline.setObjectName("headline")
-        self.headline.setTextFormat(Qt.TextFormat.PlainText)
-        self.headline.setWordWrap(True)
-        self.explanation = QLabel()
-        self.explanation.setTextFormat(Qt.TextFormat.PlainText)
-        self.explanation.setWordWrap(True)
-        self.advice_title = QLabel()  # set by retranslate(), like every text of the card
-        self.advice_title.setObjectName("rowTitle")
-        self.advice = QLabel()
-        self.advice.setWordWrap(True)
-        self.advice.setTextFormat(Qt.TextFormat.RichText)
-        for w in (self.chip, self.headline, self.explanation, self.advice_title, self.advice):
-            lay.addWidget(w, 0, Qt.AlignmentFlag.AlignLeft if w is self.chip else Qt.AlignmentFlag(0))
+        lay.setContentsMargins(6, 0, 6, 8)
+        lay.setSpacing(0)
+        header = QHBoxLayout()
+        header.setContentsMargins(12, 13, 12, 9)
+        self.title = _label("cardTitle", 10.5, SEMIBOLD)
+        count = Pill(8.25, MEDIUM, (8, 2))
+        count.setText(str(len(CHECKS)))
+        count.set_colors(TEXT2, _color("#ffffff", 0.07), QColor(Qt.GlobalColor.transparent))
+        header.addWidget(self.title, 1)
+        header.addWidget(count)
+        lay.addLayout(header)
+        self.rows: dict[str, CheckRow] = {}
+        for i, spec in enumerate(CHECKS, 1):
+            self.rows[spec.key] = CheckRow(spec, i)
+            lay.addWidget(self.rows[spec.key])
+
+    def retranslate(self) -> None:
+        self.title.setText(t("gui.checks_title"))
+        for row in self.rows.values():
+            row.retranslate()
+
+
+# -- the verdict ---------------------------------------------------------------------- #
+class Advice(QWidget):
+    def __init__(self, number: int) -> None:
+        super().__init__()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(11)
+        self.number = _label("adviceNumber", 8.25, BOLD)
+        self.number.setText(str(number))
+        self.number.setFixedSize(22, 22)
+        self.number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.text = _label("advice", 10, wrap=True)
+        self.text.setContentsMargins(0, 1, 0, 0)  # the first line level with the number
+        lay.addWidget(self.number, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addWidget(self.text, 1)
+
+
+def _draw_server_tile(p: QPainter, rect: QRectF) -> None:
+    _draw_round_rect(p, rect, 20, _color("#ffffff", 0.06), _color("#ffffff", 0.09))
+    _draw_icon(p, "valve", rect.adjusted(18, 18, -18, -18), QColor(TEXT3))
+
+
+class VerdictCard(QFrame):
+    """The answer, always in sight: until there is one, a hint and the possible answers. The buttons stay at the
+    bottom; a long text scrolls above them."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("verdict")
         self.verdict: Verdict | None = None
-        self.retranslate()
-        self.hide()
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(22, 20, 22, 20)
+        self.lay.setSpacing(0)
+
+        header = QHBoxLayout()
+        self.title = _label("muted", 8.25, BOLD, micro=True)
+        self.title.setMinimumHeight(28)  # the chip's
+        self.chip = Pill(8.25, BOLD, (12, 5), micro=True)
+        header.addWidget(self.title, 1)
+        header.addWidget(self.chip)
+        self.lay.addLayout(header)
+        self.lay.addSpacing(8)
+
+        self.scroll = Scroll(gap=0)
+        self.lay.addWidget(self.scroll, 1)
+        self.body = QWidget()
+        body = QVBoxLayout(self.body)
+        body.setContentsMargins(0, 0, 0, 0)
+        self.placeholder, self.answer = QWidget(), QWidget()
+        self._fill_placeholder()
+        self._fill_answer()
+        body.addWidget(self.placeholder, 1)
+        body.addWidget(self.answer, 1)
+        self.scroll.set_content(self.body)
+        self.inline = False
+
+        line = QFrame()
+        line.setObjectName("line")
+        line.setFixedHeight(1)
+        self.lay.addSpacing(12)
+        self.lay.addWidget(line)
+        self.lay.addSpacing(14)
+        self.copy_btn = PrimaryButton()
+        self.copy_btn.setEnabled(False)
+        self.steamstat_btn = Button("ghost", 10, MEDIUM, 36)
+        self.steamstat_btn.setText("steamstat.us")
+        self.isdown_btn = Button("ghost", 10, MEDIUM, 36)
+        links = QHBoxLayout()
+        links.setSpacing(8)
+        for button in (self.steamstat_btn, self.isdown_btn):
+            _set_button_icon(button, "out", TEXT3, after=True)
+            links.addWidget(button, 1)
+        self.lay.addWidget(self.copy_btn)
+        self.lay.addSpacing(10)
+        self.lay.addLayout(links)
+        self.clear()
+
+    def _fill_placeholder(self) -> None:
+        lay = QVBoxLayout(self.placeholder)
+        lay.setContentsMargins(0, 12, 0, 12)
+        lay.setSpacing(0)
+        center = Qt.AlignmentFlag.AlignHCenter
+        self.hint = _label("muted", 10, wrap=True)
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.outcomes = _label("muted", 8.25, BOLD, micro=True)
+        lay.addStretch(1)
+        lay.addWidget(Painted(64, _draw_server_tile), 0, center)
+        lay.addSpacing(16)
+        lay.addWidget(self.hint)
+        lay.addSpacing(22)
+        lay.addWidget(self.outcomes, 0, center)
+        self.outcome_chips: dict[Side, Pill] = {}
+        for pair in ((Side.YOU, Side.ISP), (Side.VALVE, Side.PC)):
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            row.addStretch(1)
+            for side in pair:
+                self.outcome_chips[side] = Pill(8.25, BOLD, (11, 5), micro=True)
+                row.addWidget(self.outcome_chips[side])
+            row.addStretch(1)
+            lay.addSpacing(10)
+            lay.addLayout(row)
+        lay.addStretch(1)
+
+    def _fill_answer(self) -> None:
+        lay = QVBoxLayout(self.answer)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.headline = _label("headline", 15, BOLD, wrap=True)
+        self.explanation = _label("explanation", 10, wrap=True)
+        self.advice_title = _label("cardTitle", 10.5, SEMIBOLD)
+        self.advice: list[Advice] = []  # as many rows as the longest verdict so far needed; the spare ones are hidden
+        self.advice_lay = QVBoxLayout()
+        self.advice_lay.setSpacing(10)
+        lay.addWidget(self.headline)
+        lay.addSpacing(10)
+        lay.addWidget(self.explanation)
+        lay.addSpacing(18)
+        lay.addWidget(self.advice_title)
+        lay.addSpacing(10)
+        lay.addLayout(self.advice_lay)
+        lay.addStretch(1)
+
+    def set_inline(self, inline: bool) -> None:
+        """In the one-column window the card is part of the scrolled column, as tall as its text: no second scroll
+        area inside the first."""
+        if inline == self.inline:
+            return
+        self.inline = inline
+        if inline:
+            self.scroll.takeWidget()
+            self.body.layout().setContentsMargins(0, 0, 0, 0)
+            self.lay.insertWidget(self.lay.indexOf(self.scroll), self.body)
+            self.body.show()
+        else:
+            self.lay.removeWidget(self.body)
+            self.scroll.set_content(self.body)
+        self.scroll.setVisible(not inline)
 
     def show_verdict(self, verdict: Verdict) -> None:
-        self.verdict = verdict
-        color = SIDE_COLORS[verdict.side]
-        self.setStyleSheet(
-            f"QFrame#card {{ background: {CARD}; border: 2px solid {color}; border-radius: 10px; }}"
-        )
-        self.chip.setStyleSheet(
-            f"color: {BG}; background: {color}; border-radius: 4px; padding: 3px 9px;"
-            " font-size: 8.5pt; font-weight: 700;"
-        )
-        self.retranslate()
-        self.show()
+        self._show(verdict)
 
     def clear(self) -> None:
-        self.verdict = None
-        self.hide()
+        self._show(None)
+
+    def _show(self, verdict: Verdict | None) -> None:
+        self.verdict = verdict
+        border = f"QFrame#verdict {{ border-color: {_rgba(SIDE_COLORS[verdict.side], 0.45)}; }}" if verdict else ""
+        self.setStyleSheet(border)
+        self.chip.setVisible(verdict is not None)
+        self.answer.setVisible(verdict is not None)
+        self.placeholder.setVisible(verdict is None)
+        self.scroll.verticalScrollBar().setValue(0)
+        self.retranslate()
+        self.update()
 
     def retranslate(self) -> None:
         """The verdict in the current language: its texts through `render()`, the chip looked up from its side."""
+        self.title.setText(t("report.verdict"))
+        self.hint.setText(t("gui.verdict_placeholder"))
+        self.outcomes.setText(t("gui.outcomes"))
+        for side, chip in self.outcome_chips.items():
+            chip.set_side(side, filled=False)
         self.advice_title.setText(t("report.advice"))
+        self.isdown_btn.setText(t("gui.outage_reports"))
         verdict = self.verdict
-        if verdict is None:
-            return
-        self.chip.setText(t(f"side.{verdict.side}.chip"))
-        self.headline.setText(render(verdict.headline))
-        self.explanation.setText(render(verdict.explanation))
-        # Rendered first, escaped after: escaping first would hand render() a plain str, stuck in the run's language.
-        items = "".join(f"<li style='margin-bottom:4px'>{_html(render(a))}</li>" for a in verdict.advice)
-        self.advice.setText(f"<ol style='margin-left:-20px'>{items}</ol>")
+        if verdict:
+            self.chip.set_side(verdict.side, filled=True)
+        else:
+            self.chip.clear()
+        self.headline.setText(render(verdict.headline) if verdict else "")
+        self.explanation.setText(render(verdict.explanation) if verdict else "")
+        tips = [render(tip) for tip in verdict.advice] if verdict else []
+        while len(self.advice) < len(tips):
+            self.advice.append(Advice(len(self.advice) + 1))
+            self.advice_lay.addWidget(self.advice[-1])
+        for i, row in enumerate(self.advice):
+            row.text.setText(tips[i] if i < len(tips) else "")
+            row.setVisible(i < len(tips))
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)  # the glass
+        p = _painter(self)
+        rect = _clip_to_card(p, self)
+        if self.verdict:
+            top = QPointF(rect.left() + rect.width() / 4, -75)  # above the card: only its lower part is seen
+            _draw_glow(p, top, 1.25 * rect.width(), 170, SIDE_COLORS[self.verdict.side], 0.22)
+        _draw_button_glow(p, self.copy_btn)
 
 
-def _html(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
+# -- the window ------------------------------------------------------------------------- #
 class CheckWorker(QThread):
     check_started = Signal(str)
     check_done = Signal(object)
@@ -289,11 +1221,53 @@ class CheckWorker(QThread):
         self.all_done.emit(results, decide(results))
 
 
+class TopBar(QFrame):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("topbar")
+        self.setFixedHeight(52)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(15, 0, 8, 0)
+        lay.setSpacing(0)
+        icon = app_icon()
+        title = _label("title", 13, BOLD)
+        title.setText(APP_NAME)
+        self.version = Pill(8.25, MEDIUM, (9, 3))
+        self.version.setText(f"v{__version__}")
+        self.version.set_colors(TEXT2, _color("#ffffff", 0.06), _color("#ffffff", 0.10))
+        lay.addWidget(Painted(26, lambda p, rect: icon.paint(p, rect.toRect())))
+        lay.addSpacing(11)
+        lay.addWidget(title)
+        lay.addSpacing(11)
+        lay.addWidget(self.version)
+        lay.addStretch(1)
+        # The language switcher: each language under its own name, so a player finds theirs in any language.
+        segment = QFrame()
+        segment.setObjectName("segment")
+        segment.setFixedHeight(36)
+        languages = QHBoxLayout(segment)
+        languages.setContentsMargins(4, 4, 4, 4)
+        languages.setSpacing(2)
+        self.lang_group = QButtonGroup(self)  # exclusive: one language is chosen
+        self.lang_buttons: dict[str, QPushButton] = {}
+        for i, code in enumerate(LANGUAGES):
+            button = Button("lang", 9, SEMIBOLD, 28)
+            button.setText(LANGUAGE_LABELS[code])
+            button.setCheckable(True)
+            button.setAccessibleName(LANGUAGE_NAMES[code])
+            button.setToolTip(LANGUAGE_NAMES[code])
+            self.lang_group.addButton(button, i)
+            self.lang_buttons[code] = button
+            languages.addWidget(button)
+        lay.addWidget(segment)
+
+
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle(APP_NAME)
-        self.resize(760, 860)
+        self.setMinimumSize(WINDOW_MIN)
+        self.resize(WINDOW)
         self.worker: CheckWorker | None = None
         self.results: dict[str, CheckResult] = {}
         self.verdict: Verdict | None = None
@@ -304,91 +1278,98 @@ class MainWindow(QMainWindow):
         self.copied.setInterval(1600)
         self.copied.timeout.connect(self._show_copy_label)
 
-        content = QWidget()
-        lay = QVBoxLayout(content)
-        lay.setContentsMargins(28, 24, 28, 24)
-        lay.setSpacing(12)
-
-        header = QHBoxLayout()
-        header.setSpacing(4)
-        title = QLabel(APP_NAME)
-        title.setObjectName("title")
-        header.addWidget(title, 1)
-        # The language switcher: each language under its own name, so a player finds theirs in any language.
-        self.lang_group = QButtonGroup(self)  # exclusive: one language is chosen
-        self.lang_buttons: dict[str, QPushButton] = {}
-        for i, code in enumerate(LANGUAGES):
-            button = QPushButton(LANGUAGE_LABELS[code])
-            button.setObjectName("lang")
-            button.setCheckable(True)
-            button.setAccessibleName(LANGUAGE_NAMES[code])
-            button.setToolTip(LANGUAGE_NAMES[code])
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.lang_group.addButton(button, i)
-            self.lang_buttons[code] = button
-            header.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.lang_group.idClicked.connect(lambda i: self.switch_language(LANGUAGES[i]))
-        self.subtitle = QLabel()
-        self.subtitle.setObjectName("subtitle")
-        self.subtitle.setWordWrap(True)
-        lay.addLayout(header)
-        lay.addWidget(self.subtitle)
-        lay.addSpacing(6)
-
-        run_row = QHBoxLayout()
-        self.run_btn = QPushButton()
-        self.run_btn.setObjectName("primary")
-        self.run_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.topbar = TopBar()
+        self.lang_buttons = self.topbar.lang_buttons
+        self.topbar.lang_group.idClicked.connect(lambda i: self.switch_language(LANGUAGES[i]))
+        self.hero = HeroCard()
+        self.subtitle, self.ring = self.hero.question, self.hero.ring
+        self.run_btn, self.status_lbl = self.hero.run_btn, self.hero.status_lbl
         self.run_btn.clicked.connect(self.start)
-        run_row.addWidget(self.run_btn)
-        self.status_lbl = QLabel()
-        self.status_lbl.setObjectName("muted")
-        run_row.addWidget(self.status_lbl, 1)
-        lay.addLayout(run_row)
-
-        self.progress = QProgressBar()
-        self.progress.setRange(0, len(CHECKS))
-        self.progress.setValue(0)
-        self.progress.setTextVisible(False)
-        lay.addWidget(self.progress)
-
+        self.tiles = MetricTiles()
+        self.route = RouteCard()
+        self.checks_card = ChecksCard()
+        self.rows = self.checks_card.rows
         self.verdict_card = VerdictCard()
-        lay.addWidget(self.verdict_card)
-
-        self.rows: dict[str, CheckRow] = {}
-        for i, spec in enumerate(CHECKS, 1):
-            row = CheckRow(spec, i)
-            self.rows[spec.key] = row
-            lay.addWidget(row)
-
-        footer = QHBoxLayout()
-        footer.setSpacing(8)
-        self.copy_btn = QPushButton()
-        self.copy_btn.setEnabled(False)
+        self.copy_btn, self.isdown_btn = self.verdict_card.copy_btn, self.verdict_card.isdown_btn
         self.copy_btn.clicked.connect(self.copy_report)
-        steamstat_btn = QPushButton("steamstat.us")
-        steamstat_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(STEAMSTAT_URL)))
-        self.isdown_btn = QPushButton()
+        self.verdict_card.steamstat_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(STEAMSTAT_URL)))
         self.isdown_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ISDOWN_URL)))
-        for b in (self.copy_btn, steamstat_btn, self.isdown_btn):
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            footer.addWidget(b)
-        footer.addStretch(1)
-        version = QLabel(f"v{__version__}")
-        version.setObjectName("muted")
-        footer.addWidget(version)
-        lay.addSpacing(4)
-        lay.addLayout(footer)
-        lay.addStretch(1)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(content)
-        self.setCentralWidget(scroll)
+        content = QWidget()
+        self.column = QVBoxLayout(content)
+        self.column.setContentsMargins(0, 0, 0, 0)
+        self.column.setSpacing(CARD_GAP)
+        for card in (self.hero, self.tiles, self.route, self.checks_card):
+            self.column.addWidget(card)
+        self.column.addStretch(1)
+        self.scroll = Scroll(gap=SCROLLBAR + SCROLLBAR_GAP)
+        self.scroll.set_content(content)
+
+        backdrop = Backdrop()
+        root = QVBoxLayout(backdrop)
+        root.setContentsMargins(0, MARGIN_Y, 0, 0)
+        root.setSpacing(COLUMN_GAP)
+        top = QHBoxLayout()
+        top.setContentsMargins(MARGIN_X, 0, MARGIN_X, 0)
+        top.addWidget(self.topbar)
+        root.addLayout(top)
+        self.columns = QHBoxLayout()
+        self.columns.setSpacing(COLUMN_GAP - self.scroll.gap)  # the rest of the gap is the scroll area's own
+        self.side_column = QVBoxLayout()  # empty in a narrow window
+        self.side_column.setContentsMargins(0, 0, 0, MARGIN_Y)
+        self.columns.addWidget(self.scroll, 1)
+        self.columns.addLayout(self.side_column)
+        root.addLayout(self.columns, 1)
+        self.setCentralWidget(backdrop)
+        self.narrow: bool | None = None
+        self._arrange(False)
         self.retranslate()
         self.run_btn.setFocus()  # the one big action keeps the first focus, ahead of the switcher above it
 
-    # -- language ----------------------------------------------------------- #
+    # -- layout --------------------------------------------------------------- #
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        self._arrange(event.size().width() < TWO_COLUMNS)
+        super().resizeEvent(event)
+
+    def _arrange(self, narrow: bool) -> None:
+        """Two columns, or one with the verdict right after the hero. The same widgets move between the layouts."""
+        if narrow is self.narrow:
+            return
+        self.narrow = narrow
+        focused = self.focusWidget()
+        card, margins = self.verdict_card, self.column.contentsMargins()
+        if narrow:
+            self.side_column.removeWidget(card)
+            card.setMinimumWidth(0)
+            card.setMaximumWidth(16777215)  # QWIDGETSIZE_MAX: no fixed width any more
+            self.column.insertWidget(1, card)
+            self.columns.setContentsMargins(MARGIN_X, 0, MARGIN_X - self.scroll.gap, MARGIN_Y)
+            margins.setBottom(0)
+        else:
+            self.column.removeWidget(card)
+            card.setFixedWidth(VERDICT_WIDTH)
+            self.side_column.addWidget(card)
+            self.columns.setContentsMargins(MARGIN_X, 0, MARGIN_X, 0)  # the checks run to the window's bottom edge
+            margins.setBottom(MARGIN_Y)
+        self.column.setContentsMargins(margins)
+        card.set_inline(narrow)
+        card.show()  # Qt hides a widget that gets another parent
+        self.tiles.square = narrow
+        self.tiles.arrange()
+
+        # Tab goes as the eye does: the verdict's buttons before the checks in one column, after them in two.
+        answer = [card.scroll, self.copy_btn, card.steamstat_btn, self.isdown_btn]
+        checks = [row.toggle for row in self.rows.values()]
+        order = [*self.lang_buttons.values(), self.run_btn, *(answer + checks if narrow else checks + answer),
+                 self.scroll]
+        for first, second in pairwise(order):
+            QWidget.setTabOrder(first, second)
+        if focused is card.scroll and narrow:
+            focused = self.scroll  # the card's own scroll area is hidden now
+        if focused:
+            focused.setFocus()
+
+    # -- language ------------------------------------------------------------- #
     def switch_language(self, code: str) -> None:
         """Show the window in another language, even mid-run: the checks go on, and what they still send is shown
         in the new language too (`render()`)."""
@@ -403,24 +1384,34 @@ class MainWindow(QMainWindow):
         self.subtitle.setText(t("app.subtitle"))
         self._show_run_state()
         self._show_copy_label()
-        self.isdown_btn.setText(t("gui.outage_reports"))
-        for row in self.rows.values():
-            row.retranslate()
+        self.tiles.retranslate()
+        self.checks_card.retranslate()
         self.verdict_card.retranslate()
 
     def _show_run_state(self) -> None:
-        """The main button and the line next to it: before the first run, while one runs, after it."""
+        """The main button, the line next to it, the ring and the route: before the first run, while one runs,
+        after it."""
+        done = self.verdict is not None
         if self.running:
             self.run_btn.setText(t("gui.running"))
             self.status_lbl.setText(f"{self.current.hint}…" if self.current else "")
         else:
-            self.run_btn.setText(t("gui.run_again" if self.verdict is not None else "gui.run"))
-            self.status_lbl.setText(t("gui.ready" if self.verdict is not None else "gui.duration"))
+            self.run_btn.setText(t("gui.run_again" if done else "gui.run"))
+            self.status_lbl.setText(t("gui.ready" if done else "gui.duration"))
+        self.status_lbl.setStyleSheet(f"color: {RUNNING if self.running else TEXT2};")
+        if not done:
+            self.run_btn.setIcon(QIcon())
+        elif self.run_btn.icon().isNull():
+            _set_button_icon(self.run_btn, "again", "#ffffff")
+        marks = {key: row.mark for key, row in self.rows.items()}
+        caption = t("status.running") if self.running else t("gui.ready") if done else ""
+        self.ring.show_marks(list(marks.values()), caption)
+        self.route.show_marks(marks, self.verdict.side if self.verdict else None)
 
     def _show_copy_label(self) -> None:
         self.copy_btn.setText(f"{t('gui.copied')} ✓" if self.copied.isActive() else t("gui.copy_report"))
 
-    # -- actions ------------------------------------------------------------ #
+    # -- actions -------------------------------------------------------------- #
     def start(self) -> None:
         if self.worker and self.worker.isRunning():
             return
@@ -429,10 +1420,14 @@ class MainWindow(QMainWindow):
         self.running = True
         self.current = None
         self.verdict_card.clear()
+        self.tiles.show_results({})
         self.copy_btn.setEnabled(False)
         for row in self.rows.values():
             row.set_pending()
-        self.progress.setValue(0)
+        if self.focusWidget() is self.run_btn:  # not hasFocus(): the window may be in the background
+            # Park it on the background: from a disabled button Qt moves the focus on, as if Tab was pressed, and a
+            # window with no focus gives it to its first button, a language, when the user comes back to it.
+            self.centralWidget().setFocus()
         self.run_btn.setEnabled(False)
         self._show_run_state()
 
@@ -450,7 +1445,8 @@ class MainWindow(QMainWindow):
     def _on_done(self, res: CheckResult) -> None:
         self.results[res.key] = res
         self.rows[res.key].set_result(res)
-        self.progress.setValue(len(self.results))
+        self.tiles.show_results(self.results)
+        self._show_run_state()
 
     def _on_all_done(self, results: dict[str, CheckResult], verdict: Verdict) -> None:
         self.results = results
@@ -460,6 +1456,8 @@ class MainWindow(QMainWindow):
         self.verdict_card.show_verdict(verdict)
         self.copy_btn.setEnabled(True)
         self.run_btn.setEnabled(True)
+        if self.focusWidget() in (None, self.centralWidget()):
+            self.run_btn.setFocus()  # back where start() took it from, unless the user moved on
         self._show_run_state()
 
     def copy_report(self) -> None:
@@ -503,6 +1501,23 @@ def _own_taskbar_button() -> None:
         set_app_id(APP_NAME)
 
 
+def _dark_title_bar(win: QWidget) -> None:
+    """Windows draws the title bar: ask it for the dark one, like the window. An older Windows 10 doesn't know the
+    attribute and keeps its light bar."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    with contextlib.suppress(AttributeError, OSError):
+        dwmapi = ctypes.WinDLL("dwmapi", winmode=LOAD_LIBRARY_SEARCH_SYSTEM32)
+        set_attribute = dwmapi.DwmSetWindowAttribute
+        set_attribute.argtypes = [wintypes.HWND, wintypes.DWORD, wintypes.LPCVOID, wintypes.DWORD]
+        set_attribute.restype = ctypes.c_long  # HRESULT; a failure only leaves the light bar
+        dark = wintypes.BOOL(True)
+        set_attribute(win.winId(), DWMWA_USE_IMMERSIVE_DARK_MODE, ctypes.byref(dark), ctypes.sizeof(dark))
+
+
 def _application() -> QApplication:
     """The one QApplication, with the app's name and icon (the window, the message box and the taskbar)."""
     _own_taskbar_button()  # first: Windows wants the app ID set before the process makes any window
@@ -524,13 +1539,26 @@ def style_app(app: QApplication) -> QApplication:
     """The app's look: its font and style sheet. `run_gui()` and the Store screenshots
     (`packaging/store/make_screenshots.py`) both use it, so the screenshots show the real window."""
     if sys.platform == "win32":
-        app.setFont(QFont("Segoe UI", 10))
+        # Windows 11's font has no Armenian letters: those come from Segoe UI, the whole font on Windows 10. Not
+        # "Segoe UI Variable Text": that name has no semibold, and Qt would take the bold.
+        variable = ["Segoe UI Variable"] if "Segoe UI Variable" in QFontDatabase.families() else []
+        app.setFont(_font(QFont([*variable, "Segoe UI"]), 10))
     app.setStyleSheet(STYLE)
     return app
+
+
+def _fit_to_screen(win: QWidget) -> None:
+    """On a small or scaled-up screen (1920 × 1080 at 125 %) the whole window must fit: the verdict's buttons are at
+    its bottom."""
+    room = win.screen().availableSize() - QSize(0, 40)  # the title bar
+    win.setMinimumSize(WINDOW_MIN.boundedTo(room))
+    win.resize(WINDOW.boundedTo(room))
 
 
 def run_gui() -> int:
     app = style_app(_application())
     win = MainWindow()
+    _fit_to_screen(win)
+    _dark_title_bar(win)  # before show(), or the bar would flash white
     win.show()
     return app.exec()

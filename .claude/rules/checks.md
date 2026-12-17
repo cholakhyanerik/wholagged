@@ -94,7 +94,7 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - Its texts are `Msg` made in `decide()` (the worker thread), so the window's language switch can show a
   verdict again in another language (`add-check` has the key scheme). The phrases used inside other advice (`steamstat`, `hotspot`,
   `report_to_isp`) are built at the top of `decide()`, not at import.
-- Advice is shown as rich text (`gui.py` escapes it with `_html()`): never put Valve's text into advice.
+- Advice holds our own words only: never put Valve's text into it (the window shows it as plain text anyway).
 
 ### The router in the verdict
 - The router decides only where the trouble starts. A SKIP router (no reply, a crash) or a missing row leaves

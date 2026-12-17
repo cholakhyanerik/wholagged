@@ -29,8 +29,8 @@ surrounding code to judge each change in context. Do not edit files; you only re
    no secrets or the owner's private details in code, docs or messages.
 5. **Tests.** Every new verdict branch or check outcome has an offline scenario test with a `FakeNet` knob;
    no test touches the real network.
-6. **Design and UX.** GUI changes reuse the palette and object names in `gui.py` (`card`, `primary`,
-   `link`, `muted`, …) and keep the dark theme consistent.
+6. **Design and UX.** GUI changes reuse the palette and object names in `gui.py` (`glass`, `tile`,
+   `primary`, `ghost`, `link`, `muted`, …) and follow the Design section of `.claude/rules/gui.md`.
 7. **Languages.** User-facing strings exist in all supported UI languages (Armenian, Russian, English once
    i18n lands; until then Armenian only, matching the existing tone).
 8. **Docs.** README / CHANGELOG / TASKS.md updated when behaviour changes. New details and pitfalls go into

@@ -17,7 +17,7 @@ or lags: *is it your internet, your provider, or Valve's servers?*
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.9.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **Status:** v0.10.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
 
@@ -71,7 +71,7 @@ uv is mandatory: never `pip`, `venv`, `requirements.txt` or a bare `python` (the
 uv sync                              # install exactly what uv.lock says
 uv run wholagged                     # the window (dota-netcheck is the old alias)
 uv run wholagged --cli               # the same checks in the terminal (real network)
-uv run pytest -q                     # all tests, offline, ~1 s
+uv run pytest -q                     # all tests, offline, under a minute
 uv run ruff check                    # lint (default rules + security rules)
 uv add <pkg> / uv add --dev <pkg>    # dependencies: never hand-edit the lists in pyproject.toml
 uv tree --outdated --depth 1 --all-groups   # what is behind;  uv audit  # known vulnerabilities

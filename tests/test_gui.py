@@ -1,17 +1,25 @@
-"""The window's language switcher (WL-32), on a real `MainWindow` on Qt's offscreen platform.
+"""The window on Qt's offscreen platform: the language switcher (WL-32) and the Dark Glass design (WL-142: the ring,
+the metric tiles, the route, the verdict's placeholder, the two layouts, the focus, the title bar).
 
 The checks run on FakeNet in the test's thread and their results are handed to the window's slots, as the
-worker's signals would: no thread and no network. Windows only for now: on the Linux runner Qt needs system
-libraries (`libegl1`, `libxkbcommon0`) that CI doesn't install yet (WL-92).
+worker's signals would: no thread and no network. The app has its real style and fonts, so sizes mean something.
+Windows only for now: on the Linux runner Qt needs system libraries (`libegl1`, `libxkbcommon0`) that CI doesn't
+install yet (WL-92).
 """
 
 from __future__ import annotations
 
+import ctypes
 import importlib.util
+import math
+import os
 import re
 import sys
 from collections import Counter
+from ctypes import wintypes
+from itertools import pairwise
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -20,23 +28,44 @@ if sys.platform != "win32":
 
 QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, QSize, Qt
+from PySide6.QtGui import QFontDatabase, QFontMetricsF, QGuiApplication
+from PySide6.QtTest import QTest
 
 from wholagged import APP_NAME, checks, gui, i18n, verdict
 from wholagged.locales import LANGUAGE_LABELS, LANGUAGE_NAMES
 from wholagged.locales.en import MESSAGES as EN
 from wholagged.locales.hy import MESSAGES as HY
-from wholagged.models import Status
+from wholagged.locales.ru import MESSAGES as RU
+from wholagged.models import CheckResult, Side, Status, Verdict
 
 from fakes import FakeNet
 
 ARMENIAN = re.compile(r"[Ա-և]")
+MESSAGES = {"hy": HY, "ru": RU, "en": EN}
+KEYS = [spec.key for spec in checks.CHECKS]
+FONTS = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
 
 
 @pytest.fixture(scope="module")
 def qapp():
     # The platform as an argument, not QT_QPA_PLATFORM: the environment of the other tests stays as it was.
-    return QtWidgets.QApplication.instance() or QtWidgets.QApplication(["pytest", "-platform", "offscreen"])
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["pytest", "-platform", "offscreen"])
+    font, style = app.font(), app.styleSheet()
+    # The offscreen platform has no fonts. Only the window's own are loaded, not the whole folder (QT_QPA_FONTDIR);
+    # one this Windows doesn't have is skipped.
+    for name in ("segoeui.ttf", "seguisb.ttf", "segoeuib.ttf", "SegUIVar.ttf"):
+        QFontDatabase.addApplicationFont(str(FONTS / name))
+    yield gui.style_app(app)
+    app.setStyleSheet(style)
+    app.setFont(font)
+    QFontDatabase.removeAllApplicationFonts()
+
+
+def _delete(win: gui.MainWindow) -> None:
+    win.close()
+    win.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)  # no event loop runs here to do it
 
 
 @pytest.fixture(autouse=True)
@@ -50,8 +79,7 @@ def window(qapp, monkeypatch):
     monkeypatch.setattr(gui.CheckWorker, "start", lambda self: None)  # start() sets the window up, runs nothing
     win = gui.MainWindow()
     yield win
-    win.close()
-    win.deleteLater()
+    _delete(win)
 
 
 @pytest.fixture
@@ -60,11 +88,12 @@ def net(monkeypatch):
 
 
 def _texts(win: gui.MainWindow) -> list[str]:
-    """Every label's and button's text, shown or not, but the switcher's: its names stay the same."""
+    """Every label's and button's text, shown or not, and what the ring and the route paint; not the switcher's:
+    its names stay the same."""
     switcher = set(win.lang_buttons.values())
     labels = [label.text() for label in win.findChildren(QtWidgets.QLabel)]
     buttons = [button.text() for button in win.findChildren(QtWidgets.QPushButton) if button not in switcher]
-    return [text for text in labels + buttons if text]
+    return [text for text in labels + buttons + win.ring.texts() + win.route.strip.texts() if text]
 
 
 def _armenian(win: gui.MainWindow) -> list[str]:
@@ -80,8 +109,29 @@ def _finish(win: gui.MainWindow, results, made) -> None:
     win._on_all_done(results, made)
 
 
+def _run(win: gui.MainWindow) -> Verdict:
+    """A whole run on the `net` fixture's network, shown in the window."""
+    results = checks.run_checks()
+    made = verdict.decide(results)
+    _finish(win, results, made)
+    return made
+
+
 def _switch(win: gui.MainWindow, code: str) -> None:
     win.lang_buttons[code].click()  # through the button group, as a click does
+
+
+def _show(win: gui.MainWindow, width: int = 1200, height: int = 860) -> None:
+    win.resize(width, height)
+    win.show()
+    for _ in range(6):  # a wrapped label's height depends on its width: nested layouts need a few rounds
+        QCoreApplication.processEvents()
+
+
+def _color(label) -> str:
+    """The text colour a label is drawn in, from the style sheets."""
+    label.ensurePolished()
+    return label.palette().windowText().color().name()
 
 
 def test_switcher_names_each_language_in_itself_in_the_apps_order(window):
@@ -101,7 +151,7 @@ def test_window_starts_in_the_language_set_before_it(qapp, monkeypatch):
     assert [b.isChecked() for b in win.lang_buttons.values()] == [False, False, True]
     assert (win.run_btn.text(), win.status_lbl.text()) == (EN["gui.run"], EN["gui.duration"])
     assert _armenian(win) == []
-    win.deleteLater()
+    _delete(win)
 
 
 def test_switching_before_a_run_changes_every_label(window):
@@ -115,8 +165,8 @@ def test_switching_before_a_run_changes_every_label(window):
     assert window.verdict_card.advice_title.text() == EN["report.advice"]
     for i, spec in enumerate(checks.CHECKS, 1):
         row = window.rows[spec.key]
-        assert row.title.text() == f"{i}. {EN[spec.title_key]}"
-        assert (row.summary.text(), row.state.text()) == (EN[spec.hint_key], "")
+        assert (row.badge.text(), row.title.text()) == (str(i), EN[spec.title_key])
+        assert (row.summary.text(), row.state.text(), row.latency.text()) == (EN[spec.hint_key], "", "")
     assert _armenian(window) == []
 
 
@@ -152,6 +202,7 @@ def test_finished_run_is_shown_again_in_the_new_language_and_back(window, net, b
         res, row = results[spec.key], window.rows[spec.key]
         assert row.summary.text() == i18n.render(res.summary) != res.summary
         assert row.state.text() == EN[f"status.{res.status}"]
+        assert row.latency.text() == ("" if res.latency_ms is None else checks.fmt_ms(res.latency_ms))
         if res.details:
             assert row.details.text() == "\n".join(i18n.render(line) for line in res.details)
             is_open = res.status in (Status.WARN, Status.FAIL)  # problems stay open, the rest stays closed
@@ -161,7 +212,9 @@ def test_finished_run_is_shown_again_in_the_new_language_and_back(window, net, b
     assert card.chip.text() == EN[f"side.{made.side}.chip"]
     assert card.headline.text() == i18n.render(made.headline)
     assert card.explanation.text() == i18n.render(made.explanation)
-    assert all(gui._html(i18n.render(tip)) in card.advice.text() for tip in made.advice)
+    assert [(row.number.text(), row.text.text()) for row in card.advice if not row.isHidden()] == [
+        (str(n), i18n.render(tip)) for n, tip in enumerate(made.advice, 1)
+    ]
     assert (window.run_btn.text(), window.status_lbl.text()) == (EN["gui.run_again"], EN["gui.ready"])
 
     _switch(window, "hy")
@@ -195,6 +248,7 @@ def test_results_made_before_a_switch_mid_run_are_shown_in_the_new_language(wind
     assert (window.run_btn.text(), window.status_lbl.text()) == (EN["gui.running"], f"{EN[first.hint_key]}…")
     assert not window.run_btn.isEnabled()
     assert window.rows[first.key].state.text() == EN["status.running"]
+    assert window.rows[first.key].summary.text() == f"{EN[first.hint_key]}…"
     window._on_done(results[first.key])
     for spec in rest:
         window._on_started(spec.key)
@@ -228,10 +282,15 @@ def test_a_new_run_starts_clean_in_the_language_shown(window, net):
     _finish(window, results, verdict.decide(results))
     _switch(window, "en")
     window.start()
-    assert window.verdict_card.isHidden() and window.verdict_card.verdict is None
+    card = window.verdict_card
+    assert card.verdict is None and not card.isHidden()
+    assert card.answer.isHidden() and card.chip.isHidden() and not card.placeholder.isHidden()
+    assert card.headline.text() == card.explanation.text() == card.chip.text() == ""  # nothing of the last run left
+    assert all(row.isHidden() and row.text.text() == "" for row in card.advice)
     for spec in checks.CHECKS:
         row = window.rows[spec.key]
         assert (row.summary.text(), row.state.text(), row.details.text()) == (EN[spec.hint_key], "", "")
+        assert row.latency.text() == ""
         assert row.toggle.isHidden()
     assert (window.run_btn.text(), window.status_lbl.text()) == (EN["gui.running"], "")
 
@@ -253,3 +312,426 @@ def test_the_store_screenshot_texts_are_what_the_window_shows(window, monkeypatc
     results, made = shots._run(monkeypatch, shots.SCENARIOS[scenario])
     _finish(window, results, made)
     assert Counter(shots._widget_texts(window)) == Counter(shots._texts(results, made))
+
+
+# --- the Dark Glass design (WL-142) ---------------------------------------------------------------
+
+
+def test_no_label_reads_markup_and_spare_advice_is_hidden_and_empty(window):
+    tips = [f"<b>{n}</b>" for n in range(1, 8)]  # as Valve's answer could put into a text
+    window._on_all_done({}, Verdict(Side.ISP, "<h1>h</h1>", "<i>e</i>", tips))
+    assert [row.text.text() for row in window.verdict_card.advice] == tips
+    window._on_all_done({}, Verdict(Side.PC, "h", "e", tips[:2]))
+    rows = window.verdict_card.advice
+    assert [row.number.text() for row in rows] == list("1234567")
+    assert [(row.isHidden(), row.text.text()) for row in rows] == [(False, tips[0]), (False, tips[1])] + [(True, "")] * 5
+    formats = {label.textFormat() for label in window.findChildren(QtWidgets.QLabel)}
+    assert formats == {Qt.TextFormat.PlainText}
+
+
+# The ring
+
+
+def test_ring_counts_the_finished_checks_and_marks_the_running_one(window, net):
+    net.internet = False  # ok, fail, then skipped checks
+    results = checks.run_checks()
+    ring = window.ring
+    assert (ring.marks, ring.texts()) == ([""] * 7, ["0/7"])  # before the first run: no caption
+
+    window.start()
+    for key in KEYS[:3]:
+        window._on_started(key)
+        window._on_done(results[key])
+    assert ring.texts() == ["3/7", HY["status.running"]]
+    window._on_started(KEYS[3])
+    marks = [*(results[key].status for key in KEYS[:3]), "running", "", "", ""]
+    assert (ring.marks, ring.texts()) == (marks, ["3/7", HY["status.running"]])  # the running one doesn't count
+    assert marks[:3] == [Status.OK, Status.FAIL, Status.SKIP]
+    assert window.route.strip.marks == dict(zip(KEYS, marks, strict=True))  # the route shows the same
+    assert "3/7" in ring.accessibleName() and HY["gui.checks_title"] in ring.accessibleName()
+
+    _finish(window, results, verdict.decide(results))
+    assert (ring.marks, ring.texts()) == ([results[key].status for key in KEYS], ["7/7", HY["gui.ready"]])
+    window.start()
+    assert (ring.marks, ring.texts()) == ([""] * 7, ["0/7", HY["status.running"]])
+
+
+@pytest.mark.parametrize("status", Status)
+def test_row_mark_is_its_status(window, status):
+    row = window.rows["dns"]
+    assert row.mark == ""
+    row.set_running()
+    assert row.mark == "running"
+    row.set_result(CheckResult("dns", status, "done"))
+    assert row.mark == status and gui.MARK_COLORS[row.mark] == gui.STATUS_COLORS[status]
+    assert _color(row.badge) == _color(row.state) == gui.STATUS_COLORS[status]
+
+
+def test_each_ring_arc_is_painted_in_the_colour_of_its_check(window):
+    marks = [Status.OK, Status.WARN, Status.FAIL, Status.SKIP, "running", "", Status.OK]
+    window.ring.show_marks(marks, "")
+    image = window.ring.grab().toImage()
+    for i, mark in enumerate(marks):
+        angle = math.radians((i + 0.5) * 360 / 7)  # the arc's middle, clockwise from 12 o'clock
+        painted = image.pixelColor(int(64 + 52 * math.sin(angle)), int(64 - 52 * math.cos(angle))).name()
+        if mark:
+            assert painted == (gui.RUNNING if mark == "running" else gui.STATUS_COLORS[mark]), (i, mark)
+        else:
+            assert painted not in gui.MARK_COLORS.values(), i
+
+
+# The metric tiles: what a run breaks → the tiles that aren't a plain OK, with their status
+OK, WARN, SKIP = Status.OK, Status.WARN, Status.SKIP
+RELAY_TILES = {"valve": "best_ms", "loss": "loss", "jitter": "jitter"}
+TILE_RUNS = {
+    "all-ok": ({}, {}),
+    "lossy": ({"loss_every": 3}, {"loss": WARN}),
+    "high-ping": ({"relay_extra_ms": 140.0}, {"valve": WARN}),
+    "jittery": ({"relay_jitter_ms": 40.0}, {"jitter": WARN}),
+    # The check flags the loss alone, its first problem: the ping and the jitter are bad all the same.
+    "lossy-slow-jittery": ({"loss_every": 3, "relay_extra_ms": 140.0, "relay_jitter_ms": 80.0},
+                           dict.fromkeys(RELAY_TILES, WARN)),
+    "router-lossy": ({"router_loss_every": 4}, {"router": WARN}),
+    "router-slow": ({"router_extra_ms": 60.0}, {"router": WARN}),
+    "router-silent": ({"router_ok": False}, {"router": SKIP}),
+    "no-router": ({"gateway": None}, {"router": SKIP}),
+    "icmp-blocked": ({"relays_ok": False, "control_ok": False}, dict.fromkeys(RELAY_TILES, SKIP)),
+    "no-route-to-relays": ({"relays_ok": False}, dict.fromkeys(RELAY_TILES, WARN)),  # a warning without numbers
+    "no-internet": ({"internet": False}, dict.fromkeys(RELAY_TILES, SKIP)),
+}
+NO_NUMBERS = {"router-silent", "no-router", "icmp-blocked", "no-route-to-relays", "no-internet"}
+
+
+@pytest.mark.parametrize("run", TILE_RUNS)
+def test_tiles_show_what_the_checks_measured(window, net, run):
+    knobs, odd = TILE_RUNS[run]
+    for knob, value in knobs.items():
+        setattr(net, knob, value)
+    results = checks.run_checks()
+    relays = results["relays"].data
+    expected = {"router": (gui.NO_VALUE, OK), **dict.fromkeys(RELAY_TILES, (gui.NO_VALUE, OK))}
+    if results["gateway"].latency_ms is not None:
+        expected["router"] = (checks.fmt_ms(results["gateway"].latency_ms), OK)
+    if "best_ms" in relays:
+        expected |= {"valve": (checks.fmt_ms(relays["best_ms"]), OK), "loss": (f"{relays['loss']:.0f}%", OK),
+                     "jitter": (checks.fmt_ms(relays["jitter"]), OK)}
+    expected |= {tile: (expected[tile][0], status) for tile, status in odd.items()}
+    assert gui.metrics(results) == expected
+    empty = {tile for tile, (value, _) in expected.items() if value == "—"}
+    assert empty == (set(odd) if run in NO_NUMBERS else set())
+
+    _finish(window, results, verdict.decide(results))
+    for name, (value, status) in expected.items():
+        tile = window.tiles.tiles[name]
+        assert (tile.value.text(), tile.status) == (value, status)
+        color = gui.TEXT3 if value == "—" else gui.STATUS_COLORS[WARN] if status is WARN else gui.TEXT
+        assert _color(tile.value) == color, name
+
+
+def test_tiles_fill_in_as_results_arrive_and_a_new_run_empties_them(window, net):
+    def shown() -> list[str]:
+        return [tile.value.text() for tile in window.tiles.tiles.values()]
+
+    results = checks.run_checks()
+    assert shown() == ["—"] * 4
+    window.start()
+    window._on_done(results["gateway"])
+    assert shown() == ["2 ms", "—", "—", "—"]
+    for key in KEYS[1:]:
+        window._on_done(results[key])
+    assert shown() == ["2 ms", "47 ms", "0%", "<1 ms"]
+    window.start()
+    assert shown() == ["—"] * 4
+    assert all(tile.status is None for tile in window.tiles.tiles.values())
+
+
+def test_catalogues_name_exactly_the_windows_zones_and_tiles():
+    # The other half, without Qt, is in test_i18n.py: these keys are built at run time.
+    for prefix, names in (("gui.zone.", gui.ZONES), ("gui.metric.", gui.metrics({}))):
+        assert {key.removeprefix(prefix) for key in HY if key.startswith(prefix)} == set(names)
+
+
+# The route
+LIT = {
+    Side.PC: ["pc"],
+    Side.YOU: ["pc", "home"],
+    Side.ISP: ["isp"],
+    Side.VALVE: ["valve"],
+    Side.UNCLEAR: ["isp", "valve"],
+}
+
+
+def test_route_has_every_check_once_in_order_and_a_highlight_for_every_side():
+    assert [key for segment in gui.SEGMENTS for key in segment] == KEYS
+    assert len(gui.SEGMENTS) == len(gui.ZONES) - 1
+    assert gui.HIGHLIGHTS.keys() == LIT.keys() == gui.SIDE_COLORS.keys() == set(Side)
+
+
+@pytest.mark.parametrize("side", Side)
+def test_route_lights_up_the_verdicts_side_only(window, side):
+    strip, chip = window.route.strip, window.route.chip
+
+    def dark() -> bool:
+        return (strip.lit_nodes(), strip.lit_zone(), chip.isHidden(), chip.text()) == ([], None, True, "")
+
+    assert dark()
+    window._on_all_done({}, Verdict(side, "h", "e", ["a"]))
+    assert strip.lit_nodes() == LIT[side]
+    for size in ((1200, 860), (760, 640)):
+        _show(window, *size)
+        for language, messages in MESSAGES.items():  # the zone is as wide as its names
+            _switch(window, language)
+            zone = strip.lit_zone()
+            centers = {name: QPointF(strip.node_x(i), strip.NODE_Y) for i, name in enumerate(gui.ZONES)}
+            assert [name for name, center in centers.items() if zone.contains(center)] == LIT[side]
+            assert QRectF(strip.rect()).contains(zone), (size, language)
+            assert chip.isVisible() and chip.text() == messages[f"side.{side}.chip"]
+            assert strip.accessibleName() == f"{messages['gui.route_title']}: {messages[f'side.{side}.chip']}"
+    window.start()
+    assert dark() and strip.accessibleName() == EN["gui.route_title"]
+
+
+# The verdict's placeholder
+
+
+@pytest.mark.parametrize("ran_before", [False, True], ids=["first-start", "second-run"])
+def test_verdict_card_shows_the_placeholder_until_there_is_a_verdict(window, net, ran_before):
+    _show(window)
+    card = window.verdict_card
+    if ran_before:
+        _run(window)
+        assert card.answer.isVisible() and card.chip.isVisible() and not card.placeholder.isVisible()
+        assert card.copy_btn.isEnabled()
+        window.start()
+    for language, messages in MESSAGES.items():
+        _switch(window, language)
+        assert card.isVisible() and card.placeholder.isVisible()
+        assert card.answer.isHidden() and card.chip.isHidden()
+        assert (card.hint.text(), card.outcomes.text()) == (messages["gui.verdict_placeholder"], messages["gui.outcomes"])
+        assert {side: chip.text() for side, chip in card.outcome_chips.items()} == {
+            side: messages[f"side.{side}.chip"] for side in (Side.YOU, Side.ISP, Side.VALVE, Side.PC)
+        }
+        assert all(chip.isVisible() for chip in card.outcome_chips.values())
+        enabled = [button.isEnabled() for button in (card.copy_btn, card.steamstat_btn, card.isdown_btn)]
+        assert enabled == [False, True, True]
+
+
+# The layout
+
+
+def test_window_opens_at_its_size_in_two_columns(window):
+    assert (window.size(), window.minimumSize()) == (QSize(1200, 860), QSize(760, 640))
+    assert window.narrow is False
+
+
+@pytest.mark.parametrize(("width", "narrow"), [(1040, False), (1039, True)])
+def test_one_column_starts_just_below_1040(window, width, narrow):
+    _show(window, width)
+    assert window.narrow is narrow
+
+
+def test_narrow_window_moves_the_verdict_after_the_hero_and_back(window, net):
+    net.loss_every = 3
+    made = _run(window)
+    _show(window)
+    card, tiles = window.verdict_card, list(window.tiles.tiles.values())
+    before = window.findChildren(QtWidgets.QWidget)
+
+    def rows_and_columns() -> tuple[int, int]:
+        return len({tile.y() for tile in tiles}), len({tile.x() for tile in tiles})
+
+    def wide() -> bool:
+        return (window.narrow, card.width(), window.column.indexOf(card), window.side_column.indexOf(card),
+                card.scroll.isVisible(), card.body.isVisible(), rows_and_columns()) == (False, 400, -1, 0, True, True, (1, 4))
+
+    assert wide()
+    _show(window, 1000)
+    assert window.narrow and window.side_column.count() == 0
+    assert (window.column.indexOf(window.hero), window.column.indexOf(card)) == (0, 1)
+    assert window.hero.geometry().bottom() < card.y() < window.tiles.y()
+    assert card.width() == window.hero.width()
+    assert card.scroll.isHidden() and card.body.isVisible()
+    assert rows_and_columns() == (2, 2)
+
+    _switch(window, "en")
+    _show(window)
+    assert wide()
+    assert set(window.findChildren(QtWidgets.QWidget)) == set(before)  # the same widgets moved, none made again
+    assert card.verdict is made and card.headline.isVisible()
+    assert card.headline.text() == i18n.render(made.headline) and _armenian(window) == []
+
+
+def _cut_off(win: gui.MainWindow) -> list[tuple]:
+    """The visible labels and buttons that are smaller than their text, or that stick out of their parent."""
+    found = []
+    for widget in [*win.findChildren(QtWidgets.QLabel), *win.findChildren(QtWidgets.QPushButton)]:
+        if not widget.isVisible() or not widget.text():
+            continue
+        need = widget.sizeHint()
+        if widget.hasHeightForWidth():  # wrapped: any width, if it is high enough for it
+            need = QSize(widget.minimumSizeHint().width(), widget.heightForWidth(widget.width()))
+        if need.boundedTo(widget.size()) != need or not widget.parentWidget().rect().contains(widget.geometry()):
+            found.append((widget.text(), widget.geometry().getRect(), need.toTuple()))
+    return found
+
+
+@pytest.mark.parametrize("finished", [False, True], ids=["idle", "home-network-problem"])
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_nothing_is_cut_off_at_any_size(window, net, language, finished):
+    _switch(window, language)
+    if finished:
+        net.loss_every, net.router_loss_every = 3, 4  # the longest texts, with two rows of details open
+        _run(window)
+    strip, ring = window.route.strip, window.ring
+    bold = QFontMetricsF(gui._font(strip.font(), 9, gui.SEMIBOLD))
+    half = [bold.horizontalAdvance(name) / 2 for name in strip.names]
+    for size in ((1200, 860), (1040, 700), (760, 640)):
+        _show(window, *size)
+        assert window.size() == QSize(*size)
+        assert _cut_off(window) == [], size
+        for scroll in (window.scroll, window.verdict_card.scroll):  # no sideways scrolling, so nothing may need it
+            assert scroll.isHidden() or scroll.widget().width() <= scroll.viewport().width(), size
+        # The painted names: inside the strip, none over the next one
+        edges = [(strip.node_x(i) - half[i], strip.node_x(i) + half[i]) for i in range(len(half))]
+        assert edges[0][0] >= 0 and edges[-1][1] <= strip.width(), size
+        assert all(left[1] < right[0] for left, right in pairwise(edges)), size
+    # The ring's caption, 16 px below the centre, stays between the arcs' inner edges
+    caption = QFontMetricsF(gui._font(ring.font(), 8, gui.MEDIUM))
+    room = 2 * math.sqrt((ring.RADIUS - ring.WIDTH / 2) ** 2 - (16 + caption.height() / 2) ** 2)
+    for key in ("status.running", "gui.ready"):
+        assert caption.horizontalAdvance(i18n.t(key)) <= room, key
+
+
+# The background, the focus, the screen and the title bar
+
+
+def test_backdrop_is_drawn_once_for_a_size_and_nothing_uses_an_effect(window, net):
+    _show(window)
+    backdrop = window.centralWidget()
+    drawn = backdrop.cache
+    assert drawn.size() == QSize(1200, 860)
+    _run(window)
+    _switch(window, "en")
+    for _ in range(3):
+        backdrop.repaint()
+    assert backdrop.cache is drawn
+    _show(window, 1100, 800)
+    assert backdrop.cache is not drawn and backdrop.cache.size() == QSize(1100, 800)
+    assert [w for w in window.findChildren(QtWidgets.QWidget) if w.graphicsEffect()] == []
+
+
+def test_main_button_has_the_focus_first_and_gets_it_back_after_a_run(window, net):
+    _show(window)
+    assert window.run_btn.hasFocus() and not window.run_btn.keyboard  # focused, but no ring yet
+    results = checks.run_checks()
+    window.run_btn.click()
+    assert window.focusWidget() is window.centralWidget()  # the background's, not the next button's
+    window._on_all_done(results, verdict.decide(results))
+    assert window.run_btn.hasFocus()
+    window.run_btn.click()
+    window.isdown_btn.setFocus()  # the user moved on during the run
+    window._on_all_done(results, verdict.decide(results))
+    assert window.isdown_btn.hasFocus()
+
+
+def test_focus_stays_off_the_language_buttons_when_the_user_comes_back_mid_run(window, net, qapp):
+    """With no focus at all, Qt would give it to the first language on the way back, and Space would switch the language (review)."""
+    _show(window)
+    results = checks.run_checks()
+    window.run_btn.click()
+    other = QtWidgets.QWidget()
+    other.show()
+    for win in (other, window):  # Alt+Tab away and back
+        win.activateWindow()
+        qapp.processEvents()
+        assert qapp.activeWindow() is win
+    assert not any(button.hasFocus() for button in window.lang_buttons.values())
+    window._on_all_done(results, verdict.decide(results))
+    assert window.run_btn.hasFocus()
+    other.deleteLater()
+
+
+def test_focus_leaves_the_verdicts_scroll_area_when_one_column_hides_it(window, net):
+    _run(window)
+    _show(window, 1200, 640)
+    window.verdict_card.scroll.setFocus()
+    _show(window, 900, 640)
+    assert window.focusWidget() is window.scroll
+
+
+def test_focus_ring_is_for_the_keyboard_only(window):
+    _show(window)
+    russian, english = window.lang_buttons["ru"], window.lang_buttons["en"]
+    QTest.mouseClick(russian, Qt.MouseButton.LeftButton)
+    assert russian.hasFocus() and not russian.keyboard
+    QTest.keyClick(russian, Qt.Key.Key_Right)  # an exclusive group: the arrows choose, Tab leaves it
+    assert english.hasFocus() and english.keyboard and i18n.get_language() == "en"
+    QTest.keyClick(english, Qt.Key.Key_Tab)
+    assert window.run_btn.hasFocus() and window.run_btn.keyboard
+    QTest.mousePress(window.run_btn, Qt.MouseButton.LeftButton)
+    assert window.run_btn.hasFocus() and not window.run_btn.keyboard
+
+
+@pytest.mark.parametrize("width", [1200, 1000])
+def test_tab_goes_from_the_main_button_to_what_comes_next_on_the_screen(window, net, width):
+    _run(window)
+    _show(window, width)
+    assert window.run_btn.hasFocus()  # it keeps the focus when the cards move
+    QTest.keyClick(window.run_btn, Qt.Key.Key_Tab)
+    assert window.focusWidget() is (window.copy_btn if window.narrow else window.rows["gateway"].toggle)
+
+
+@pytest.mark.parametrize(
+    ("screen", "size", "minimum"),
+    [
+        ((1920, 1040), (1200, 860), (760, 640)),
+        ((1536, 824), (1200, 784), (760, 640)),  # 1920 x 1080 at 125 %: 40 px are the title bar's
+        ((700, 500), (700, 460), (700, 460)),
+    ],
+)
+def test_window_fits_a_small_screen(window, monkeypatch, screen, size, minimum):
+    monkeypatch.setattr(window, "screen", lambda: SimpleNamespace(availableSize=lambda: QSize(*screen)))
+    gui._fit_to_screen(window)
+    assert (window.size(), window.minimumSize()) == (QSize(*size), QSize(*minimum))
+
+
+def _fake_dwmapi(monkeypatch, dwmapi) -> list[tuple[str, int | None]]:
+    """Make `ctypes.WinDLL` give `dwmapi`, or raise it. Returns the (name, winmode) of every DLL load."""
+    loads = []
+
+    def fake_windll(name, winmode=None):
+        loads.append((name, winmode))
+        if isinstance(dwmapi, Exception):
+            raise dwmapi
+        return dwmapi
+
+    monkeypatch.setattr(ctypes, "WinDLL", fake_windll)
+    return loads
+
+
+def test_title_bar_is_asked_to_be_dark(window, monkeypatch):
+    calls = []
+
+    def set_attribute(hwnd, attribute, value, size):
+        calls.append((hwnd, attribute, type(value._obj), value._obj.value, size))
+        return 0
+
+    loads = _fake_dwmapi(monkeypatch, SimpleNamespace(DwmSetWindowAttribute=set_attribute))
+    gui._dark_title_bar(window)
+    assert loads == [("dwmapi", 0x800)]  # LOAD_LIBRARY_SEARCH_SYSTEM32
+    assert calls == [(window.winId(), 20, wintypes.BOOL, 1, 4)]  # DWMWA_USE_IMMERSIVE_DARK_MODE = TRUE
+    assert set_attribute.argtypes == [wintypes.HWND, wintypes.DWORD, wintypes.LPCVOID, wintypes.DWORD]
+
+
+@pytest.mark.parametrize("dwmapi", [OSError(126, "not found"), SimpleNamespace()], ids=["no-dll", "no-export"])
+def test_title_bar_stays_light_where_windows_cannot_make_it_dark(window, monkeypatch, dwmapi):
+    loads = _fake_dwmapi(monkeypatch, dwmapi)
+    gui._dark_title_bar(window)  # no exception
+    assert len(loads) == 1
+
+
+def test_title_bar_is_left_alone_off_windows(window, monkeypatch):
+    loads = _fake_dwmapi(monkeypatch, AssertionError("loaded"))
+    monkeypatch.setattr(sys, "platform", "linux")
+    gui._dark_title_bar(window)
+    assert loads == []

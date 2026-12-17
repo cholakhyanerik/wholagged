@@ -12,50 +12,143 @@ paths:
 - Nothing slow on the GUI thread (rule 3).
 
 ## Text and safety
-- Text from Valve is shown as plain text (`Qt.TextFormat.PlainText`).
-- Rich text only for our own strings, escaped with `_html`.
+- Every label is plain text (`Qt.TextFormat.PlainText`): some of it comes from Valve. Labels are made with
+  `_label()`, which sets it; the window has no rich text.
 - Opened URLs are constants.
 - `show_error()` is a native message box for command-line mistakes, called before any window (no
   `MainWindow`, no style sheet). It quotes what was typed, so it is `PlainText`: Qt's auto-detection would
   turn `<a href=…>` into a link, which QMessageBox opens.
 - Labels go through `t()` (`.claude/rules/i18n.md`); don't add new inline strings. Status words and
   chips are `t(f"status.{status}")` / `t(f"side.{side}.chip")`; their colours stay in `STATUS_COLORS` /
-  `SIDE_COLORS`. Arrows and ✓ are code (`_details_label()`), not part of a text.
+  `SIDE_COLORS`. Arrows, ✓ and the running hint's "…" are code (`_details_label()`), not part of a text.
 
 ## The language switch
 - ՀԱՅ / РУС / ENG in the header: checkable `lang` buttons in an exclusive `QButtonGroup`, named from
   `locales.LANGUAGE_LABELS` (accessible name and tooltip `LANGUAGE_NAMES`). `switch_language()` →
   `set_language()` → `retranslate()`; the checks go on.
-- One place sets each text: `retranslate()` of `MainWindow`, `CheckRow` and `VerdictCard`. Widgets are made
-  empty, and the normal flow (`set_pending()`, `set_running()`, `set_result()`, `show_verdict()`,
-  `_show_run_state()`) calls the same code. A new label is set in `retranslate()`, never once in
-  `__init__`, or it stays in the old language after a switch.
+- One place sets each text: `retranslate()` of `MainWindow`, `CheckRow`, `MetricTile` and `VerdictCard`, and
+  `show_marks()` of the ring and the route, called from `_show_run_state()`. Widgets are made empty, and the normal
+  flow (`set_pending()`, `set_running()`, `set_result()`, `show_verdict()`, `_show_run_state()`) calls the same code.
+  A new label is set in `retranslate()`, never once in `__init__`, or it stays in the old language after a switch.
 - Texts come from state, never from the label last set: the window's `running` (its own flag: `all_done`
   arrives before the thread ends), `current` (the check named next to the main button) and `verdict`;
   a row's `result` and `running`; the card's `verdict`; `copied.isActive()` (a single-shot `QTimer`, 1.6 s)
   for "Copied ✓".
 - Result and verdict texts always go through `render()`: one made in the old language can arrive after a
-  switch (`check_done` is queued). Advice is `_html(render(a))`: rendered first, escaped after.
+  switch (`check_done` is queued).
 - The state word, the chip and the Details toggle are plain `t()` words, looked up again from
   `res.status`, `verdict.side` and `details_open()`. `details_open()` is `not isHidden()`: `isVisible()` is
   False while the window itself is hidden or not shown yet.
 - The run button keeps the first focus (`setFocus()`): the switcher comes first in the tab order.
 - Tests: `tests/test_gui.py` (`.claude/rules/tests.md`).
 
-## Design (reuse it, don't invent new styles)
-- Dark theme: background `#111317`, card `#1a1d23`, raised `#21252c`, border `#2b3038`, text `#e9e7e4`,
-  muted `#8d939e`, accent (primary button, progress) `#c8402e` (hover `#d9503d`), running `#58a6ff`.
-- Status colours: OK `#3fb950`, WARN `#d29922`, FAIL `#f85149`, SKIP `#6e7681`.
-- Verdict-side chips: you `#f85149`, provider `#d29922`, Valve `#a371f7`, PC / fine `#3fb950`.
-- Components by object name: `card` (radius 10, 1 px border), `primary` / `link` buttons (radius 8),
-  `lang` buttons (the switcher: 9 pt semibold, muted; the checked one has text colour and an accent border),
-  `title` 21 pt bold, `headline` 15 pt bold, `rowTitle` 11 pt semibold, `muted`, `details` 9 pt.
-- Segoe UI 10 on Windows. Window 760×860, margins 28/24, spacing 12.
+## Design: "Dark Glass" (WL-142; reuse it, don't invent new styles)
+Dark only: no light theme, no theme switch. Glass is a translucent fill over the glowing background: no blur, no
+`QGraphicsEffect`, no animation. Colours and sizes are the constants at the top of `gui.py`; everything is drawn by
+the style sheet `STYLE` and `QPainter` (no QtSvg, no image files but the app icon). Sizes are px at 100 % scaling.
+
+**Colours**
+- Background `BG` `#0b0c10` with three glows, each an ellipse (x/y radii) that fades out at 70 % of its radius:
+  wine `#7a1a3e` 55 % at (6 %, −8 %) of the window, 760 × 520; plum `#3b1a63` 45 % at (104 %, −4 %), 620 × 460;
+  ember `#e5482f` 20 % at (102 %, 108 %), 760 × 560.
+- Surfaces: glass = white 7.5 % → 3.5 % from top to bottom, border white 9 %; raised (ghost buttons, count) white
+  6–7 %; hairline between rows white 6 %; inset (open details, language switcher) black 24 %; `SOLID` `#16181e` for a
+  waiting number, menus and tooltips.
+- Text: `TEXT` `#f2efec` (explanation at 85 %, advice at 93 %), `TEXT2` `#a9aeb7` (summaries, captions), `TEXT3`
+  `#6f7580` (latencies, "—", Details, disabled).
+- Accent `#f0603c`; main buttons and the chosen language are a gradient `#ff7a4d` → `#e5482f`; `ACCENT_TEXT` `#ff8a65`
+  for advice numbers and the keyboard focus; `RUNNING` `#5ab0ff`. The app icon keeps its own `#c8402e` (WL-143).
+- Status: OK `#3fc56b`, WARN `#f2b33d`, FAIL `#ff5a5f`, SKIP `#8a909b`.
+  Side: you `#ff5a5f`, provider and unclear `#f2b33d`, Valve `#b48cff`, PC / fine `#3fc56b`.
+- A tint of a colour: pill fill 14 % + border 40 %; outlined chip 10 % + 45 %; number badge 16 % + 42 %; halo 22–25 %.
+
+**Fonts:** `"Segoe UI Variable"` (Windows 11), else Segoe UI (Windows 10, and always the Armenian letters). Set in code
+with `_font()` / `_set_font()`, never in the style sheet, which has no tabular digits (`tnum`).
+
+| Role | pt | Weight |
+|---|---|---|
+| brand | 13 | 700 |
+| question in the hero | 16 | 600 |
+| verdict headline | 15 | 700 |
+| metric value · ring's count | 19.5, `digits` | 600 · 700 |
+| card and row titles, main button | 10.5 | 600 |
+| explanation, advice, ghost button | 10 | 400 · 400 · 500 |
+| summary, caption, status line | 9.5 | 400 |
+| details, latency, route names, language, status pill | 9 | 400–600 |
+| micro: chips, small headings | 8.25, `micro` (capitals, +8 % tracking) | 700 |
+
+- The points are the design's px × 0.75, for 96 px to the inch. Qt on macOS counts 72, so `FONT_SCALE` enlarges them there.
+- `_font()` also sets the `opsz` axis to the size: without it the offscreen platform draws the letters too wide.
+  `"Segoe UI Variable Text"` has no semibold (Qt takes the bold), so it isn't used.
+
+**Sizes**
+- Window 1200 × 860, minimum 760 × 640; margins 24 at the sides, 20 above and below; 12 between cards, 16 between columns.
+  `run_gui()` shrinks the window (and the minimum) to a small screen: the copy button is at its bottom.
+- Radius: 20 cards, 16 top bar, tiles and the lit zone, 12 details and the running row, 11 number badge; buttons, pills
+  and chips fully round.
+- Top bar 52 high, right column 400 wide, main button 44 high, ghost button 36, inside a card 18–24, a row 12 × 11.
+
+**Components** (object names for `STYLE`: `glass`, `hero`, `verdict`, `tile`, `topbar`, `segment`, `line`; buttons
+`primary`, `ghost`, `link`, `lang`; labels `muted`, `faint`, `explanation`, `advice`, `adviceNumber`, `details`)
+- `Backdrop`: the background, drawn once per size into a pixmap; `resizeEvent` drops it, a screen with another scale too.
+- `TopBar`: icon 26, name, version pill, then the languages as one segmented control (36 high, buttons 28).
+- `HeroCard`: glass at 3 % with wine 38 % from the top left (135°) and accent 20 % behind the ring; pill `DOTA 2` (the
+  game selector's future place, WL-62), question (at most 480 wide), main button, `status_lbl` (blue during a run).
+- `ProgressRing` 128 × 128: radius 52, width 10, an arc per check clockwise from 12 o'clock, 12° between the arcs' ends
+  (round caps take most of it). Arc = `MARK_COLORS`; running has a halo; waiting white 10 % on a full circle of white 7 %.
+  In the middle "N/7" and below it, 8 pt, `status.running` during a run, `gui.ready` after, nothing before.
+- `MetricTiles`: router ping, ping to Valve, packet loss, jitter: caption, value, at the top right the status dot (8 px
+  with a halo of 16; none before a result). `metrics(results)` reads only what the checks measured:
+  `gateway.latency_ms` + that check's status; `relays.data` `best_ms` / `loss` / `jitter`, WARN when `high_ping` /
+  `lossy` / `jittery` is set or the number is over the check's limit (it flags only its first problem). No data or SKIP → "—" in `TEXT3`. The value takes the status colour on WARN and FAIL only.
+- `RouteCard` with `RouteStrip` (92 high): nodes PC, home, provider, Valve at equal distances, the outer ones 50 from the
+  edges; a node is a circle of radius 21, white 6 %, border white 14 %, icon 20 in `TEXT2`, name below. Check 1 is on
+  the first segment, 2–3 on the second, 4–7 on the third (`SEGMENTS`): circles of radius 8 in the mark's colour with a dark
+  number; WARN, FAIL and running have a halo of radius 12; waiting is `SOLID` with a `TEXT3` number.
+  - The verdict's side lights a zone (`HIGHLIGHTS`): pc → PC; you → PC, home and segment 1; isp → provider and segment 3;
+    valve → Valve; unclear → provider to Valve with a dashed border (5/4). Zone: fill 10 %, border 45 %; its nodes: border
+    75 %, icon in the side's colour, name `TEXT` 600; its segment: 70 %. No zone without a verdict.
+  - In the header the side's outlined chip, the same words as in the verdict.
+- `ChecksCard` with a `CheckRow` per check: badge 38 × 38 with the number, title, summary, `Details ▸ / ▾`, the open
+  details as an inset; at the right the status pill and the latency. Waiting: grey badge, hint, no pill. Running: row blue
+  7 %, blue badge, hint with "…", pill `status.running`.
+- `VerdictCard`, always visible: label `report.verdict`, filled chip (text `BG`), headline, explanation, numbered advice;
+  below a line the copy button and the two links. Border in the side's colour at 45 %, its glow (22 %) at the top.
+  Without a verdict (before and during a run): `gui.verdict_placeholder`, `gui.outcomes` and four outlined chips.
+  A long text scrolls inside (`Scroll`), the buttons stay.
+- `Pill`: every fully round label. `Button`: every button; `PrimaryButton`: its card draws its glow (`_draw_button_glow()`).
+- Buttons' states: hover `#ff8a5e` → `#ee5237`, pressed `#e5482f` → `#cc3b24`, disabled white 6 % with `TEXT3` text;
+  ghost white 6 %, border white 10 %, lighter on hover. The ↻ of *Check again* and the ↗ of the links are button icons,
+  not text. Both come from `ICON_PATHS` (line icons on a 24 × 24 grid, stroke 1.75, round ends), like the nodes'.
+
+**Layout**
+- Two columns: the left one scrolls (hero, tiles, route, checks), the verdict stands at the right. Narrower than 1040:
+  one scrolled column, hero → verdict → tiles 2 × 2 → route → checks. `_arrange()` moves the same widgets between the
+  layouts, sets the tab order to what the eye sees, and keeps the focus. The verdict's text leaves its own scroll area
+  there (`set_inline()`), so nothing scrolls inside something that scrolls.
+- `Scroll`: no frame, bar 4 wide without arrows; `setWidget()` turns `autoFillBackground` on, so `set_content()` turns it off.
+- The tiles also go 2 × 2 where the longest caption doesn't fit four times (two columns, window under about 1130).
+
+**Keyboard and screen reader**
+- A 2 px `ACCENT_TEXT` ring, with a dark gap, shows on a button reached by the keyboard (`Button.keyboard`), not after a
+  click or at the start, when the main button has the focus. A focused `Scroll` shows it on its bar.
+- `start()` parks the focus on the background before it disables the main button, or Qt would give it to the next
+  widget (and, with no focus at all, to ՀԱՅ when the user comes back with Alt+Tab: Space would then switch the language).
+  `_on_all_done()` gives it back unless the user moved on.
+- The ring's accessible name is `gui.checks_title` + "3/7" + its caption; the route's is its title + the side's chip.
+
+**Pitfalls**
+- What `ProgressRing` and `RouteStrip` paint isn't in any label: they give it in `texts()` for the tests and the Store
+  screenshots' texts. A new painted text goes there too.
+- A layout that holds only a hidden widget squeezed the whole text column of a row: no wrapper layouts around widgets
+  that hide (the details' left margin is in `STYLE`).
+- `QWidget { color }` reaches menus and tooltips, which then need their own dark background in `STYLE`.
+- A style sheet's `border-radius` larger than half the height is ignored: a round button has a fixed height.
 
 ## App, icon and taskbar
 - `_application()` is the one place that makes the `QApplication` and gives it the name and the icon, for
   `run_gui()` and for `show_error()`'s box alike.
-- `style_app()` gives the app its font (Segoe UI 10 on Windows) and `STYLE`: `run_gui()` and the Store screenshots
+- `style_app()` gives the app its font (Design, Fonts) and `STYLE`: `run_gui()` and the Store screenshots
   (`packaging/store/make_screenshots.py`) both call it. A visible change to the window means running that script
   again (`.claude/rules/packaging.md`).
 - `app_icon()`: every `ICONS/wholagged-<px>.png` (generated: `.claude/rules/packaging.md`), the size taken
@@ -65,6 +158,9 @@ paths:
   `SetCurrentProcessExplicitAppUserModelID(APP_NAME)` gives the window its own taskbar button with the "w"
   instead of Python's (checked on a real taskbar). Never in the frozen build: in the MSIX the package
   assigns the ID, and another one would part the window from its Start menu entry.
+- `_dark_title_bar()` asks Windows for a dark title bar (`DwmSetWindowAttribute`, attribute 20) before `show()`; any
+  failure, also on an older Windows 10, only leaves the light one. Only `run_gui()` calls it: the tests' and the
+  screenshots' offscreen windows have no real handle.
 - System DLLs load from System32 only (`ctypes.WinDLL(name, winmode=LOAD_LIBRARY_SEARCH_SYSTEM32)`), here
   too; `test_every_system_dll_loads_from_system32_only` scans every module.
 
@@ -72,7 +168,7 @@ paths:
 - One big obvious action.
 - Results appear as each check finishes.
 - Problem details open automatically.
-- The verdict comes first.
+- The verdict comes first and stays in sight.
 - Every piece of advice is something the user can do now.
 - Larger UX ideas become `ux` cards in TASKS.md (rule 15).
 

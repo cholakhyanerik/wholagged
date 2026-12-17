@@ -19,7 +19,7 @@ Read `CLAUDE.md` first (rule 9), then `.claude/rules/checks.md`, `gui.md`, `ci.m
   bounded sizes), and no user data is sent anywhere (the app collects nothing).
 - **Process and native calls**: `subprocess` only with a fixed argv list (never `shell=True`), IPs
   validated before use, ctypes buffer sizes correct, handles always closed.
-- **GUI**: rich text in `QLabel` is escaped (`_html`), opened URLs are constants.
+- **GUI**: every `QLabel` is `PlainText` (`_label()`, `Pill`), opened URLs are constants.
 - **Dependencies**: run `uv audit` (no known vulnerabilities allowed); new dependencies must be
   justified, maintained and minimal. `uv.lock` is committed.
 - **GitHub Actions**: `permissions:` least privilege (default `contents: read`), third-party actions pinned

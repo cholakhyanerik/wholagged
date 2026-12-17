@@ -5,6 +5,37 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-17
 
+- **The redesign is one task and one release (WL-142).** The owner asked for it in one go, so the card is bigger than `S`,
+  with its parts as checkboxes instead of cards: a half-new window should never ship.
+- **Where the design's text and its pictures differ, the pictures win (WL-142).** The verdict's light is a soft ellipse at
+  the top left, not a straight 22 % gradient; the hero's glass is 3 %, not 7.5 %; `unclear` leaves the segment grey; the
+  ring's gap is 12° instead of "about 10°", as round ends would touch. Checked by comparing pixels: the background is
+  equal, the cards differ by a few units of 255.
+- **What Qt can't do like the design (WL-142):** line spacing in plain text is the font's own (the design's is looser; rich
+  text could, but Valve's text must stay plain); the main buttons' glow is a few translucent rounded rectangles, not a
+  blur. Segoe UI is narrower than the design's Inter, so some texts take a line less.
+- **The app icon keeps its colour (WL-142).** The design shows it in the new orange, but it is also the `.ico` and the Store's
+  logos, and the task named the window only: WL-143. The window's `ACCENT` and the icon's colour are separate now, and
+  `test_icons.py` pins the icon's.
+- **The focus ring shows for the keyboard only (WL-142).** The design has no ring on the freshly opened window, whose main
+  button has the focus, and asks for a visible keyboard focus: that is what browsers call focus-visible. The scroll
+  areas show it on their bar, as a frame would move the cards.
+- **A number tile warns when its number is over the check's limit, not only by the check's flag (WL-142 review).** The design
+  asked for the flag, but the relays' check flags its first problem only: 40 % loss with 330 ms of ping would have shown a
+  green dot on the ping.
+- **The "Router ping" tile keeps its name when the first hop is the provider's (WL-142 audit):** the row below says which it is,
+  and a tile has no room for two names.
+- **Fonts are enlarged on macOS (WL-142 review),** where Qt counts 72 points to the inch; nobody has seen it on a real Mac yet.
+- **After a run the focus goes back to the main button (WL-142).** Qt used to hand it to the next button when the main one was
+  disabled; with a visible ring that would look like a key press nobody made.
+- **The window shrinks to a small screen (WL-142).** 1200 × 860 doesn't fit 1920 × 1080 at 125 %, and the copy button is at
+  the bottom. Only `run_gui()` does it; the tests and the screenshots use the full size.
+- **The four numbers go 2 × 2 in a two-column window under about 1130 px too (WL-142):** "Ping մինչև router" doesn't fit a
+  quarter of the column there.
+- **↻ and ↗ are button icons, the row numbers labels of their own (WL-142),** so the existing texts stay word for word.
+- **The Store screenshots leave the version out (WL-142).** It moved from the footer, which was out of view, to the top bar:
+  each release would have made all twelve images stale.
+- **WL-73 (sizes and scaling) is done with the redesign, and "Light theme" left the board:** the owner wants dark only.
 - **The guard judges Read and Grep in its hook, with no new deny rule (WL-140).** An ask lets the owner approve the rare
   real need, and a permission rule is theirs to add. The price is the hook's 0.2 s on each Read and Grep.
 - **Grep asks for a folder that holds a credential file right in it, past the card.** `~/.claude` and `~/.config/gh` name

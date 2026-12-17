@@ -285,6 +285,22 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Պատճենել report-ը",
     "gui.copied": "Պատճենվեց",
     "gui.outage_reports": "Ուրիշների բողոքները",
+    # The window's cards: their titles, the short labels under the nodes of the "where the problem is" diagram
+    # (gui.zone.*) and the captions of the small metric tiles (gui.metric.*). gui.verdict_placeholder fills the
+    # verdict card before the first check and quotes gui.run exactly; the code shows gui.outcomes in capitals,
+    # above the chips of the possible sides.
+    "gui.checks_title": "Ստուգումներ",
+    "gui.route_title": "Որտեղ է խնդիրը",
+    "gui.zone.pc": "Համակարգիչ",
+    "gui.zone.home": "Տնային ցանց",
+    "gui.zone.isp": "Provider",
+    "gui.zone.valve": "Valve",
+    "gui.metric.router": "Ping մինչև router",
+    "gui.metric.valve": "Ping մինչև Valve",
+    "gui.metric.loss": "Packet loss",
+    "gui.metric.jitter": "Jitter",
+    "gui.verdict_placeholder": "Սեղմիր «Սկսել ստուգումը», և 10–20 վայրկյանից այստեղ կհայտնվի եզրակացությունը",
+    "gui.outcomes": "Հնարավոր պատասխաններ",
     # Labels of the copied report and the --cli output; the code adds ": " and the value after each.
     # report.verdict is written in capitals, as a heading.
     "report.time": "Ժամանակ",

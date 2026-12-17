@@ -22,8 +22,7 @@ WINDOW_ICONS = ROOT / "src" / "wholagged" / "icons"
 STORE = ROOT / "packaging" / "windows" / "msix" / "Assets"
 WEB = ROOT / "web" / "public"  # the website's favicons (WL-84)
 TILE = ROOT / "packaging" / "store" / "AppTileIcon-300.png"  # the Store listing's app tile icon (WL-121)
-GUI = (ROOT / "src" / "wholagged" / "gui.py").read_text(encoding="utf-8")
-ACCENT = re.search(r'^ACCENT = "(#[0-9a-f]{6})"', GUI, re.MULTILINE)[1]
+ACCENT = "#c8402e"  # the icon's own accent; the window's is lighter since the Dark Glass design (WL-142)
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -84,7 +83,7 @@ def test_ico_256_is_a_png():
 def test_icon_is_the_accent_colour():
     assert f'fill="{ACCENT}"' in SVG
     red, green, blue = (int(ACCENT[i : i + 2], 16) for i in (1, 3, 5))
-    # the plate above the "w" in the 48 px bitmap: exactly the window's accent, opaque
+    # the plate above the "w" in the 48 px bitmap: exactly that accent, opaque
     assert bgra(ico_images()[48], 48, 24, 6) == (blue, green, red, 255)
 
 

@@ -2,45 +2,81 @@ wholagged
 ՀԱՅ
 РУС
 ENG
+DOTA 2
 Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?
 Check again
 Done
+7/7
+Done
+Router ping
+2 ms
+Ping to Valve
+47 ms
+Packet loss
+0%
+Jitter
+<1 ms
+Where the problem is
 VALVE'S SIDE
-The problem is most likely on Valve's side
-Your connection gets through to Valve's servers, but Valve returns an error or the Dota GC isn't answering. There's nothing to fix on your side.
-What to do
-Open steamstat.us and look at the Dota 2 Game Coordinator line; if it's red there too, just wait
-Valve usually fixes it within a few minutes to an hour
-This often happens in the first hour after a patch
-1. Home network (router)
+Your PC
+Home network
+Provider
+Valve
+Checks
+7
+1
+Home network (router)
 The router answers: 2 ms, loss 0%, jitter <1 ms
 OK
+2 ms
 Details ▸
-2. Internet connection
+2
+Internet connection
 The internet works (3/3, 12 ms)
 OK
+12 ms
 Details ▸
-3. DNS
+3
+DNS
 All addresses resolved (4 ms)
 OK
+4 ms
 Details ▸
-4. Steam Web API
+4
+Steam Web API
 The Steam Web API answered (120 ms, login servers: 5)
 OK
+120 ms
 Details ▸
-5. Steam login servers
+5
+Steam login servers
 Steam login servers are reachable (4/4, median 35 ms)
 OK
+35 ms
 Details ▸
-6. Dota 2 Game Coordinator
+6
+Dota 2 Game Coordinator
 The Dota GC isn't answering (success = false)
 Not working
 Details ▾
 Checked indirectly through the Web API; to be fully sure, look at steamstat.us
-7. Valve's game network
+7
+Valve's game network
 Best: Vienna, 47 ms, loss 0%
 OK
+47 ms
 Details ▸
+VERDICT
+VALVE'S SIDE
+The problem is most likely on Valve's side
+Your connection gets through to Valve's servers, but Valve returns an error or the Dota GC isn't answering. There's nothing to fix on your side.
+What to do
+1
+Open steamstat.us and look at the Dota 2 Game Coordinator line; if it's red there too, just wait
+2
+Valve usually fixes it within a few minutes to an hour
+3
+This often happens in the first hour after a patch
 Copy report
 steamstat.us
 Outage reports

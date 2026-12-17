@@ -28,7 +28,7 @@ description: Step-by-step recipe for adding or changing a network check or a ver
 - Texts are `Msg`: `verdict.<rule>.headline` / `.explanation`, and `advice.<what>` for each item. Reuse an
   existing `advice.*` key when the advice is the same. A phrase inside other advice is a nested param
   (`Msg("advice.gc_unchecked", steamstat=steamstat)`), never `+`. Numbers go in raw (`{loss:.0f}`).
-- Never pass Valve's text into advice: the window shows advice as rich text.
+- Never pass Valve's text into advice: it holds our own words only.
 - Affiliate or commercial suggestions must never change the verdict (README → Transparency).
 
 ## Tests

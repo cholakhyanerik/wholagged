@@ -298,6 +298,22 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Copy report",
     "gui.copied": "Copied",
     "gui.outage_reports": "Outage reports",
+    # The window's cards: their titles, the short labels under the nodes of the "where the problem is" diagram
+    # (gui.zone.*) and the captions of the small metric tiles (gui.metric.*). gui.verdict_placeholder fills the
+    # verdict card before the first check and quotes gui.run exactly; the code shows gui.outcomes in capitals,
+    # above the chips of the possible sides.
+    "gui.checks_title": "Checks",
+    "gui.route_title": "Where the problem is",
+    "gui.zone.pc": "Your PC",
+    "gui.zone.home": "Home network",
+    "gui.zone.isp": "Provider",
+    "gui.zone.valve": "Valve",
+    "gui.metric.router": "Router ping",
+    "gui.metric.valve": "Ping to Valve",
+    "gui.metric.loss": "Packet loss",
+    "gui.metric.jitter": "Jitter",
+    "gui.verdict_placeholder": 'Press "Start check", and in 10–20 seconds the verdict appears here',
+    "gui.outcomes": "Possible answers",
     # Labels of the copied report and the --cli output; the code adds ": " and the value after each.
     # report.verdict is written in capitals, as a heading. report.advice is also the window's title above the advice.
     "report.time": "Time",

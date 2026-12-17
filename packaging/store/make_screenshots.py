@@ -5,9 +5,10 @@
 For each listing language (`packaging/store/<language>.md`) it writes `screenshots/<language>/<n>-<scenario>.png`:
 the window after a finished run, one PNG per scenario. The runs are FakeNet's (`tests/fakes.py`), so no packet
 leaves the PC, and every run gives the same results. The window is drawn on Qt's offscreen platform at twice its
-size, 1520 × 1720 pixels: Partner Center takes desktop screenshots of 1366 × 768 or larger. The verdict sits at the
-top of the window, in the top two thirds the Store asks for. Nothing is drawn on top of the window (no logo, no
-marketing text: the Store's rules). The captions are the `## Screenshot captions` field of each listing, one line
+size, 2400 × 1720 pixels: Partner Center takes desktop screenshots of 1366 × 768 or larger. The verdict sits beside
+the checks, its answer in the top two thirds the Store asks for. Nothing is drawn on top of the window (no logo, no
+marketing text: the Store's rules); only the version beside the name is left out, or each release would make every
+image stale. The captions are the `## Screenshot captions` field of each listing, one line
 per PNG in this order (`tests/test_store_listing.py`).
 
 Next to each PNG it writes `<n>-<scenario>.txt`, the window's texts one per line (WL-130), after checking them
@@ -41,7 +42,7 @@ from fakes import FakeNet
 
 # The listing languages and the app's language for each (the manifest's <Resource Language> values).
 LANGUAGES = {"en-us": "en", "hy-am": "hy", "ru-ru": "ru"}
-SCALE = 2  # 760 × 860 → 1520 × 1720
+SCALE = 2  # 1200 × 860 → 2400 × 1720
 # Qt settings from the developer's shell that would change the look or the size, and so the bytes.
 QT_OVERRIDES = ("QT_STYLE_OVERRIDE", "QT_FONT_DPI", "QT_SCREEN_SCALE_FACTORS", "QT_ENABLE_HIGHDPI_SCALING",
                 "QT_SCALE_FACTOR_ROUNDING_POLICY", "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME")
@@ -97,21 +98,33 @@ def _details_open(res: CheckResult) -> bool:
 
 
 def _texts(results: dict[str, CheckResult], made: Verdict) -> list[str]:
-    """Every text of the finished window in the current language, one line each, top to bottom: what the
-    screenshot shows, and the footer below it (scrolled out of view) but for the version, which every release
-    changes. `_shot()` and `tests/test_gui.py` check it against the window's own widgets, so it can't miss a label
-    the window gained. Never edit the `.txt` files by hand: the PNGs beside them would stay as they were."""
+    """Every text of the finished window in the current language, one line each: the top bar, the left column from
+    top to bottom (the last checks are scrolled out of view), then the verdict card. `_shot()` and `tests/test_gui.py`
+    check it against the window's own widgets, so it can't miss a label the window gained. Never edit the `.txt` files by hand: the PNGs beside them would stay as they were."""
     texts = [APP_NAME, *(LANGUAGE_LABELS[code] for code in i18n.LANGUAGES)]  # the switcher, in gui's order
-    texts += [t("app.subtitle"), t("gui.run_again"), t("gui.ready")]
-    texts += [t(f"side.{made.side}.chip"), render(made.headline), render(made.explanation), t("report.advice")]
-    texts += [render(advice) for advice in made.advice]
+    total = len(checks.CHECKS)
+    texts += ["DOTA 2", t("app.subtitle"), t("gui.run_again"), t("gui.ready"), f"{total}/{total}", t("gui.ready")]
+    relays = results["relays"].data  # every scenario measures the relays and the router
+    for tile, value in (("router", checks.fmt_ms(results["gateway"].latency_ms)),
+                        ("valve", checks.fmt_ms(relays["best_ms"])),
+                        ("loss", f"{relays['loss']:.0f}%"),
+                        ("jitter", checks.fmt_ms(relays["jitter"]))):
+        texts += [t(f"gui.metric.{tile}"), value]
+    chip = t(f"side.{made.side}.chip")
+    texts += [t("gui.route_title"), chip, *(t(f"gui.zone.{zone}") for zone in ("pc", "home", "isp", "valve"))]
+    texts += [t("gui.checks_title"), str(total)]
     for n, spec in enumerate(checks.CHECKS, 1):
         res = results[spec.key]
-        texts += [f"{n}. {spec.title}", render(res.summary), t(f"status.{res.status}")]
+        texts += [str(n), spec.title, render(res.summary), t(f"status.{res.status}")]
+        if res.latency_ms is not None:
+            texts.append(checks.fmt_ms(res.latency_ms))
         if res.details:
             texts.append(f"{t('gui.details')} {'▾' if _details_open(res) else '▸'}")  # gui._details_label()
         if _details_open(res):
             texts += [render(line) for line in res.details]
+    texts += [t("report.verdict"), chip, render(made.headline), render(made.explanation), t("report.advice")]
+    for n, advice in enumerate(made.advice, 1):
+        texts += [str(n), render(advice)]
     texts += [t("gui.copy_report"), "steamstat.us", t("gui.outage_reports")]
     return [line for text in texts for line in text.split("\n")]
 
@@ -129,21 +142,15 @@ def window_texts(language: str, breaks: Callable[[FakeNet], None]) -> list[str]:
 
 
 def _widget_texts(win) -> list[str]:
-    """What the window's labels and buttons hold, one line each; rich text (the advice list) as its raw text, which
-    keeps a no-break space (`toPlainText()` turns it into a plain one) and ends each paragraph with U+2029."""
-    from PySide6.QtCore import Qt
-    from PySide6.QtGui import QTextDocument
+    """What the window's labels and buttons hold, one line each, and what the ring and the route paint themselves.
+    No label holds rich text."""
     from PySide6.QtWidgets import QAbstractButton, QLabel
 
-    lines = []
+    lines = [*win.ring.texts(), *win.route.strip.texts()]
     for widget in [*win.findChildren(QLabel), *win.findChildren(QAbstractButton)]:
         text = widget.text()
         if not widget.isVisibleTo(win) or not text or text == f"v{__version__}":
             continue
-        if isinstance(widget, QLabel) and widget.textFormat() == Qt.TextFormat.RichText:
-            document = QTextDocument()
-            document.setHtml(text)
-            text = document.toRawText().replace(" ", "\n").replace(" ", "\n")
         lines += text.split("\n")
     return lines
 
@@ -155,13 +162,16 @@ def _shot(app, language: str, breaks: Callable[[FakeNet], None], path: Path) -> 
         i18n.set_language(language)
         results, made = _run(mp, breaks)
         win = gui.MainWindow()
+        win.resize(gui.WINDOW)
+        win.topbar.version.hide()  # every release changes it
         win.show()
         win.start()
         for spec in checks.CHECKS:  # what the worker's signals do for a whole run
             win._on_started(spec.key)
             win._on_done(results[spec.key])
         win._on_all_done(results, made)
-        app.processEvents()
+        for _ in range(5):  # the heights of wrapped texts settle over a few passes
+            app.processEvents()
         image = win.grab().toImage()
         texts, shown = _texts(results, made), _widget_texts(win)
         win.close()

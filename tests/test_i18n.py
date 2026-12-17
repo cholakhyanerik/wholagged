@@ -1104,6 +1104,13 @@ def test_report_advice_names_the_copy_button_as_the_window_shows_it(lang):
 
 
 @pytest.mark.parametrize("lang", i18n.LANGUAGES)
+def test_verdict_placeholder_names_the_main_button_as_the_window_shows_it(lang):
+    i18n.set_language(lang)
+    quoted = re.findall(r'["«](.+?)["»]', t("gui.verdict_placeholder"))
+    assert quoted == [t("gui.run")]
+
+
+@pytest.mark.parametrize("lang", i18n.LANGUAGES)
 def test_region_advice_points_at_the_relay_check_by_its_title(lang):
     # Not "see above": in the window the verdict sits above the check rows, in the report and the CLI below them.
     i18n.set_language(lang)
@@ -2981,6 +2988,19 @@ WINDOW_HY = {
     "gui.copy_report": "Պատճենել report-ը",
     "gui.copied": "Պատճենվեց",
     "gui.outage_reports": "Ուրիշների բողոքները",
+    # The Dark Glass design's (WL-142)
+    "gui.checks_title": "Ստուգումներ",
+    "gui.route_title": "Որտեղ է խնդիրը",
+    "gui.zone.pc": "Համակարգիչ",
+    "gui.zone.home": "Տնային ցանց",
+    "gui.zone.isp": "Provider",
+    "gui.zone.valve": "Valve",
+    "gui.metric.router": "Ping մինչև router",
+    "gui.metric.valve": "Ping մինչև Valve",
+    "gui.metric.loss": "Packet loss",
+    "gui.metric.jitter": "Jitter",
+    "gui.verdict_placeholder": "Սեղմիր «Սկսել ստուգումը», և 10–20 վայրկյանից այստեղ կհայտնվի եզրակացությունը",
+    "gui.outcomes": "Հնարավոր պատասխաններ",
     "app.subtitle": "Ստուգում է Dota 2-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից",
     "report.advice": "Ինչ անել",  # the window's title above the advice, shared with the report
 }
@@ -2995,6 +3015,14 @@ def test_every_status_and_the_running_state_have_their_word_in_the_armenian_cata
     # gui.py reads t(f"status.{res.status}"), a key built at run time: the literal key scan above never sees it.
     expected = {f"status.{status}" for status in Status} | {"status.running"}
     assert {key for key in _messages("hy") if key.startswith("status.")} == expected
+
+
+@pytest.mark.parametrize("lang", i18n.LANGUAGES)
+def test_every_route_node_and_metric_tile_has_its_name_in_every_catalogue(lang):
+    # Built at run time too (t(f"gui.zone.{zone}")); test_gui.py checks these names against gui.py's own.
+    names = {"gui.zone.": {"pc", "home", "isp", "valve"}, "gui.metric.": {"router", "valve", "loss", "jitter"}}
+    for prefix, expected in names.items():
+        assert {key.removeprefix(prefix) for key in _messages(lang) if key.startswith(prefix)} == expected
 
 
 @pytest.mark.parametrize("key", CHIP_KEYS + STATUS_KEYS)

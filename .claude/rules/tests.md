@@ -5,7 +5,7 @@ paths:
 
 # Tests
 
-- Offline only; the whole suite runs in about a second. Never touch the real network.
+- Offline only; the whole suite runs in under a minute. Never touch the real network.
 - `tests/fakes.py::FakeNet` replaces `tcp_probe`, `_resolve`, `http_get_json`, `icmp.ping` and `time.sleep`.
 - Each `FakeNet` attribute is a knob that breaks one thing: `internet`, `dns`, `unresolved` and
   `refused_hosts` (sets of names), `tcp_ok`, `cert_ok`, `relays_ok`, `control_ok`, `loss_every`,
@@ -50,12 +50,16 @@ paths:
   words) and never import `gui.py`, so they run on Linux too.
   Its autouse fixture restores the language and the catalogue cache: tests that switch the language belong there.
 - `test_gui.py` builds the real `MainWindow` on Qt's offscreen platform (`-platform offscreen` as an
-  argument, so no environment variable leaks into other tests) and tests the language switcher. Results
+  argument, so no environment variable leaks into other tests) and tests the language switcher, the ring (its arcs by
+  pixel), the number tiles, the route's lit zone for each side, the verdict card's placeholder, the one-column layout,
+  the focus, the cached background and the dark title bar's call. Results
   are made on FakeNet in the test's thread and handed to the window's slots (`_on_started`, `_on_done`,
   `_on_all_done`) as the worker's signals would; `CheckWorker.start` is replaced by a no-op, so `start()`
   runs no thread and no network. Windows only until WL-92: on the Linux runner Qt lacks system libraries
   and may abort the process instead of raising. Compare with the real catalogues (`EN`, `HY`), and check
-  that no Armenian letter is left in any label or button but the switcher's (`_armenian()`). It also loads
+  that no Armenian letter is left in any label or button but the switcher's, nor in what the ring and the route paint
+  (`texts()`, `_armenian()`). Resize events arrive only in a shown window, and wrapped texts settle after a few
+  `processEvents()`. It also loads
   `make_screenshots.py` and checks, for every language and scenario, that `_texts()` is what the window holds
   (`_widget_texts()`), so a changed label in `gui.py` stales the Store screenshots' texts visibly (WL-130).
 - `test_claude_hooks.py` tests the guard hook and the SessionStart task line (with a scratch `TASKS.md`);

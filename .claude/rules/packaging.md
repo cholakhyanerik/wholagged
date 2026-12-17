@@ -393,29 +393,30 @@ paths:
   the real `MainWindow` after a FakeNet run (`SCENARIOS`: provider, home network, Valve, all fine), drawn on Qt's
   offscreen platform. Run it after any visible change to the window or the verdict texts, and commit what it
   writes; the same code gives the same bytes, so a run without a change leaves git clean.
-- `QT_SCALE_FACTOR=2` gives 1520 × 1720 from the 760 × 860 window: Partner Center wants 1366 × 768 or larger.
+- `QT_SCALE_FACTOR=2` gives 2400 × 1720 from the 1200 × 860 window: Partner Center wants 1366 × 768 or larger.
   `QT_QPA_FONTDIR` points at Windows' fonts (offscreen has none), and `gui.style_app()` gives the app's own font
   and style sheet, the same call as `run_gui()`: without it the window is Qt's grey default. Qt variables from the
   shell that change the look (`QT_OVERRIDES`: style, DPI, scaling) are removed first, so the bytes stay the same.
 - The images may carry image chunks only (IHDR, pHYs, IDAT, IEND): a text or EXIF chunk could put a path or a
   machine name into the public repo, and the guard reads diffs as text (`test_store_listing.py`).
-- The verdict card sits right under the main button, in the top two thirds the Store asks for. Nothing is drawn
-  over the window: the Store forbids added logos and marketing text. The footer with the version is scrolled out
-  of view in every scenario, so a version bump alone doesn't need new screenshots.
+- The verdict card stands beside the checks, its answer in the top two thirds the Store asks for. Nothing is drawn
+  over the window: the Store forbids added logos and marketing text. `_shot()` hides the version beside the name, so a
+  version bump alone doesn't need new screenshots.
 - The `## Screenshot captions` field of each listing has one line per image, in file order (200 characters each).
   A new scenario needs its line in all three listings. `test_store_listing.py` loads the script without Qt (it
   imports `gui` inside its functions), and checks the folders, names, PNG sizes and captions.
 - Stale images (WL-130): next to each PNG the script writes `<n>-<scenario>.txt`, the window's texts one per line
-  (`_texts()`: header, verdict, every row with its open details, the footer's buttons; never the version label).
+  (`_texts()`: top bar, hero with the ring's texts, tiles, route, every row with its open details, verdict, buttons;
+  never the version).
   `test_the_screenshots_show_the_current_texts` makes them again without Qt (`window_texts()`) and says "run
   make_screenshots.py" when a verdict, advice, summary, label or FakeNet result changed. So a text change in
   `locales/` usually means running the script (Windows) in the same task; the PNGs of untouched scenarios stay
   byte-identical.
   - `_texts()` mirrors `gui.py` by hand, so it is compared with the real window's visible labels and buttons
-    (`_widget_texts()`; rich text through `QTextDocument.toRawText()`, which keeps a no-break space) by `_shot()`,
+    (`_widget_texts()`, with what the ring and the route paint: their `texts()`) by `_shot()`,
     which stops with "update _texts()", and by `test_gui.py` for every language and scenario (Windows), so a
     changed label in `gui.py` fails a test too. A new label in the window needs its line there. It lists
-    scrolled-out widgets too (the footer): their change asks for a run that leaves the PNGs as they were.
+    scrolled-out widgets too (the last checks): their change asks for a run that leaves the PNGs as they were.
   - Never edit a `.txt` by hand to make the test pass: the PNG beside it would keep the old text.
   - Files of a removed scenario are deleted only after all of a listing's shots worked, so a stopped run leaves
     the old ones in place.

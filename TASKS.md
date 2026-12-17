@@ -190,7 +190,7 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
 
 ### WL-62 · Game selector in the window and `--game` in the CLI
 `ux` · `P2` · `S` · GAMES · depends on: WL-61
-- [ ] `--game dota2|cs2|deadlock`; a selector in the header next to the language switcher
+- [ ] `--game dota2|cs2|deadlock`; a selector in the hero, where the `DOTA 2` pill is now
 
 ### WL-63 · Game-specific advice texts in three languages
 `feature` · `P2` · `S` · GAMES · depends on: WL-62, WL-29
@@ -203,13 +203,18 @@ resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would 
 ### WL-71 · Show elapsed seconds while checking
 `ux` · `P3` · `XS` · UX · depends on: —
 
-### WL-72 · Accessible names for status dots and buttons
-`ux` · `P2` · `XS` · UX · depends on: WL-26
-- [ ] `setAccessibleName` / `setAccessibleDescription` so a screen reader reads each row's status
-
-### WL-73 · Minimum window size and High-DPI check
+### WL-72 · Accessible names for the check rows and the number tiles
 `ux` · `P2` · `XS` · UX · depends on: —
-- [ ] nothing is cut off at 125 % and 150 % scaling or at the minimum size
+The ring and the route have theirs (WL-142).
+- [ ] `setAccessibleName` / `setAccessibleDescription` so a screen reader reads each row's check, status and latency
+      together, and each tile's caption, value and status
+
+### WL-143 · The app icon in the window's new orange
+`ux` · `P3` · `S` · UX · depends on: —
+The design draws the icon's plate as the gradient `#ff7a4d` → `#e5482f`; the icon is still the older `#c8402e`, beside it
+in the top bar. It is one source for the window, the `.ico`, the Store's logos and the tile, so it changes everywhere at once.
+- [ ] `wholagged.svg` with the gradient, `make_icons.py` run, `test_icons.py`'s colour and pixel checks for a gradient
+- [ ] new Store screenshots; the new logos go to Partner Center with that release's package
 
 ### WL-74 · "Save report" to a text file
 `ux` · `P2` · `XS` · UX · depends on: —
@@ -301,7 +306,6 @@ Epics that get split into cards when they are pulled into a milestone.
   verdicts, clearly marked as a recommendation and an affiliate link, with tests proving it never changes
   the verdict (README → Transparency).
 - **IPv6** checks next to IPv4.
-- **Light theme** that follows the OS.
 - **Cancel** button for a running check.
 - **Custom domain** for the website (Cloudflare Registrar), when the owner decides to buy one: point the
   site at it, redirect the `workers.dev` address there, update the privacy-policy links in the READMEs and

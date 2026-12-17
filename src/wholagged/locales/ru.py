@@ -311,6 +311,22 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Копировать отчёт",
     "gui.copied": "Скопировано",
     "gui.outage_reports": "Жалобы игроков",
+    # The window's cards: their titles, the short labels under the nodes of the "where the problem is" diagram
+    # (gui.zone.*) and the captions of the small metric tiles (gui.metric.*). gui.verdict_placeholder fills the
+    # verdict card before the first check and quotes gui.run exactly; the code shows gui.outcomes in capitals,
+    # above the chips of the possible sides.
+    "gui.checks_title": "Проверки",
+    "gui.route_title": "Где проблема",
+    "gui.zone.pc": "Твой ПК",
+    "gui.zone.home": "Домашняя сеть",
+    "gui.zone.isp": "Провайдер",
+    "gui.zone.valve": "Valve",
+    "gui.metric.router": "Пинг до роутера",
+    "gui.metric.valve": "Пинг до Valve",
+    "gui.metric.loss": "Потери пакетов",
+    "gui.metric.jitter": "Джиттер",
+    "gui.verdict_placeholder": "Нажми «Начать проверку»: через 10–20 секунд здесь появится вывод",
+    "gui.outcomes": "Возможные ответы",
     # Labels of the copied report and the --cli output; the code adds ": " and the value after each.
     # report.verdict is written in capitals, as a heading. report.advice is also the window's title above the advice.
     "report.time": "Время",

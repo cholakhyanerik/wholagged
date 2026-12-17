@@ -27,6 +27,10 @@ macOS and Linux support is in progress.
 - **One-click diagnosis.** Seven checks run one after another; the window updates as each one finishes.
 - **A clear verdict:** whose side the problem is on (yours, your provider's, Valve's, or your PC / Steam
   client) and what to do next.
+- **The whole picture in one window:**
+  - the verdict stays in sight beside the checks (in a narrow window, above them);
+  - four numbers: ping to your router, ping to Valve, packet loss and jitter;
+  - *Where the problem is*: the path from your PC to Valve with the problem spot lit up.
 - **Your Wi-Fi or your provider?** Pings to your router show whether lag starts at home or past it.
 - **A report you can copy.** *Copy report* puts all results on the clipboard as plain text, headed by the
   app name and version: evidence for your provider's support team.
@@ -264,7 +268,8 @@ tests/
   test_workflows.py   the GitHub Actions workflows: pinned actions, no secret in a script
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
-  test_gui.py         the window's language switcher (Windows, on Qt's offscreen platform)
+  test_gui.py         the window: language switcher, ring, numbers, path, layout (Windows, on Qt's
+                      offscreen platform)
   test_claude_hooks.py the guard hook used by Claude Code in this repo
   test_claude_md.py   keeps CLAUDE.md short and its rules files valid
 alias/dota-netcheck/  the dota-netcheck package (the old name): only installs wholagged
