@@ -35,14 +35,13 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-144 · Send 0.10.0 to the Microsoft Store
+### WL-144 · Check that the Microsoft Store offers 0.10.0
 `chore` · `P1` · `XS` · STORE · depends on: —
-The new window (WL-142) is on PyPI; Store players get it only with a new submission, and Partner Center needs the owner's
-login. The release run's `msix` artifact is kept 3 days (until 2026-12-20) and is saved on the owner's PC in
-`C:/tmp/wholagged-store/0.10.0/`.
-- [ ] package uploaded, the four new screenshots with their captions and "What's new" (from the CHANGELOG's 0.10.0) in all
-      three listings, submitted for certification (`.claude/rules/packaging.md`, "Partner Center as it is")
-- [ ] the saved copy deleted once the Store offers 0.10.0
+Submitted on 2026-12-17 with the new package, screenshots and "What's new" in all three listings. Microsoft says a few
+hours, at most 3 business days; it publishes by itself after certification.
+- [ ] the Store's version is 0.10.0 (`winget show --id 9PLC0R4HZM6S --source msstore`, or Partner Center's overview); if
+      certification failed, fix what its report names and submit again
+- [ ] then delete the saved package, `C:/tmp/wholagged-store/0.10.0/`
 
 ### WL-141 · SessionStart tells when a private vulnerability report is waiting
 `security` · `P2` · `XS` · QUALITY · depends on: —

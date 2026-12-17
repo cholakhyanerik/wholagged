@@ -372,7 +372,11 @@ paths:
   listing with "You cannot add more than 7 keywords"); read the field's `value`, not the chips, which can show
   each keyword twice.
 - Screenshots: each image gets its caption in a small editor (*Add image caption*, 200 characters). Uploading
-  onto an existing image replaces it; new ones go into the empty `+` tile, in order.
+  onto an existing image replaces it and keeps its caption; new ones go into the empty `+` tile, in order.
+- An update (WL-144): *Start update* makes a draft with everything from the last submission. Packages: upload the new
+  `.msix`; the old one is struck out and goes on *Save*, and the `runFullTrust` warning is expected. Then each listing:
+  "What's new in this version" (1,500 characters), the four images, *Save*. Before *Submit for certification* the overview
+  says Updated for Packages and Store listings, Complete for Age ratings and Unchanged for the rest.
 - *Submission options*: the runFullTrust justification takes at most **500 characters** (the text in DECISIONS'
   WL-117 entry). *Notes for certification* moved to *Supplemental info → Additional Testing Information* (6,000).
 - *Properties*: the privacy URL field appears only after "Yes, my product uses personal information"; support
