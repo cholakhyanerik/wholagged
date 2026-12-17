@@ -149,6 +149,9 @@ paths:
   without a browser through the Store's own API,
   `https://storeedgefd.dsx.mp.microsoft.com/v9.0/products/9PLC0R4HZM6S?market=US&locale=en-us&deviceFamily=Windows.Desktop`
   (JSON), or `winget show --id 9PLC0R4HZM6S --source msstore`; the web page answers 403 to repeated `curl` calls.
+- Which version the Store offers (WL-144): the `PackageFullName` in
+  `https://displaycatalog.mp.microsoft.com/v7.0/products/9PLC0R4HZM6S?market=US&languages=en-us`
+  (`…wholagged_0.10.0.0_x64__…`). `winget show` says only `Version: Unknown`. 0.10.0 was out within an hour of submission.
 - Values are escaped for a `"…"` attribute (`ATTRIBUTE`): `quoteattr` would switch to `'…'` and leave a `"`
   raw, and a quoted CN (`CN="Acme, LLC"`) is a normal certificate subject.
 - `--out` must be outside the repo (the guard can't read a package or `resources.pri`, and blocks them by

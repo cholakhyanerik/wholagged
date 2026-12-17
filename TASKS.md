@@ -35,14 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-144 · Check that the Microsoft Store offers 0.10.0
-`chore` · `P1` · `XS` · STORE · depends on: —
-Submitted on 2026-12-17 with the new package, screenshots and "What's new" in all three listings. Microsoft says a few
-hours, at most 3 business days; it publishes by itself after certification.
-- [ ] the Store's version is 0.10.0 (`winget show --id 9PLC0R4HZM6S --source msstore`, or Partner Center's overview); if
-      certification failed, fix what its report names and submit again
-- [ ] then delete the saved package, `C:/tmp/wholagged-store/0.10.0/`
-
 ### WL-141 · SessionStart tells when a private vulnerability report is waiting
 `security` · `P2` · `XS` · QUALITY · depends on: —
 Found in the WL-93 review: only GitHub's notification to the owner announces a report, so a session can start on the
