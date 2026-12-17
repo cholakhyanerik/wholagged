@@ -1,6 +1,7 @@
 ---
 paths:
   - "README*.md"
+  - "SECURITY.md"
   - "alias/*/README.md"
   - "CHANGELOG.md"
   - "TASKS.md"
@@ -20,7 +21,7 @@ paths:
   emoji), as the check models only those. `tests/test_docs.py` checks the bar and the anchors.
 - `alias/dota-netcheck/README.md` (its PyPI page) holds en, hy and ru in one file: change all three
   together (the `translator` subagent). PyPI renders no heading anchors, so no in-page language links.
-- `CLAUDE.md`, `CHANGELOG.md`, `TASKS.md`, `DECISIONS.md` and everything in `.claude/` are English only.
+- `SECURITY.md`, `CLAUDE.md`, `CHANGELOG.md`, `TASKS.md`, `DECISIONS.md` and everything in `.claude/` are English only.
 
 ## Style
 - READMEs use short lists and tables. No long paragraphs: at most a sentence or two of intro per section.
@@ -42,6 +43,9 @@ paths:
 ## Files
 - CHANGELOG: Keep a Changelog, entries written for users, each ending with the task id; update the
   compare links (`finish-task`).
+- SECURITY.md: how to report a vulnerability privately, and what is in scope. The form's address in it and in the three
+  READMEs is `REPORT_FORM` in `tests/test_docs.py`; its commands go through the READMEs' reviewed list. A new part
+  players use (a server, an update feed) joins its scope in the same task.
 - TASKS.md: the card format is in its header.
 - DECISIONS.md: newest first; date, decision, why. Revisit by adding an entry, never by rewriting one.
 - The repo is public: no business strategy, revenue numbers or partner names. Only what the README

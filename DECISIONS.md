@@ -3,6 +3,32 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-17
+
+- **`SECURITY.md` is English only, reports are welcome in three languages (WL-93).** GitHub shows one security policy
+  per repo, and its readers are researchers; players reach it through the READMEs' Security section, which is
+  translated.
+- **No response time, no bounty and no legal promise in it.** One person maintains the project, and a missed deadline
+  would be worse than none. It promises an answer in the private report, a fix as a new version, then a published
+  advisory with credit.
+- **`finish-task` got a section for a reported flaw (WL-93 review).** Its usual steps push the commit, CHANGELOG and
+  DECISIONS entry with the why before the release exists, which would have given the flaw away first. The guard also
+  asks before a write to `security-advisories`, since publishing one can't be undone.
+- **Getting past the guard hook is out of scope.** `claude-tooling.md` already calls it a net for mistakes, not a
+  sandbox, so a bypass is an ordinary issue. The release workflows and the website are in scope, as the card says,
+  and so are leaked secrets and private details (audit), which a public issue would only spread. Finders are asked to
+  stop at the proof and to test in a fork: a real release or upload can't be undone.
+- **A report's proof of concept is never run on the owner's PC (audit).** Any GitHub user can send one, and a session
+  holds gh's admin token and the Cloudflare login; the flaw is reproduced with the project's own code instead.
+- **The known hardening cards (WL-98, WL-99, WL-100) are pointed to, not hidden:** TASKS.md is public anyway, and it
+  saves a finder from reporting them again.
+- **The SessionStart check reads private reporting too, past the card.** With the setting off the form is gone, and a
+  finder would be left with a public issue. `ci.md` wants every new setting in `ACTIONS_SETTINGS`; it costs one more
+  call in the same parallel round.
+- **CI and the Stop hook count `SECURITY.md` as a tested file,** since `test_docs.py` now checks its form link and
+  commands: a wrong address would send a private report to someone else's repository.
+- **The site wasn't deployed again for Wrangler 4.175.0:** no file it serves changed.
+
 ## 2026-12-16
 
 - **A credential file named by a command asks, never blocks (WL-139).** The owner may need `ssh -i`, `ssh-add` or a

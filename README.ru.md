@@ -256,7 +256,7 @@ tests/
   test_parsing.py     разбор ответов API Valve
   test_net_helpers.py обработка ошибок HTTP, команда ping, совпадение версий
   test_gateway.py     поиск адреса роутера на Windows, Linux и macOS
-  test_docs.py        команды из README и с сайта есть в проверенном списке, а ссылки на языки и разделы работают
+  test_docs.py        команды из README, SECURITY.md и с сайта есть в проверенном списке, а ссылки на языки, разделы и приватную форму работают
   test_web.py         сайт: заголовки безопасности, никаких скриптов, в политике конфиденциальности указаны все хосты
   test_alias.py       пакет dota-netcheck остаётся пустым алиасом
   test_packaging.py   зависимости остаются на проверенной версии Qt
@@ -315,6 +315,13 @@ web/                  сайт на Cloudflare: политика конфиде�
 Если эта программа сберегла тебе немного нервов во время ожидания в очереди, можешь поддержать её разработку на GitHub Sponsors:
 
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/cholakhyanerik)
+
+## Безопасность
+
+Нашёл уязвимость в приложении, в его релизах или на сайте? Пожалуйста, не открывай публичный issue:
+
+- [сообщи о ней приватно на GitHub](https://github.com/cholakhyanerik/wholagged/security/advisories/new);
+- в [SECURITY.md](SECURITY.md) (на английском) написано, что указать в сообщении и о каких уязвимостях сообщать.
 
 ## Лицензия
 

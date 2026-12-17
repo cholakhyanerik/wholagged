@@ -107,12 +107,12 @@ paths:
     sandbox.
 - Documents and spreadsheets (pdf, docx, xlsx, csv) are not committed unless listed in
   `.claude/hooks/allowed-documents.txt`.
-- `stop_check.py` runs the tests when code, `CLAUDE.md`, `.claude/rules/`, a README, `alias/`, `packaging/` or `web/`
-  changed.
+- `stop_check.py` runs the tests when code, `CLAUDE.md`, `.claude/rules/`, a README, `SECURITY.md`, `alias/`,
+  `packaging/` or `web/` changed.
 - `session_start.py` reports CLAUDE.md growing past ~200 lines.
 - `session_start.py`'s `repo_settings_status()` reads GitHub's release settings (WL-135) and Actions settings
   (WL-136) with `gh api repos/cholakhyanerik/wholagged/…` (the repo fixed, so `GH_REPO` or an `upstream` remote
-  can't point it elsewhere; seventeen calls in one parallel round, 10 s each, then the ruleset by the id the list
+  can't point it elsewhere; eighteen calls in one parallel round, 10 s each, then the ruleset by the id the list
   gives; about 1.5 s, the test `test_session_start_asks_github_all_at_once` holds every call at a barrier).
   - Only for an admin (`permissions.admin` of the repo): anyone else gets "not checked", never an ACTION, as they
     can't read secrets or a ruleset's bypass list. No repo answer at all: "could not check (offline …)".
@@ -123,8 +123,8 @@ paths:
   - What it couldn't read (a timeout, a second page, a ruleset without `bypass_actors`) is a note, never drift.
   - Actions drift, in the same line: each field of `ACTIONS_SETTINGS` (`ci.md`'s WL-5 values) that differs, as
     "`<endpoint>` <field> is <value>, not <expected>"; immutable releases answering 404 (as GitHub's docs say it
-    may) is drift too. Actions off: only `enabled` is judged there. The allow-list is skipped unless
-    `allowed_actions` is `selected` (GitHub gives a 409 then).
+    may) is drift too. Private vulnerability reporting (WL-93) sits in the same table. Actions off: only `enabled` is
+    judged there. The allow-list is skipped unless `allowed_actions` is `selected` (GitHub gives a 409 then).
   - The allow-list against `ALLOWED_ACTIONS` as a set, after a shape check fixed in the hook (`EXACT_PIN`,
     `DEPENDABOT_PATTERN`), not read from the repo: any other entry, live or in `ALLOWED_ACTIONS`, is drift ("not an
     exact pin" / "only exact pins … belong there"), never a pin to add. So a widened `DEPENDABOT` in the tests can't
@@ -153,7 +153,7 @@ paths:
     whole path part): `actions/permissions…`, `actions/oidc…` (WL-134's token subject), run approvals
     (`actions/runs/<id>/approve`, `pending_deployments`), `environments…`, `rulesets…`, branch protection,
     `immutable-releases`, `vulnerability-alerts`, `automated-security-fixes`, `private-vulnerability-reporting`,
-    `secret-scanning…` (push-protection bypasses, alert dismissals), `dependabot/alerts`, the actions / Dependabot /
+    `security-advisories…` (publishing a report before its fix is out), `secret-scanning…` (push-protection bypasses, alert dismissals), `dependabot/alerts`, the actions / Dependabot /
     agents / Codespaces secrets, webhooks (`hooks`), and who may push to or own the repo (`collaborators`,
     `invitations`, `keys`, `transfer`: an added admin bypasses `release-tags`).
   - Blocked, not asked: rule 8 through the API (`GIT_REFS_PATH`): a DELETE of `git/refs/…` (a branch or a tag; the
@@ -166,10 +166,10 @@ paths:
     rulesets have GraphQL mutations.
   - `gh repo edit --enable-secret-scanning…` / `--enable-advanced-security`, and `gh repo deploy-key add` with
     `-w` / `--allow-write` (pflag's false values `false`, `f`, `0` turn it off; `-w=false` still asks).
-  - An ask, not a block: pin bumps (`ci.md`) and WL-93 write there on purpose. The reason names the endpoint through
+  - An ask, not a block: pin bumps (`ci.md`) and finish-task's reported flaws write there on purpose. The reason names the endpoint through
     `shown()` (a JSON string unless plain), so a crafted one can't add lines to the prompt.
-  - The SessionStart check reads back the Actions, release, scanning and alert settings, not collaborators, keys,
-    invitations, a transfer or private reporting: for those the ask is the only net.
+  - The SessionStart check reads back the Actions, release, scanning, alert and private reporting settings, not
+    collaborators, keys, invitations or a transfer: for those the ask is the only net.
 - And before gh's own token or the account's push access leaves its place (WL-138):
   - `gh auth token`, also inside `"$(…)"` (a raw API call with it gets around every `gh api` rule);
     `gh auth status -t` / `--show-token`; `git credential fill`, and a helper's `get` anywhere in its arguments

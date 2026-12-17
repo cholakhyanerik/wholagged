@@ -4,6 +4,16 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.9.33] - 2026-12-17
+
+### Security
+- A vulnerability can now be reported privately, through
+  [GitHub's form](https://github.com/cholakhyanerik/wholagged/security/advisories/new) instead of a public issue. The
+  new [SECURITY.md](SECURITY.md) says what to include, what is in scope (the app, its releases, the website) and what
+  happens next; the READMEs link to both. (WL-93)
+- For contributors: Claude Code checks at the start of every session that private reporting is still on, and asks before
+  it publishes or changes a reported vulnerability. The app and its package didn't change. (WL-93)
+
 ## [0.9.32] - 2026-12-17
 
 ### Dependencies
@@ -873,6 +883,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.9.33]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.32...v0.9.33
 [0.9.32]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.31...v0.9.32
 [0.9.31]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.30...v0.9.31
 [0.9.30]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.29...v0.9.30

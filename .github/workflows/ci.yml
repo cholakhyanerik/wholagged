@@ -13,6 +13,7 @@ on:
       - ".python-version"
       - ".github/workflows/**"
       - "README*.md" # tests/test_docs.py checks the commands players copy from them
+      - "SECURITY.md" # tests/test_docs.py checks that it leads to this repo's private report form
       - "alias/**" # the dota-netcheck package: tests/test_alias.py and tests/test_docs.py
       - "LICENSE" # tests/test_alias.py compares the alias's copy with it
       - "packaging/**" # tests/test_windows_build.py pins the Windows build: one folder, no UPX

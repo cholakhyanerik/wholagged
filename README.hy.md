@@ -253,7 +253,7 @@ tests/
   test_parsing.py     Valve-ի API պատասխանների parsing
   test_net_helpers.py HTTP սխալների մշակում, ping հրամանը, version-ի համաժամեցում
   test_gateway.py     router-ի հասցեի որոնում Windows-ում, Linux-ում և macOS-ում
-  test_docs.py        ստուգում է, որ README-ների և կայքի հրամանները հաստատված ցուցակում են, իսկ լեզուների և բաժինների հղումները աշխատում են
+  test_docs.py        ստուգում է, որ README-ների, SECURITY.md-ի և կայքի հրամանները հաստատված ցուցակում են, իսկ լեզուների, բաժինների և private ձևի հղումները աշխատում են
   test_web.py         կայքը՝ security header-ներ, ոչ մի script, գաղտնիության քաղաքականությունը նշում է բոլոր host-երը
   test_alias.py       ստուգում է, որ dota-netcheck package-ը մնում է դատարկ alias
   test_packaging.py   dependency-ները մնում են Qt-ի ստուգված տարբերակի վրա
@@ -312,6 +312,13 @@ Tool-ն անձնական օգտագործման համար անվճար է, և �
 Եթե այս tool-ը queue-ում սպասելիս քեզ մի քիչ նյարդեր խնայեց, կարող ես աջակցել նրա զարգացմանը GitHub Sponsors-ով.
 
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/cholakhyanerik)
+
+## Անվտանգություն
+
+Եթե app-ում, դրա թողարկումներում կամ կայքում խոցելիություն ես գտել, խնդրում եմ, public issue մի՛ բացիր.
+
+- [հայտնիր դրա մասին GitHub-ում՝ private հաղորդագրությամբ](https://github.com/cholakhyanerik/wholagged/security/advisories/new).
+- [SECURITY.md](SECURITY.md)-ում (անգլերեն) գրված է, թե ինչ նշել հաղորդագրության մեջ և ինչ խոցելիությունների մասին հայտնել։
 
 ## Լիցենզիա
 

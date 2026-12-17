@@ -1,8 +1,7 @@
 # CLAUDE.md: wholagged
 
-Instructions for Claude Code (and any contributor) in this repository. This file loads into every session,
-so it holds only the owner's rules, the architecture and pointers (rule 17). The details are in
-`.claude/rules/*.md`, and each of those loads only when Claude reads the files its `paths:` lists.
+Instructions for Claude Code (and any contributor). This file loads into every session, so it holds only the owner's
+rules, the architecture and pointers (rule 17). `.claude/rules/*.md` hold the details, loaded with the files they list.
 
 ## The project
 
@@ -54,7 +53,7 @@ web/           the website on Cloudflare (static assets only): public/ (privacy 
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
 .github/       workflows/ci.yml (lint + tests), release.yml (PyPI, Trusted Publishing, on release: published),
                store.yml (the Store's MSIX, on release: published; the identity from environment `store`, v* tags only)
-TASKS.md · CHANGELOG.md · DECISIONS.md · README.md + README.hy.md + README.ru.md
+TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md + README.hy.md + README.ru.md
 ```
 
 - `run_checks()` runs `CHECKS` in order and returns `{key: CheckResult}`; checks with several targets
@@ -120,10 +119,10 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
      from `~/.claude/private-patterns.txt` (outside the repo; never copy it in).
    - Keep business strategy, revenue numbers and partner names out of all files. Only what the README
      roadmap already says is public.
-   - GitHub secret scanning, push protection and Dependabot alerts are on; `uv audit` runs in `update-deps`.
-     Release secrets live in environments only `v*` tags may use, and only the admin role may create, move or
-     delete a `v*` tag (ruleset `release-tags`; `.claude/rules/ci.md`). Actions run only the exact action
-     commits on the repo's allow-list (`ALLOWED_ACTIONS`); fork PRs wait for approval; releases are immutable.
+   - GitHub secret scanning, push protection, Dependabot alerts and private vulnerability reporting (`SECURITY.md`) are
+     on; `uv audit` runs in `update-deps`. Release secrets live in environments only `v*` tags may use, and only the
+     admin role may create, move or delete a `v*` tag (ruleset `release-tags`; `.claude/rules/ci.md`). Actions run only
+     the exact commits on the repo's allow-list (`ALLOWED_ACTIONS`); fork PRs wait for approval; releases are immutable.
 10. **Clean up after the push:** temp files, caches, scratch (`cleanup`).
     *Why:* junk in the tree ends up in commits and packages.
 11. **Save GitHub Actions minutes.** Every workflow is minimal and budgeted (`ci-workflow`,
@@ -179,7 +178,7 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
 | `ci.md` | `.github/**` | what CI runs, budget, security |
 | `claude-tooling.md` | `.claude/**`, `CLAUDE.md`, hook tests | hooks, agents, rules-file format |
 | `guard-credentials.md` | `guard.py`, hook tests | the guard's ask before a command names a key or credential file |
-| `docs.md` | READMEs, CHANGELOG, TASKS, DECISIONS | doc languages and style |
+| `docs.md` | READMEs, SECURITY, CHANGELOG, TASKS, DECISIONS | doc languages and style |
 | `web.md` | `web/**`, `test_web.py` | the Cloudflare site: Wrangler, deploy, headers, pages, keeping the privacy policy true |
 
 ## Claude Code tooling in `.claude/`
@@ -198,4 +197,4 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
 | hook | `session_start.py` | SessionStart: Python, deps, uv_build, leftovers, last CI run, release and Actions settings, CLAUDE.md size, next tasks |
 | hook | `guard.py` | PreToolUse: blocks non-uv Python tooling, lost-work git commands, force pushes, dangerous deletes, running downloads, secrets and private data; asks before private data goes to an external tool, a secret written outside environment `store`, a change to the repo's security settings, gh's token or account keys, a command naming a private key or credential file |
 | hook | `post_edit_lint.py` | PostToolUse: ruff on every edited `.py` file |
-| hook | `stop_check.py` | Stop: tests + ruff if code, CLAUDE.md, rules, a README, packaging or the website changed; reminds to ship unshipped work |
+| hook | `stop_check.py` | Stop: tests + ruff if code, CLAUDE.md, rules, a README, SECURITY.md, packaging or the website changed; reminds to ship unshipped work |

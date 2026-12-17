@@ -605,6 +605,7 @@ def _settings() -> dict[str, object]:
             "default_workflow_permissions": "read", "can_approve_pull_request_reviews": False,
         },
         "immutable-releases": {"enabled": True, "enforced_by_owner": False},
+        "private-vulnerability-reporting": {"enabled": True},
         "vulnerability-alerts": NO_CONTENT,
     }
     return answers
@@ -784,6 +785,10 @@ DRIFTS = {  # what changed on GitHub → what the line must name
     "immutable releases off, as GitHub's docs say it answers": (
         lambda a: a.pop("immutable-releases"), "`immutable-releases` is off (a 404)"
     ),
+    "private vulnerability reporting off": (
+        lambda a: _set(a, "private-vulnerability-reporting", enabled=False),
+        "`private-vulnerability-reporting` enabled is false, not true",
+    ),
     "secret scanning off": (
         lambda a: a[""]["security_and_analysis"].update(secret_scanning={"status": "disabled"}),
         '`security_and_analysis` secret_scanning is "disabled", not "enabled"',
@@ -896,7 +901,7 @@ def test_session_start_notes_an_allowed_actions_list_it_cannot_read(monkeypatch)
 
 
 def test_session_start_asks_github_all_at_once(monkeypatch):
-    """One round of parallel calls (then the ruleset by its id), so 16 endpoints cost about one call's time."""
+    """One round of parallel calls (then the ruleset by its id), so 18 endpoints cost about one call's time."""
     first_round = [key for key in _settings() if not key.startswith("rulesets/")]
     barrier = threading.Barrier(len(first_round), timeout=10)  # breaks unless every one of them waits at once
 
@@ -1178,6 +1183,7 @@ SECURITY_WRITES = [  # WL-137: each spelling gh reads as a write to a security s
     f"gh api -X PUT {API}/rulesets/29438373 --input ruleset.json",
     "gh api -X DELETE repos/{owner}/{repo}/vulnerability-alerts",
     f"gh api -X DELETE {API}/private-vulnerability-reporting",
+    f"gh api -X PATCH {API}/security-advisories/GHSA-xxxx-xxxx-xxxx -f state=published",
     f"gh api -X PUT /{API}/actions/secrets/STORE_X -f encrypted_value=v -f key_id=1",
     f"gh api -X PUT {API}/dependabot/secrets/X -f encrypted_value=v",
     f"gh api -X PUT {API}/agents/secrets/X -f encrypted_value=v",

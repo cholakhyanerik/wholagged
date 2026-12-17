@@ -35,13 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-93 · SECURITY.md and private vulnerability reporting
-`security` · `P2` · `XS` · QUALITY · depends on: —
-Found in the WL-5 audit: reporting is off (`private-vulnerability-reporting` gives `enabled: false`), so a flaw in
-WL-134's submission flow could only be reported in a public issue, before a fix.
-- [ ] `gh api -X PUT repos/cholakhyanerik/wholagged/private-vulnerability-reporting`, read back
-- [ ] `SECURITY.md`: how to report privately, what is in scope (the app, the release workflows, the website)
-
 ### WL-140 · The guard asks before Read or Grep open a credential file
 `security` · `P2` · `XS` · CI · depends on: —
 Found in WL-139: the guard asks before a command names `~/.ssh/id_ed25519`, but the Read and Grep tools open it
@@ -51,8 +44,16 @@ unasked, as the PreToolUse hook doesn't see them; `settings.json` denies Read of
       Grep's `path` names what `names_credential()` matches (Grep's `glob` too), relative paths from the event's `cwd`
 - [ ] tests in `test_claude_hooks.py`; `claude-tooling.md` drops "the owner's change to make"
 
+### WL-141 · SessionStart tells when a private vulnerability report is waiting
+`security` · `P2` · `XS` · QUALITY · depends on: —
+Found in the WL-93 review: only GitHub's notification to the owner announces a report, so a session can start on the
+next card while a reported flaw waits.
+- [ ] `session_start.py` counts the advisories in state `triage` or `draft` (`security-advisories`, an admin's answer
+      only) and prints an `ACTION (rule 9)` line with the number alone, never a title or text: a stranger wrote them
+- [ ] tests with recorded answers; `claude-tooling.md`
+
 ### WL-134 · Store updates without a browser: send the release's MSIX from `store.yml`
-`ci` · `P2` · `S` · STORE · depends on: WL-93
+`ci` · `P2` · `S` · STORE · depends on: —
 Found in the WL-132 review: the Store doesn't follow PyPI, so an app-changing release reaches Store players only
 after a session fills Partner Center by hand (finish-task step 10), within the 3 days the `msix` artifact is kept.
 A job that names an environment gets all its secrets on the runner, and job `store` runs the locked build packages'

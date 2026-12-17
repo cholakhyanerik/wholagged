@@ -252,6 +252,24 @@ def test_anchors_follow_github():
     assert _anchors("```text\n# not a heading\n```\n~~~~\n# nor this\n~~~~\n") == set()
 
 
+# GitHub's private form (WL-93): with a typo in it, a report about a flaw would go to someone else's repository.
+REPORT_FORM = "https://github.com/cholakhyanerik/wholagged/security/advisories/new"
+
+
+@pytest.mark.parametrize("name", ["SECURITY.md", *(name for name, _ in LANGUAGES)])
+def test_vulnerabilities_are_reported_to_this_repo(name):
+    text = (ROOT / name).read_text(encoding="utf-8")
+    assert f"]({REPORT_FORM})" in text
+    assert set(re.findall(r"[^\s(<]*/security/[^\s)>]*", text)) == {REPORT_FORM}
+    base = GITHUB_FILES if name == "README.md" else ""  # as in the language bar: it is the PyPI page too
+    assert name == "SECURITY.md" or f"]({base}SECURITY.md)" in text
+
+
+def test_the_security_policy_shows_only_reviewed_commands():
+    text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    assert "uvx wholagged@latest" in _used(text) and not _unknown(text)
+
+
 @pytest.mark.parametrize("pyproject", ["pyproject.toml", "alias/dota-netcheck/pyproject.toml"])
 def test_pypi_pages_are_checked_readmes(pyproject):
     """PyPI shows the file `readme` names; inline text or another file would bypass the checks here."""

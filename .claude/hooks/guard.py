@@ -266,11 +266,12 @@ EXTERNAL_TOOLS = re.compile(r"^(WebFetch|WebSearch|Artifact|ArtifactComments|mcp
 REPO_PART = r"(?i)^/?(?:repos/(?:[^/]+/[^/]+|[^/]*\$[^/]*)|repositories/[^/]+)"
 REPO_API_PATH = re.compile(REPO_PART + r"/?$")
 # The repo's security settings (rule 9, .claude/rules/ci.md) and who may push to or own it: a write asks first
-# (WL-137). Not a block, since pin bumps (ci.md) and WL-93's private reporting write here on purpose.
+# (WL-137). So does publishing a private report before its fix is out (WL-93). Not a block, since pin bumps (ci.md)
+# and finish-task's last step for a reported flaw write here on purpose.
 SECURITY_ENDPOINTS = (
     "actions/permissions", "actions/oidc", r"actions/runs/[^/]+/(?:approve|pending_deployments)", "environments",
     "rulesets", r"branches/[^/]+/protection", "immutable-releases", "vulnerability-alerts", "automated-security-fixes",
-    "private-vulnerability-reporting", "secret-scanning", "dependabot/alerts",
+    "private-vulnerability-reporting", "security-advisories", "secret-scanning", "dependabot/alerts",
     "(?:actions|dependabot|agents|codespaces)/secrets", "collaborators", "invitations", "keys", "transfer", "hooks",
 )
 GIT_REFS_PATH = re.compile(REPO_PART + r"/git/refs/")  # `gh api` spellings of a force push or a deleted branch/tag

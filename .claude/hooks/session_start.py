@@ -213,7 +213,8 @@ def release_drift(answers: dict[str, object]) -> tuple[list[str], list[str]]:
     return drift, unread
 
 
-# The repo's Actions settings (WL-5), as .claude/rules/ci.md lists them: endpoint → {field: the value it must have}.
+# The repo's Actions settings (WL-5) and private vulnerability reporting (WL-93), as .claude/rules/ci.md lists them:
+# endpoint → {field: the value it must have}.
 ACTIONS_SETTINGS = {
     "actions/permissions": {"enabled": True, "allowed_actions": "selected", "sha_pinning_required": True},
     "actions/permissions/selected-actions": {"github_owned_allowed": False, "verified_allowed": False},
@@ -222,6 +223,7 @@ ACTIONS_SETTINGS = {
         "default_workflow_permissions": "read", "can_approve_pull_request_reviews": False,
     },
     "immutable-releases": {"enabled": True},  # off: `{"enabled": false}` today, or the 404 GitHub's docs describe
+    "private-vulnerability-reporting": {"enabled": True},  # off: the form SECURITY.md links to is gone
 }
 ALLOW_LIST = "actions/permissions/selected-actions"
 # What the allow-list may hold, fixed here rather than read from the repo, so a widened ALLOWED_ACTIONS can't make the
@@ -314,7 +316,7 @@ def _string(node: ast.expr | None, plain: dict[str, ast.expr]) -> str | None:
 
 
 def actions_drift(answers: dict[str, object], allowed: list[str] | None) -> tuple[list[str], list[str]]:
-    """What differs from the WL-5 Actions settings, and what couldn't be read, as `release_drift()` gives them.
+    """What differs from ACTIONS_SETTINGS and the allow-list, and what couldn't be read, as `release_drift()` gives them.
     `allowed` is `allowed_actions()`. With Actions off, their permissions are judged by `enabled` alone (GitHub then
     leaves the other fields out); the allow-list exists only under `allowed_actions: selected` (else a 409). Any entry
     but an exact pin or DEPENDABOT_PATTERN is drift, on GitHub or in ALLOWED_ACTIONS, never a pin to add."""
@@ -381,9 +383,9 @@ def alerts_drift(answers: dict[str, object]) -> tuple[list[str], list[str]]:
 
 def repo_settings_status() -> str:
     """CLAUDE.md rule 9: the settings that keep the release secrets on `v*` tags (WL-118), limit what workflows may
-    run (WL-5) and scan for secrets live on GitHub, where no test sees them; this notices a `gh secret set STORE_…`
-    without `--env store`, a loosened policy or ruleset, or a setting clicked back. Only an admin can read them all,
-    so anyone else gets a note, never an ACTION."""
+    run (WL-5), scan for secrets and take private reports (WL-93) live on GitHub, where no test sees them; this
+    notices a `gh secret set STORE_…` without `--env store`, a loosened policy or ruleset, or a setting clicked back.
+    Only an admin can read them all, so anyone else gets a note, never an ACTION."""
     endpoints = ["", "environments?per_page=100", "rulesets?per_page=100"]
     endpoints += [f"{store}/secrets?per_page=100" for store in SECRET_STORES]
     endpoints += [f"environments/{env}{tail}" for env in RELEASE_ENVIRONMENTS

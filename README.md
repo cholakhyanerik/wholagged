@@ -253,7 +253,7 @@ tests/
   test_parsing.py     parsing of Valve's API responses
   test_net_helpers.py HTTP error handling, the ping command, version sync
   test_gateway.py     finding the router address on Windows, Linux and macOS
-  test_docs.py        README and website commands are on a reviewed list; language links and anchors work
+  test_docs.py        README, SECURITY.md and website commands are on a reviewed list; language, section and report links work
   test_web.py         the website: security headers, no scripts, the privacy policy names every host
   test_alias.py       the dota-netcheck package stays an empty alias
   test_packaging.py   dependencies stay on the tested Qt version
@@ -312,6 +312,13 @@ suggestions may be affiliate links. If that happens, these suggestions will:
 If this tool saved you some frustration while waiting in the queue, you can support its development on GitHub Sponsors:
 
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/cholakhyanerik)
+
+## Security
+
+Found a vulnerability in the app, its releases or the website? Please don't open a public issue:
+
+- [report it privately on GitHub](https://github.com/cholakhyanerik/wholagged/security/advisories/new);
+- [SECURITY.md](https://github.com/cholakhyanerik/wholagged/blob/main/SECURITY.md) says what to include and what is in scope.
 
 ## License
 
