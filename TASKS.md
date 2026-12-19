@@ -35,6 +35,16 @@ _Nothing in progress._
 
 ## To Do
 
+### WL-150 · Send 0.10.1 to the Microsoft Store
+`chore` · `P1` · `XS` · STORE · depends on: —
+The GC fix (WL-145) is on PyPI; Store players get it only with a new submission, and Partner Center needs the owner's
+login. The release run's `msix` artifact is kept 3 days (until 2026-12-22) and is saved on the owner's PC in
+`C:/tmp/wholagged-store/0.10.1/`.
+- [ ] package uploaded; in all three listings the two changed screenshots (`3-valve`, `4-all-fine`), the 4th caption and
+      "What's new" (from the CHANGELOG's 0.10.1); submitted for certification (`.claude/rules/packaging.md`, "Partner
+      Center as it is")
+- [ ] the saved copy deleted once the Store offers 0.10.1
+
 ### WL-141 · SessionStart tells when a private vulnerability report is waiting
 `security` · `P2` · `XS` · QUALITY · depends on: —
 Found in the WL-93 review: only GitHub's notification to the owner announces a report, so a session can start on the
