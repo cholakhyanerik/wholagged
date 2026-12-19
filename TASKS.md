@@ -43,6 +43,41 @@ next card while a reported flaw waits.
       only) and prints an `ACTION (rule 9)` line with the number alone, never a title or text: a stranger wrote them
 - [ ] tests with recorded answers; `claude-tooling.md`
 
+### WL-146 · Spike: our own Dota GC login monitor on Cloudflare
+`feature` · `P2` · `S` · NET · depends on: —
+No keyless Valve endpoint shows whether the GC lets players in (WL-145), and steamstat.us asks other apps not to use its
+data: only a client logged in to the GC sees a login hang.
+- [ ] find out whether a Cloudflare Durable Object can keep a dedicated free Steam account logged in to the Dota 2 GC
+      (Steam CM over WebSocket, the GC's hello / welcome) and notice a hang within a minute; Steam's rules for such
+      accounts; its credentials only as Worker secrets
+- [ ] a DECISIONS entry with the design (a small `gc.json` on our domain: state, since, checked at; no user data, but the
+      privacy policy and SECURITY.md's scope grow) or a no-go; cards for the Worker, the app reading it as a second GC
+      signal (a stale answer never blames anyone) and the policy
+
+### WL-147 · Tell an outdated Dota client from a GC problem
+`feature` · `P2` · `S` · NET · depends on: —
+After a patch the GC refuses a client older than `IGCVersion_570/GetClientVersion`'s `min_allowed_version`, and
+restarting Steam so it updates Dota fixes it: the one GC-login cause on the PC the app could see.
+- [ ] read `ClientVersion` from `game/dota/steam.inf` in Dota's Steam library (`HKCU\Software\Valve\Steam` →
+      `SteamPath`, then `steamapps/libraryfolders.vdf`), standard library only, size-capped, never raising; nothing is
+      sent anywhere
+- [ ] `GetClientVersion` next to `GetServerVersion` (in parallel); local < `min_allowed_version` → a `client_outdated`
+      flag and the advice "restart Steam so it updates Dota"; tests with sample files and answers
+
+### WL-148 · Ask what Dota shows, to fit the verdict to it
+`ux` · `P3` · `S` · UX · depends on: —
+"Searching for…", "Connecting to…" and "Connected…; logging in…" point to different places (Steam's session, the route,
+the GC itself), but the window can't see Dota's screen, so the all-green verdict has to name them all (WL-145).
+- [ ] an optional choice near the main button (nothing / Searching / Logging in / lag in a match), for this run only;
+      the all-green verdict's explanation and first advice follow it; three languages; new Store screenshots
+
+### WL-149 · Don't light "Your PC" on the route for an all-green run
+`ux` · `P3` · `XS` · UX · depends on: —
+Found in the WL-145 review: `Side.PC` lights the route's PC node, while the all-green verdict now says a GC hang is
+most often Valve's and its report side reads "Valve's GC or your computer".
+- [ ] the route lights nothing (or PC and Valve together) for `Side.PC`; `test_gui.py`'s lit-zone tests; new Store
+      screenshots
+
 ### WL-134 · Store updates without a browser: send the release's MSIX from `store.yml`
 `ci` · `P2` · `S` · STORE · depends on: —
 Found in the WL-132 review: the Store doesn't follow PyPI, so an app-changing release reaches Store players only

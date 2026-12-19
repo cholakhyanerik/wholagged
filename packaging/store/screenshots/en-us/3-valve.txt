@@ -59,7 +59,7 @@ Dota 2 Game Coordinator
 The Dota GC isn't answering (success = false)
 Not working
 Details ▾
-Checked indirectly through the Web API; to be fully sure, look at steamstat.us
+Checked indirectly, through Valve's Web API: even when the GC answers here, an overloaded or restarting GC can keep Dota on "Logging in…". To be sure, look at steamstat.us
 7
 Valve's game network
 Best: Vienna, 47 ms, loss 0%

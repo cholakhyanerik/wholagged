@@ -62,7 +62,7 @@ its line into its caption box. `packaging/store/make_screenshots.py` makes the i
 Քո router-ը պատասխանում է արագ և առանց կորստի, իսկ փաթեթները կորչում են դրանից այն կողմ. խնդիրը provider-ի մոտ է, և ահա թե ինչ կարող ես փորձել
 Packet loss կա արդեն մինչև router-ը. խնդիրը սկսվում է տանը, և ամենից հաճախ պատճառը Wi-Fi-ն է, cable-ը կամ հենց router-ը
 Ըստ Valve-ի Web API-ի՝ Dota 2 Game Coordinator-ը չի պատասխանում. խնդիրը, ամենայն հավանականությամբ, Valve-ի կողմից է, ոչ թե քո կապում
-Բոլոր ստուգումներն անցան հաջողությամբ. ցանցը կարգին է, Valve-ն էլ պատասխանում է, ուրեմն ստուգիր համակարգիչը և Steam client-ը
+Բոլոր ստուգումներն անցան հաջողությամբ. քո ցանցը կարգին է մինչև հենց Valve-ը։ Եթե Dota-ն դեռ չի միանում Game Coordinator-ին, նախ նայիր Steam Status կայքը, հետո ստուգիր համակարգիչը և Steam client-ը
 ```
 
 ## Search terms

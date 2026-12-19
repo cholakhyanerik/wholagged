@@ -4,6 +4,19 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.10.1] - 2026-12-20
+
+### Added
+- When Valve is switching the Dota 2 Game Coordinator to another version, the GC row turns yellow and the verdict says
+  so: while the GC restarts, Dota can hang on "Logging in…" and matches can drop to "Reconnect", and it usually passes
+  on its own. (WL-145)
+
+### Fixed
+- With every check green, the verdict no longer suggests that a Dota stuck on the Game Coordinator is your computer's
+  fault. The GC can answer Valve's Web API and still not let players in when it's overloaded or restarting, and
+  nobody can see that from outside. So the verdict now says that such a hang is most often Valve's, and its first
+  step is to look at steamstat.us. The GC row's details and the report say what the check can and can't see. (WL-145)
+
 ## [0.10.0] - 2026-12-17
 
 ### Added
@@ -910,6 +923,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.10.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.34...v0.10.0
 [0.9.34]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.33...v0.9.34
 [0.9.33]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.32...v0.9.33

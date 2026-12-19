@@ -1487,12 +1487,13 @@ RUN_EN = {
     "check.steam_cm.ok": "Steam login servers reachable ({ok}/{total}, median {ms})",
     "check.steam_cm.web_ok": "Steam web servers reachable ({ok}/{total}, median {ms})",
     "check.steam_cm.partial": "Only {ok}/{total} servers reachable",
-    "check.dota_gc.note": "Checked indirectly through the Web API; see steamstat.us to be sure",
+    "check.dota_gc.note": "Checked indirectly: even when the GC answers, it may not let you log in; see steamstat.us",
     "check.dota_gc.down": "Dota GC is not answering ({error})",
     "check.dota_gc.unknown": "Could not check ({error})",
     "check.dota_gc.bad_answer": "Unexpected answer: can't judge",
     "check.dota_gc.ok": "Dota GC answers ({ms})",
     "check.dota_gc.ok_version": "Dota GC answers ({ms}, version {version})",
+    "check.dota_gc.updating": "Valve moves the GC to another version ({active} → {deploy}, {ms}); logins may hang",
     "check.relays.list_failed": "Could not get the relay list ({error})",
     "check.relays.empty": "The relay list is empty",
     "check.relays.routing": "Valve's relays don't answer ping, though the rest of the internet does",
@@ -1534,8 +1535,11 @@ RUN_EN = {
     "verdict.high_ping.explanation": "Ping to Valve's nearest relay is {ms}: playable, but you'll feel the lag.",
     "verdict.jittery.headline": "Connected, but the ping jumps around",
     "verdict.jittery.explanation": "Jitter is {jitter}: in a game that feels like rubber-banding.",
-    "verdict.pc.headline": "The network is fine, and Valve answers too",
-    "verdict.pc.explanation": "Everything answers: if Dota still searches for the GC, look at the PC or the Steam client.",
+    "verdict.pc.headline": "Your network is fine up to Valve",
+    "verdict.pc.explanation": "Everything answers: a GC hang is most often Valve's; green on steamstat.us? Then the PC.",
+    # Valve is switching the GC to another version (WL-145).
+    "verdict.gc_updating.headline": "Valve is updating the Dota GC right now",
+    "verdict.gc_updating.explanation": "Steam answers, but the GC is changing versions: logins can hang meanwhile.",
     # Where the trouble starts, from the home network check (WL-52). {problem} is a relay verdict's whole explanation.
     "verdict.not_connected.headline": "Your PC isn't on any network",
     "verdict.not_connected.explanation": "No router to reach the internet through: no cable, no Wi-Fi, or the dial-up is down.",
@@ -1551,8 +1555,8 @@ RUN_EN = {
     "verdict.past_router.explanation_first_hop": "{problem} The first hop answers fast and loses nothing: it's further on.",
     "verdict.router_uneven.headline": "Valve answers fine; only your router answered unevenly",
     "verdict.router_uneven.headline_first_hop": "Valve answers fine; only the first hop answered unevenly",
-    "verdict.router_uneven.explanation": "Routers answer pings to themselves last, and nothing past it suffered.",
-    "verdict.router_uneven.explanation_first_hop": "The first hop answered unevenly, but nothing past it suffered.",
+    "verdict.router_uneven.explanation": "Routers answer their own pings last; a GC hang is most often Valve's GC.",
+    "verdict.router_uneven.explanation_first_hop": "The first hop answered unevenly; a GC hang is most often Valve's GC.",
     "advice.hotspot": "Hotspot test: connect to your phone's mobile internet and check again",
     "advice.steamstat": "Open steamstat.us and look at the Dota 2 Game Coordinator line",
     "advice.report_to_isp": 'Press "Copy report" and send it to your provider\'s support',
@@ -1569,6 +1573,7 @@ RUN_EN = {
     "advice.steamstat_wait": "{steamstat}; red there too? Just wait",
     "advice.valve_recovers": "Valve usually fixes it within minutes to an hour",
     "advice.after_patch": "This often happens in the first hour after a patch",
+    "advice.gc_update_wait": 'Wait 10–15 minutes and start Dota again; in a match, press "Reconnect"',
     "advice.steamstat_all_red": "{steamstat}; all red? Then it's Valve",
     "advice.if_green_hotspot": "Green there? {hotspot}",
     "advice.vpn_firewall_off": "Turn off the VPN and, for a moment, the antivirus firewall",
@@ -1587,6 +1592,7 @@ RUN_EN = {
     "advice.clear_launch_options": "Dota 2 → Properties → clear the Launch options",
     "advice.vpn_off": "Turn off the VPN if it's on",
     "advice.gc_unchecked": "The GC couldn't be checked directly: {steamstat}",
+    "advice.gc_steamstat_first": "{steamstat}; not green there? It's Valve's GC: just wait",
     "advice.relays_icmp_blocked": "Relay ping wasn't checked (ICMP is blocked): packet loss unknown",
     "advice.relays_unchecked": "Relay ping wasn't checked: packet loss unknown",
     "advice.check_connected": "Check that the cable is in, or that the Wi-Fi is on and connected",
@@ -1599,7 +1605,7 @@ RUN_EN = {
     "side.you": "Your internet / connection",
     "side.isp": "The provider's route, a VPN or a firewall",
     "side.valve": "Valve's servers",
-    "side.pc": "The PC / the Steam client",
+    "side.pc": "Valve's GC or the PC, not the network",
     "side.unclear": "Valve or the provider (see the advice)",
     "report.time": "Time",
     "report.system": "System",
@@ -1954,6 +1960,16 @@ RERUN_CASES = {
         _answer(checks.GC_VERSION_URL, {"result": {"success": True}}),
         {"dota_gc": ["Dota 2 Game Coordinator status", "Dota GC answers (120 ms)", GC_NOTE]},
     ),
+    "gc-updating": (
+        _answer(checks.GC_VERSION_URL, {"result": {"success": True, "active_version": "7001", "deploy_version": 7002}}),
+        {
+            "dota_gc": [
+                "Dota 2 Game Coordinator status",
+                "Valve moves the GC to another version (7001 → 7002, 120 ms); logins may hang",
+                GC_NOTE,
+            ]
+        },
+    ),
     "gc-503": (
         _answer(checks.GC_VERSION_URL, 503),
         {"dota_gc": ["Dota 2 Game Coordinator status", "Dota GC is not answering (HTTP 503)", GC_NOTE]},
@@ -2233,9 +2249,13 @@ PC_ADVICE_EN = [
     "Turn off the VPN if it's on",
 ]
 PC_EN = [
-    "The network is fine, and Valve answers too",
-    "Everything answers: if Dota still searches for the GC, look at the PC or the Steam client.",
+    "Your network is fine up to Valve",
+    "Everything answers: a GC hang is most often Valve's; green on steamstat.us? Then the PC.",
 ]
+# The PC verdicts' first tip (after the Wi-Fi one) when the GC answered: it doesn't prove logins work (WL-145).
+GC_FIRST = "advice.gc_steamstat_first"
+GC_FIRST_EN = f"{STEAMSTAT_EN}; not green there? It's Valve's GC: just wait"
+GC_UNCHECKED_EN = f"The GC couldn't be checked directly: {STEAMSTAT_EN}"
 CERT_ADVICE = ["advice.cert_clock", "advice.cert_antivirus", "advice.cert_captive_portal"]
 CERT_EN = [
     "HTTPS certificate checks fail",
@@ -2409,27 +2429,41 @@ VERDICT_CASES = {
         ],
         params={"jitter": "40 ms"},
     ),
-    "all-ok": VerdictCase(lambda net: None, Side.PC, "pc", PC_ADVICE, [*PC_EN, *PC_ADVICE_EN]),
+    "gc-updating": VerdictCase(
+        _answer(checks.GC_VERSION_URL, {"result": {"success": True, "active_version": 7001, "deploy_version": 7002}}),
+        Side.VALVE,
+        "gc_updating",
+        ["advice.gc_update_wait", "advice.valve_recovers", "advice.steamstat", "advice.steam_restart"],
+        [
+            "Valve is updating the Dota GC right now",
+            "Steam answers, but the GC is changing versions: logins can hang meanwhile.",
+            'Wait 10–15 minutes and start Dota again; in a match, press "Reconnect"',
+            "Valve usually fixes it within minutes to an hour",
+            STEAMSTAT_EN,
+            PC_ADVICE_EN[0],
+        ],
+    ),
+    "all-ok": VerdictCase(lambda net: None, Side.PC, "pc", [GC_FIRST, *PC_ADVICE], [*PC_EN, GC_FIRST_EN, *PC_ADVICE_EN]),
     "gc-unchecked": VerdictCase(
         _answer(checks.GC_VERSION_URL, 404),
         Side.PC,
         "pc",
-        ["advice.gc_unchecked", *PC_ADVICE],
-        [*PC_EN, f"The GC couldn't be checked directly: {STEAMSTAT_EN}", *PC_ADVICE_EN],
+        ["advice.gc_unchecked", *PC_ADVICE],  # in place of the GC note: the GC wasn't checked at all
+        [*PC_EN, GC_UNCHECKED_EN, *PC_ADVICE_EN],
     ),
     "icmp-blocked": VerdictCase(
         _all(_set("relays_ok", False), _set("control_ok", False)),
         Side.PC,
         "pc",
-        [*PC_ADVICE, "advice.relays_icmp_blocked"],
-        [*PC_EN, *PC_ADVICE_EN, "Relay ping wasn't checked (ICMP is blocked): packet loss unknown"],
+        [GC_FIRST, *PC_ADVICE, "advice.relays_icmp_blocked"],
+        [*PC_EN, GC_FIRST_EN, *PC_ADVICE_EN, "Relay ping wasn't checked (ICMP is blocked): packet loss unknown"],
     ),
     "relay-list-empty": VerdictCase(
         _answer(checks.SDR_CONFIG_URL, {"revision": 2, "pops": {}}),
         Side.PC,
         "pc",
-        [*PC_ADVICE, "advice.relays_unchecked"],
-        [*PC_EN, *PC_ADVICE_EN, "Relay ping wasn't checked: packet loss unknown"],
+        [GC_FIRST, *PC_ADVICE, "advice.relays_unchecked"],
+        [*PC_EN, GC_FIRST_EN, *PC_ADVICE_EN, "Relay ping wasn't checked: packet loss unknown"],
     ),
     "gc-and-relays-unchecked": VerdictCase(
         _all(_answer(checks.GC_VERSION_URL, 404), _answer(checks.SDR_CONFIG_URL, 503)),
@@ -2438,7 +2472,7 @@ VERDICT_CASES = {
         ["advice.gc_unchecked", *PC_ADVICE, "advice.relays_unchecked"],
         [
             *PC_EN,
-            f"The GC couldn't be checked directly: {STEAMSTAT_EN}",
+            GC_UNCHECKED_EN,
             *PC_ADVICE_EN,
             "Relay ping wasn't checked: packet loss unknown",
         ],
@@ -2566,11 +2600,12 @@ VERDICT_CASES = {
         LOSSY_ROUTER,  # and nothing past it suffers
         Side.PC,
         "router_uneven",
-        ["advice.wifi_try_cable", *PC_ADVICE],
+        ["advice.wifi_try_cable", GC_FIRST, *PC_ADVICE],
         [
             "Valve answers fine; only your router answered unevenly",
-            "Routers answer pings to themselves last, and nothing past it suffered.",
+            "Routers answer their own pings last; a GC hang is most often Valve's GC.",
             WIFI_EN,
+            GC_FIRST_EN,
             *PC_ADVICE_EN,
         ],
     ),
@@ -2578,10 +2613,11 @@ VERDICT_CASES = {
         _all(LOSSY_ROUTER, PUBLIC_HOP),
         Side.PC,
         "router_uneven",
-        PC_ADVICE,
+        [GC_FIRST, *PC_ADVICE],  # no Wi-Fi tip: a cable to the provider's own equipment is not the user's Wi-Fi
         [
             "Valve answers fine; only the first hop answered unevenly",
-            "The first hop answered unevenly, but nothing past it suffered.",
+            "The first hop answered unevenly; a GC hang is most often Valve's GC.",
+            GC_FIRST_EN,
             *PC_ADVICE_EN,
         ],
         headline="headline_first_hop",
@@ -2609,7 +2645,7 @@ def _verdict_texts(made: models.Verdict) -> list[str]:
 def test_verdict_cases_cover_every_rule_and_every_piece_of_advice():
     hy = _messages("hy")
     rules = {key.split(".")[1] for key in hy if key.startswith("verdict.")}
-    assert len(rules) == 17  # 11, and the router's six (WL-52)
+    assert len(rules) == 18  # 11, the GC switching versions (WL-145), and the router's six (WL-52)
     assert {case.rule for case in VERDICT_CASES.values()} == rules
     shown = {f"verdict.{case.rule}.{part}" for case in VERDICT_CASES.values() for part in (case.headline, case.explanation)}
     assert shown == {key for key in hy if key.startswith("verdict.")}  # the first hop's own wordings too

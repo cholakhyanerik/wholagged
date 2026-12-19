@@ -493,7 +493,7 @@ def test_relays_skipped_for_a_bad_list_do_not_blame_icmp(net, answer):
     assert results["relays"].status == Status.SKIP
     assert "icmp_blocked" not in results["relays"].data
     assert {r.status for k, r in results.items() if k != "relays"} == {Status.OK}
-    assert verdict.side == Side.PC  # rule 9: everything else answers
+    assert verdict.side == Side.PC  # rule 11: everything else answers
     last = verdict.advice[-1]
     assert type(last) is Msg
     assert last.key == "advice.relays_unchecked"
@@ -772,7 +772,7 @@ ROUTER_WARNINGS = {
 
 @pytest.mark.parametrize(("flag", "knobs"), ROUTER_WARNINGS.items(), ids=ROUTER_WARNINGS.keys())
 def test_router_warning_alone_still_points_to_the_pc(net, flag, knobs):
-    # Rule 9 (WL-52): nothing past the router suffered, so it is still the PC, but the verdict names the yellow row.
+    # Rule 10 (WL-52): nothing past the router suffered, so it is still the PC, but the verdict names the yellow row.
     for name, value in knobs.items():
         setattr(net, name, value)
     results, verdict = run(net)
@@ -1035,8 +1035,11 @@ PAST_ROUTER_ADVICE = {  # rule 8c: a nearer region comes second only when the pi
     "jittery": ["advice.close_downloads_everywhere", "advice.wifi_try_cable", "advice.vpn_off", "advice.hotspot",
                 "advice.report_to_isp"],
 }
-PC_ADVICE = ["advice.steam_restart", "advice.verify_files", "advice.clear_launch_options", "advice.firewall_allow",
-             "advice.vpn_off"]
+PC_STEPS = ["advice.steam_restart", "advice.verify_files", "advice.clear_launch_options", "advice.firewall_allow",
+            "advice.vpn_off"]
+# The PC verdicts (rules 10 and 11) start with the GC: it answering the Web API doesn't prove it lets players log in.
+GC_FIRST = "advice.gc_steamstat_first"
+PC_ADVICE = [GC_FIRST, *PC_STEPS]
 ONE_LOST_REPLY = [*[ROUTER_MS] * 9, None]  # OK and not lossy, but 10 % loss: not proof of a clean home network
 
 
@@ -1324,7 +1327,232 @@ def test_relay_trouble_with_a_router_that_cant_tell_keeps_the_old_verdict(net, k
     assert verdict == decide(_without_router(results))  # the same verdict as without the row
 
 
-# 9 and 10. Everything past the router answers.
+# 9. No network rule above matched, but Valve is switching the GC to another version (WL-145): its deployed version
+# differs from the one running, and while it restarts Dota can hang on "Logging in".
+
+# Restarting Steam stays as the step after waiting: the version switch's meaning isn't confirmed live yet.
+GC_UPDATING_ADVICE = ["advice.gc_update_wait", "advice.valve_recovers", "advice.steamstat", "advice.steam_restart"]
+GC_UPDATING_VERDICT = (Side.VALVE, "verdict.gc_updating.headline", "verdict.gc_updating.explanation", GC_UPDATING_ADVICE)
+
+
+def _gc_versions(net, **versions):
+    """The GC answers the Web API with these `active_version` / `deploy_version`; one left out is missing."""
+    net.http[checks.GC_VERSION_URL] = {"result": {"success": True, **versions}}
+
+
+def _gc_updating(net):
+    _gc_versions(net, active_version=7001, deploy_version=7002)
+
+
+GC_SWITCHES = {  # (active, deploy, the two numbers the summary shows)
+    "ints": (7001, 7002, (7001, 7002)),
+    "numeric-strings": ("7001", "7002", (7001, 7002)),
+    "int-and-string": (7001, "7002", (7001, 7002)),
+    "older-deploy": (7002, 7001, (7002, 7001)),  # going back to an older version is a switch too
+    "leading-zero": ("07001", 7002, (7001, 7002)),
+    "longest": ("9" * checks.GC_VERSION_MAX_CHARS, 1, (int("9" * checks.GC_VERSION_MAX_CHARS), 1)),
+}
+
+
+@pytest.mark.parametrize(("active", "deploy", "shown"), GC_SWITCHES.values(), ids=GC_SWITCHES.keys())
+def test_gc_switching_to_another_version_is_valves_side(net, active, deploy, shown):
+    _gc_versions(net, active_version=active, deploy_version=deploy)
+    results, verdict = run(net)
+    gc = results["dota_gc"]
+    assert gc.status == Status.WARN
+    assert gc.data == {"gc_updating": True}
+    assert gc.summary.key == "check.dota_gc.updating"
+    assert gc.summary.params == {"ms": "120 ms", "active": shown[0], "deploy": shown[1]}
+    assert [type(gc.summary.params[name]) for name in ("active", "deploy")] == [int, int]  # parsed, not Valve's text
+    assert [d.key for d in gc.details] == ["check.dota_gc.note"]
+    assert gc.latency_ms == 120.0
+    assert {r.status for k, r in results.items() if k != "dota_gc"} == {Status.OK}
+    assert _keys(verdict) == GC_UPDATING_VERDICT
+    assert verdict.headline.params == verdict.explanation.params == {}
+    steamstat = verdict.advice[2]
+    assert (type(steamstat), steamstat.params) == (Msg, {})  # the steamstat.us phrase itself is a tip
+
+
+GC_SAME_VERSION = {
+    "ints": (7001, 7001),
+    "numeric-strings": ("7001", "7001"),
+    "string-and-int": ("7001", 7001),
+    "leading-zero": (7001, "07001"),  # the same number
+}
+
+
+@pytest.mark.parametrize(("active", "deploy"), GC_SAME_VERSION.values(), ids=GC_SAME_VERSION.keys())
+def test_gc_running_its_deployed_version_is_ok(net, active, deploy):
+    _gc_versions(net, active_version=active, deploy_version=deploy)
+    results, verdict = run(net)
+    gc = results["dota_gc"]
+    assert gc.status == Status.OK
+    assert gc.data == {}
+    assert gc.summary.key == "check.dota_gc.ok_version"
+    assert gc.summary.params == {"ms": "120 ms", "version": "7001"}
+    assert _keys(verdict) == (Side.PC, "verdict.pc.headline", "verdict.pc.explanation", PC_ADVICE)
+
+
+MISSING = object()  # the version left out of Valve's answer
+# Each would differ from 7001 if it were read as a number: only two real versions may say "switching".
+ODD_GC_VERSIONS = {
+    "missing": MISSING,
+    "null": None,
+    "bool": True,
+    "zero": 0,
+    "zero-string": "0",
+    "empty-string": "",
+    "negative": -7002,
+    "float": 7002.0,
+    "list": [7002],
+    "dict": {"v": 7002},
+    "superscript-digit": "²",  # "²".isdigit() is true, but int("²") raises
+    "arabic-indic-digits": "٧٠٠٢",
+    "letters": "7002a",
+    "spaces": " 7002 ",
+    "21-digit-string": "1" * (checks.GC_VERSION_MAX_CHARS + 1),
+    "21-digit-int": 10**checks.GC_VERSION_MAX_CHARS,
+}
+
+
+@pytest.mark.parametrize("odd", ODD_GC_VERSIONS.values(), ids=ODD_GC_VERSIONS.keys())
+@pytest.mark.parametrize("which", ["active_version", "deploy_version"])
+def test_gc_with_an_odd_or_missing_version_keeps_the_ok_path(net, odd, which):
+    versions = {"active_version": 7001, "deploy_version": 7001}
+    if odd is MISSING:
+        del versions[which]
+    else:
+        versions[which] = odd
+    _gc_versions(net, **versions)
+    results, verdict = run(net)
+    gc = results["dota_gc"]
+    assert gc.status == Status.OK
+    assert gc.data == {}  # no gc_updating
+    assert gc.summary.key in ("check.dota_gc.ok", "check.dota_gc.ok_version")
+    assert _keys(verdict) == (Side.PC, "verdict.pc.headline", "verdict.pc.explanation", PC_ADVICE)
+
+
+ROUTER_STATES = {**{name: knobs for name, (knobs, _) in ROUTER_CANT_TELL.items()}, "clean": {}, **ROUTER_WARNINGS}
+
+
+@pytest.mark.parametrize("knobs", ROUTER_STATES.values(), ids=ROUTER_STATES.keys())
+@pytest.mark.parametrize("hop", FIRST_HOPS)
+def test_gc_update_is_valves_side_whatever_the_router_says(net, knobs, hop):
+    # Not router_uneven (rule 10) under a warning router: nothing past it suffered, and the GC is switching. A warning
+    # home router adds rule 10's Wi-Fi tip; the verdict's texts never call the network fine (WL-145 review).
+    net.gateway = FIRST_HOPS[hop]
+    _turn(net, knobs)
+    _gc_updating(net)
+    results, verdict = run(net)
+    assert results["dota_gc"].data == {"gc_updating": True}
+    assert {r.status for k, r in results.items() if k not in ("gateway", "dota_gc")} == {Status.OK}
+    wifi = hop == "private" and results["gateway"].status == Status.WARN
+    assert _keys(verdict) == (*GC_UPDATING_VERDICT[:3], [*GC_UPDATING_ADVICE, *(["advice.wifi_try_cable"] * wifi)])
+    if not wifi:
+        assert verdict == decide(_without_router(results))  # otherwise the router changes nothing here
+    if hop != "private" and net.gateway:
+        _assert_verdict_hides(results, verdict, net.gateway)
+
+
+GC_UPDATE_RELAYS_UNCHECKED = {
+    "icmp-blocked": (lambda net: _turn(net, {"relays_ok": False, "control_ok": False}), "advice.relays_icmp_blocked"),
+    "relay-list-empty": (lambda net: net.http.update({checks.SDR_CONFIG_URL: {"pops": {}}}), "advice.relays_unchecked"),
+}
+
+
+@pytest.mark.parametrize(("breaks", "note"), GC_UPDATE_RELAYS_UNCHECKED.values(), ids=GC_UPDATE_RELAYS_UNCHECKED.keys())
+def test_gc_update_with_unmeasured_relays_says_what_wasnt_checked(net, breaks, note):
+    # The Valve verdict mustn't hide that the relays' packet loss is unknown (WL-145 audit).
+    breaks(net)
+    _gc_updating(net)
+    results, verdict = run(net)
+    assert results["relays"].status == Status.SKIP
+    assert _keys(verdict) == (*GC_UPDATING_VERDICT[:3], [*GC_UPDATING_ADVICE, note])
+
+
+@pytest.mark.parametrize("problem", RELAY_PROBLEMS)
+def test_relays_quality_wins_over_a_gc_update(net, problem):
+    knobs, params = RELAY_PROBLEMS[problem]
+    _turn(net, knobs, {"router_ok": False})  # rule 8d: the relays' own verdict
+    _gc_updating(net)
+    results, verdict = run(net)
+    assert results["dota_gc"].data == {"gc_updating": True}  # both facts are in: the network's is direct evidence
+    assert results["relays"].data[problem] is True
+    assert _keys(verdict) == (
+        Side.YOU, f"verdict.{problem}.headline", f"verdict.{problem}.explanation", QUALITY_ADVICE[problem]
+    )
+    assert verdict.explanation.params == params
+
+
+# The GC shares api.steampowered.com with the Steam API: a dead DNS, a bad certificate or no TCP at all leave it
+# unchecked too. These rules can meet a GC that answers with two versions.
+RULES_BEFORE_A_GC_ANSWER = {
+    "steam-name-unresolved": (lambda net: setattr(net, "unresolved", {"steamcommunity.com"}), Side.YOU, "dns"),
+    "valve-503": EARLIER_RULES["valve-503"],
+    "login-servers-refused": EARLIER_RULES["login-servers-refused"],
+    "relays-silent": EARLIER_RULES["relays-silent"],
+    "past-router": (lambda net: setattr(net, "loss_every", 3), Side.ISP, "past_router"),
+    "home-network": (lambda net: _turn(net, {"loss_every": 4, "router_loss_every": 4}), Side.YOU, "home_network"),
+}
+
+
+@pytest.mark.parametrize(("breaks", "side", "rule"), RULES_BEFORE_A_GC_ANSWER.values(),
+                         ids=RULES_BEFORE_A_GC_ANSWER.keys())
+def test_network_rules_before_it_win_over_a_gc_update(net, breaks, side, rule):
+    breaks(net)
+    _gc_updating(net)
+    results, verdict = run(net)
+    assert results["dota_gc"].data == {"gc_updating": True}
+    assert (verdict.side, verdict.headline.key) == (side, f"verdict.{rule}.headline")
+
+
+@pytest.mark.parametrize("knobs", [{"router_ok": False}, {}], ids=["silent-router", "router-answers"])
+def test_no_internet_is_not_blamed_on_a_gc_update(net, knobs):
+    _gc_updating(net)
+    _turn(net, {"internet": False}, knobs)
+    results, verdict = run(net)
+    assert results["dota_gc"].status == Status.SKIP  # never asked
+    assert results["dota_gc"].data == {}
+    rule = "isp_down" if net.router_ok else "no_internet"
+    assert (verdict.side, verdict.headline.key) == (Side.ISP if net.router_ok else Side.YOU, f"verdict.{rule}.headline")
+
+
+def _updating_gc_row(net):
+    """A `dota_gc` row that says the GC is switching versions, made on its own; FakeNet's GC answer stays as it was."""
+    answer = net.http[checks.GC_VERSION_URL]
+    _gc_updating(net)
+    row = checks.check_dota_gc(checks.Context())
+    net.http[checks.GC_VERSION_URL] = answer
+    assert (row.status, row.data) == (Status.WARN, {"gc_updating": True})
+    return row
+
+
+EVERY_RULE_BEFORE_IT = {
+    "not-connected": (lambda net: _turn(net, {"internet": False, "gateway": None}), Side.YOU, "not_connected"),
+    "isp-down": (lambda net: setattr(net, "internet", False), Side.ISP, "isp_down"),
+    "no-internet": (lambda net: _turn(net, {"internet": False, "router_ok": False}), Side.YOU, "no_internet"),
+    **EARLIER_RULES,
+    "home-network": RULES_BEFORE_A_GC_ANSWER["home-network"],
+    "first-hop": (lambda net: _turn(net, {"relay_jitter_ms": 40.0, "router_loss_every": 4, "gateway": "203.0.113.7"}),
+                  Side.ISP, "first_hop"),
+    "past-router": RULES_BEFORE_A_GC_ANSWER["past-router"],
+    **{problem: (lambda net, knobs=knobs: _turn(net, knobs, {"router_ok": False}), Side.YOU, problem)
+       for problem, (knobs, _) in RELAY_PROBLEMS.items()},
+}
+
+
+@pytest.mark.parametrize(("breaks", "side", "rule"), EVERY_RULE_BEFORE_IT.values(), ids=EVERY_RULE_BEFORE_IT.keys())
+def test_every_rule_before_the_gc_update_wins_over_it(net, breaks, side, rule):
+    # Rules 1-8 against a GC row that says "switching", even where FakeNet's GC couldn't have answered.
+    updating = _updating_gc_row(net)
+    breaks(net)
+    results = run_checks()
+    verdict = decide({**results, "dota_gc": updating})
+    assert (verdict.side, verdict.headline.key) == (side, f"verdict.{rule}.headline")
+    assert verdict == decide(results)  # the GC row changes nothing here
+
+
+# 10 and 11. Everything past the router answers, and the GC runs the version it deployed.
 
 
 @pytest.mark.parametrize("flag", ROUTER_WARNINGS)
@@ -1353,18 +1581,31 @@ def test_warning_router_with_everything_else_fine_is_named_but_the_pc_is_blamed(
     assert decide(_without_router(results)).headline.key == "verdict.pc.headline"
 
 
+GC_404 = {checks.GC_VERSION_URL: 404}
+NO_RELAY_LIST = {checks.SDR_CONFIG_URL: {"pops": {}}}
+# What wasn't checked: the GC note that always comes first (after the Wi-Fi tip), and a relays' note at the end.
 PC_EXTRAS = {
-    "icmp-blocked": (lambda net: _turn(net, {"relays_ok": False, "control_ok": False}), [],
+    "icmp-blocked": (lambda net: _turn(net, {"relays_ok": False, "control_ok": False}), GC_FIRST,
                      ["advice.relays_icmp_blocked"]),
-    "relay-list-empty": (lambda net: net.http.update({checks.SDR_CONFIG_URL: {"pops": {}}}), [],
-                         ["advice.relays_unchecked"]),
-    "gc-unchecked": (lambda net: net.http.update({checks.GC_VERSION_URL: 404}), ["advice.gc_unchecked"], []),
+    "relay-list-empty": (lambda net: net.http.update(NO_RELAY_LIST), GC_FIRST, ["advice.relays_unchecked"]),
+    "gc-unchecked": (lambda net: net.http.update(GC_404), "advice.gc_unchecked", []),
+    "gc-and-relays-unchecked": (lambda net: net.http.update(GC_404 | NO_RELAY_LIST), "advice.gc_unchecked",
+                                ["advice.relays_unchecked"]),
 }
 
 
-@pytest.mark.parametrize(("breaks", "first", "last"), PC_EXTRAS.values(), ids=PC_EXTRAS.keys())
+def _assert_gc_tip_nests_steamstat(tip):
+    """The GC note carries the steamstat.us phrase whole, as a nested Msg, so a language switch shows it again."""
+    assert type(tip) is Msg
+    assert list(tip.params) == ["steamstat"]
+    steamstat = tip.params["steamstat"]
+    assert (type(steamstat), steamstat.key, steamstat.params) == (Msg, "advice.steamstat", {})
+    assert steamstat in tip
+
+
+@pytest.mark.parametrize(("breaks", "gc", "last"), PC_EXTRAS.values(), ids=PC_EXTRAS.keys())
 @pytest.mark.parametrize("hop", FIRST_HOPS)
-def test_warning_router_keeps_the_pc_advice_for_what_wasnt_checked(net, breaks, first, last, hop):
+def test_warning_router_keeps_the_pc_advice_for_what_wasnt_checked(net, breaks, gc, last, hop):
     net.gateway = FIRST_HOPS[hop]
     net.router_loss_every = 4
     breaks(net)
@@ -1375,9 +1616,20 @@ def test_warning_router_keeps_the_pc_advice_for_what_wasnt_checked(net, breaks, 
     assert verdict.headline.key == ("verdict.router_uneven.headline" if private
                                     else "verdict.router_uneven.headline_first_hop")
     cable = ["advice.wifi_try_cable"] if private else []
-    assert [tip.key for tip in verdict.advice] == [*cable, *first, *PC_ADVICE, *last]
+    assert [tip.key for tip in verdict.advice] == [*cable, gc, *PC_STEPS, *last]
+    _assert_gc_tip_nests_steamstat(verdict.advice[len(cable)])
     if not private:
         _assert_verdict_hides(results, verdict, net.gateway)
+
+
+@pytest.mark.parametrize(("breaks", "gc", "last"), PC_EXTRAS.values(), ids=PC_EXTRAS.keys())
+def test_pc_verdict_starts_with_the_gc_note_and_ends_with_what_wasnt_checked(net, breaks, gc, last):
+    breaks(net)
+    results, verdict = run(net)
+    assert results["gateway"].status == Status.OK
+    assert (verdict.side, verdict.headline.key) == (Side.PC, "verdict.pc.headline")
+    assert [tip.key for tip in verdict.advice] == [gc, *PC_STEPS, *last]
+    _assert_gc_tip_nests_steamstat(verdict.advice[0])
 
 
 @pytest.mark.parametrize("knobs", [{}, {"router_rtts": ONE_LOST_REPLY}], ids=["clean", "one-lost-reply"])
@@ -1387,3 +1639,14 @@ def test_router_without_a_warning_and_everything_fine_is_the_old_pc_verdict(net,
     assert results["gateway"].status == Status.OK
     assert _keys(verdict) == (Side.PC, "verdict.pc.headline", "verdict.pc.explanation", PC_ADVICE)
     assert verdict == decide(_without_router(results))
+
+
+def test_all_green_still_sends_the_player_to_steamstat_first(net):
+    # WL-145: Dota hung on "Logging in" while every row was green. The GC answering the Web API doesn't prove it lets
+    # players log in, so the PC verdict's first tip is the GC's line on steamstat.us, before the PC's own steps.
+    results, verdict = run(net)
+    assert {r.status for r in results.values()} == {Status.OK}
+    assert results["dota_gc"].data == {}  # the GC runs the version it deployed
+    assert verdict.side == Side.PC
+    assert [tip.key for tip in verdict.advice] == [GC_FIRST, *PC_STEPS]
+    _assert_gc_tip_nests_steamstat(verdict.advice[0])

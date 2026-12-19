@@ -3,6 +3,32 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-20
+
+- **A green GC row no longer clears Valve (WL-145).** The owner's Dota hung on "Connected to the Dota 2 Game Coordinator;
+  logging in…" mid-match, while every row was green and the verdict pointed at the PC. Steam's `connection_log.txt` showed
+  Steam logged on to its CM the whole evening, and `GetServerVersion` answered live (its `response_time` equals the
+  server's `Date`): the GC answered the Web API and still refused logins. No keyless Valve endpoint shows logins
+  (`GetTopLiveGame` and the like need a key), so the fix is honesty: the row's note says what it can't see, the
+  all-green verdict says a GC hang is most often Valve's, and its advice starts with steamstat.us. The side stays `PC`
+  (its chip already says "the network is fine"); its long name in the report no longer names the computer alone.
+- **steamstat.us is never read by the app (WL-145).** Its API sits behind a Cloudflare challenge, and its front end's
+  README asks third parties not to use it. Our own GC monitor is WL-146.
+- **`deploy_version` ≠ `active_version` in `GetServerVersion` means "Valve is switching the GC" (WL-145).** Both were
+  7045 when checked; the incident ran on 7043, and 7044 and 7045 followed within the day. A deploy restarts the GC, which
+  is when logins hang. Not yet seen live during a switch, so it is only a warning plus the Valve verdict when nothing else
+  is wrong (rule 9, after the network rules): direct evidence about the network still wins. If a mismatch is ever seen
+  while Dota logs in fine, drop the rule. Only numbers count: the versions are parsed strictly (`_gc_number`), and an
+  odd value keeps the old OK path.
+- **Rule 9 is worded as a likelihood, not a fact (WL-145 review and audit).** It can fire under a yellow router row or
+  unmeasured relays, and the signal is unconfirmed: its explanation says "Steam answers" and "can hang", never "your
+  network is fine" or "nothing to fix"; it adds the Wi-Fi tip for a warning home router and the relays' note, and ends
+  with restarting Steam, so a false alarm still leaves a step. "Another version", not "a new one": a rollback fires too.
+- **One GC note for every status (WL-145 review).** The note sits under red and yellow GC rows too (their details open
+  by themselves), so it says "even when the GC answers here…" instead of describing a green row.
+- **The route keeps lighting "Your PC" for an all-green run for now (WL-149):** a window change with its own tests and
+  screenshots, not needed to stop the wrong advice.
+
 ## 2026-12-17
 
 - **The redesign is one task and one release (WL-142).** The owner asked for it in one go, so the card is bigger than `S`,

@@ -144,7 +144,7 @@ uv sync
 | 3 | DNS | Resolves `api.steampowered.com`, `steamcommunity.com` and `google.com` | Can your DNS find Steam? |
 | 4 | Steam Web API | `ISteamDirectory/GetCMListForConnect` | Can you reach Valve, and does Valve answer normally? |
 | 5 | Steam login servers | TCP connection to the 6 nearest connection manager (CM) servers | Can the Steam client log in? |
-| 6 | Dota 2 Game Coordinator | `IGCVersion_570/GetServerVersion` | Is the GC answering? (indirect check) |
+| 6 | Dota 2 Game Coordinator | `IGCVersion_570/GetServerVersion` | Is the GC answering, and is Valve switching it to another version? (indirect check) |
 | 7 | Valve's game network | ICMP ping to Valve's SDR relays (from `GetSDRConfig`), then 10 pings to each of the 3 fastest | Ping, packet loss, jitter and routing problems |
 
 - No internet: the checks after it are skipped. The router check runs first, so it still shows whether your
@@ -182,9 +182,13 @@ The rules in [`verdict.py`](src/wholagged/verdict.py) are checked from top to bo
      on Wi-Fi, a cable test confirms it). For packet loss only from 21% on: less can slip past the router's
      10 pings
    - otherwise (the router wasn't measured, or lost one reply) → **connection quality** (your side)
-9. Only the router row warns → **the network is fine** (many routers answer ping last); for a home router the
-   advice starts with the Wi-Fi tip
-10. Everything passes → **the network is fine; the problem is on your PC or in the Steam client**
+9. No network rule above matched, but the GC's deployed version differs from the running one → **Valve's side**
+   (Valve is switching the GC to another version, and logins can hang while it restarts)
+10. Only the router row warns → **the network is fine** (many routers answer ping last); for a home router the
+    advice starts with the Wi-Fi tip
+11. Everything passes → **the network is fine**. A Game Coordinator that still hangs is most often Valve's
+    (overloaded or restarting, which can't be seen from outside), so the advice starts with steamstat.us; if
+    it's green there, the PC or the Steam client
 
 Each verdict comes with practical advice, for example:
 
@@ -198,6 +202,8 @@ Each verdict comes with practical advice, for example:
 
 - **The Game Coordinator is checked indirectly,** through the Web API: a direct check needs a Steam login.
   If that endpoint changes, the check is skipped and Valve is not blamed.
+- **A green GC row means the GC answers, not that it lets players in.** When it's overloaded or restarting,
+  Dota hangs on "Logging in…" while the Web API still answers. Only a switch to another GC version shows.
 - **The tool only opens steamstat.us in your browser** and never reads its data: that endpoint is not a
   public API, and its owners ask people not to use it.
 - **ICMP blocked on your network:** relay ping can't be measured, and that check is skipped.

@@ -68,18 +68,20 @@ OK
 Details ▸
 VERDICT
 NETWORK IS FINE
-The network is fine, and Valve is answering too
-The internet, DNS, Steam and Valve's game network all answer. If Dota still says "Searching for Game Coordinator", the problem is probably on your computer or in the Steam client.
+Your network is fine all the way to Valve
+The internet, DNS, Steam and Valve's game network all answer. If Dota is still stuck on the Game Coordinator ("Searching…", "Connecting…" or "Logging in…"), it's most often Valve's GC itself: overloaded or restarting, especially after a patch, while from outside it looks fine. If steamstat.us shows it green and the problem doesn't go away, it's probably on your computer or in the Steam client.
 What to do
 1
-Quit Steam completely (Steam → Exit) and open it again
+Open steamstat.us and look at the Dota 2 Game Coordinator line; if it isn't green there, it's Valve's GC, so just wait
 2
-Dota 2 → Properties → Installed Files → Verify integrity of game files
+Quit Steam completely (Steam → Exit) and open it again
 3
-Dota 2 → Properties → clear the Launch Options
+Dota 2 → Properties → Installed Files → Verify integrity of game files
 4
-Allow steam.exe and dota2.exe through Windows Firewall
+Dota 2 → Properties → clear the Launch Options
 5
+Allow steam.exe and dota2.exe through Windows Firewall
+6
 Turn off your VPN if it's on
 Copy report
 steamstat.us

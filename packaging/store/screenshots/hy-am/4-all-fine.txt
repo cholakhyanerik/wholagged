@@ -68,18 +68,20 @@ Valve-ի խաղային ցանց
 Մանրամասներ ▸
 ԵԶՐԱԿԱՑՈՒԹՅՈՒՆ
 ՑԱՆՑԸ ԿԱՐԳԻՆ Է
-Ցանցը կարգին է, Valve-ն էլ պատասխանում է
-Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են։ Եթե Dota-ն դեռ գրում է «Searching for Game Coordinator», խնդիրը հավանաբար համակարգչում կամ Steam client-ում է։
+Քո ցանցը կարգին է մինչև հենց Valve-ը
+Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են։ Եթե Dota-ն դեռ չի միանում Game Coordinator-ին («Searching…», «Connecting…» կամ «Logging in…»), ամենից հաճախ պատճառը Valve-ի GC-ն է, որը ծանրաբեռնված է կամ վերագործարկվում է (հատկապես patch-ից հետո), իսկ դրսից ամեն ինչ կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը չի անցնում, պատճառը հավանաբար համակարգչում կամ Steam client-ում է։
 Ինչ անել
 1
-Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր
+Բաց արա steamstat.us և նայիր Dota 2 Game Coordinator տողը. եթե այնտեղ կանաչ չէ, խնդիրը Valve-ի GC-ում է, ուղղակի սպասիր
 2
-Dota 2 → Properties → Installed Files → Verify integrity of game files
+Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր
 3
-Dota 2 → Properties → ջնջիր Launch options-ը
+Dota 2 → Properties → Installed Files → Verify integrity of game files
 4
-Windows Firewall-ում թույլատրիր steam.exe-ն և dota2.exe-ն
+Dota 2 → Properties → ջնջիր Launch options-ը
 5
+Windows Firewall-ում թույլատրիր steam.exe-ն և dota2.exe-ն
+6
 Անջատիր VPN-ը, եթե միացված է
 Պատճենել report-ը
 steamstat.us

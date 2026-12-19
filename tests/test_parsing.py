@@ -12,6 +12,7 @@ from wholagged.checks import (
     VALVE_TEXT_MAX_CHARS,
     Pop,
     _clip,
+    _gc_number,
     _gc_version,
     _host,
     _ipv4,
@@ -162,6 +163,65 @@ def test_gc_version_ignores_a_value_that_is_not_a_short_printable_number_or_text
 def test_gc_version_without_any_version_is_none():
     assert _gc_version({}) is None
     assert _gc_version({"success": True}) is None
+
+
+# --- _gc_number(): a GC version as a number, to compare the running one with the deployed one (WL-145) ----------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (7001, 7001),
+        ("7001", 7001),
+        ("07001", 7001),  # the same number as 7001
+        (1, 1),
+        ("9" * GC_VERSION_MAX_CHARS, int("9" * GC_VERSION_MAX_CHARS)),  # just fits
+        (10 ** (GC_VERSION_MAX_CHARS - 1), 10 ** (GC_VERSION_MAX_CHARS - 1)),  # a 20-digit int fits too
+    ],
+    ids=["int", "str", "leading-zero", "one", "max-length-str", "max-length-int"],
+)
+def test_gc_number_reads_a_positive_ascii_number(value, expected):
+    number = _gc_number(value)
+    assert number == expected
+    assert type(number) is int
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        True,  # a bool is an int in Python, but not a version
+        False,
+        0,  # 0 means "no version"
+        "0",
+        "000",
+        -7001,
+        "-7001",
+        "+7001",
+        7001.0,
+        "7001.0",
+        "",
+        " 7001",  # _gc_version strips spaces for showing; a number to compare must be exact
+        "7001 ",
+        "7001\n",
+        "7a",
+        "0x1b59",
+        "7_001",  # int() would take the underscore
+        "²",  # "²".isdigit() is true, but int("²") raises
+        "٧٠٠١",  # Arabic-Indic digits: int() would read them, but they are no ASCII version
+        "７００１",  # full-width digits
+        "1" * (GC_VERSION_MAX_CHARS + 1),  # 21 digits: too long
+        10**GC_VERSION_MAX_CHARS,  # a 21-digit int
+        [7001],
+        ["7001"],
+        {"v": 7001},
+        (7001,),
+        b"7001",
+    ],
+    ids=repr,
+)
+def test_gc_number_refuses_anything_but_a_short_positive_ascii_number(value):
+    assert _gc_number(value) is None
 
 
 # --- rtt_stats(): the average and the jitter of the answered pings (the router's and each relay's) ------

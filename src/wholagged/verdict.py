@@ -166,22 +166,38 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
         # can't tell where it starts.
         return Verdict(Side.YOU, headline, problem, advice)
 
-    # 9 and 10. Everything past the router answers.
+    # From here on nothing past the router failed, but the relays may not have been measured: say so.
+    # Only a blocked ICMP is the network's doing; a bad relay list or a failed download is not.
+    relays_note: list[str] = []
+    if status("relays") == Status.SKIP:
+        relays_note = [Msg("advice.relays_icmp_blocked") if flag("relays", "icmp_blocked")
+                       else Msg("advice.relays_unchecked")]
+
+    # 9. Nothing above matched, but Valve is switching the GC to another version (`gc_updating`): while it restarts,
+    # Dota can hang on "Logging in" and games drop to "Reconnect". A network problem found above is direct evidence
+    # and wins over this one. The texts never call the network fine (the router may warn, the relays may be
+    # unmeasured), and the signal isn't confirmed live yet: restarting Steam stays as the step after waiting.
+    if flag("dota_gc", "gc_updating"):
+        advice = [Msg("advice.gc_update_wait"), Msg("advice.valve_recovers"), steamstat, Msg("advice.steam_restart")]
+        if router_uneven and private:
+            advice.append(Msg("advice.wifi_try_cable"))
+        return Verdict(Side.VALVE, Msg("verdict.gc_updating.headline"), Msg("verdict.gc_updating.explanation"),
+                       advice + relays_note)
+
+    # 10 and 11. Everything past the router answers. Valve's GC can still refuse logins (overloaded or restarting)
+    # while it answers the Web API, and that can't be seen from outside: steamstat.us comes first.
     advice = [
+        Msg("advice.gc_unchecked", steamstat=steamstat) if status("dota_gc") == Status.SKIP
+        else Msg("advice.gc_steamstat_first", steamstat=steamstat),
         Msg("advice.steam_restart"),
         Msg("advice.verify_files"),
         Msg("advice.clear_launch_options"),
         Msg("advice.firewall_allow"),
         Msg("advice.vpn_off"),
+        *relays_note,
     ]
-    if status("dota_gc") == Status.SKIP:
-        advice.insert(0, Msg("advice.gc_unchecked", steamstat=steamstat))
-    if status("relays") == Status.SKIP:
-        # Only a blocked ICMP is the network's doing; a bad relay list or a failed download is not.
-        advice.append(Msg("advice.relays_icmp_blocked") if flag("relays", "icmp_blocked")
-                      else Msg("advice.relays_unchecked"))
 
-    # 9. Only the router warns. Routers often answer pings to themselves last, and nothing past it suffered, so
+    # 10. Only the router warns. Routers often answer pings to themselves last, and nothing past it suffered, so
     # the network is still fine, but the verdict mustn't say so under a yellow row without a word about it.
     if router_uneven:
         if private:
@@ -191,7 +207,7 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
         return Verdict(Side.PC, Msg("verdict.router_uneven.headline_first_hop"),
                        Msg("verdict.router_uneven.explanation_first_hop"), advice)
 
-    # 10. Everything answers.
+    # 11. Everything answers.
     return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg("verdict.pc.explanation"), advice)
 
 

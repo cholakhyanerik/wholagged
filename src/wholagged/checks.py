@@ -507,6 +507,15 @@ def _gc_note() -> list[str]:
     return [Msg("check.dota_gc.note")]
 
 
+def _gc_number(value: object) -> int | None:
+    """A GC version from Valve as a positive number (an int, or ASCII digits), else None."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
+    if not isinstance(value, str) or len(value) > GC_VERSION_MAX_CHARS or not (value.isascii() and value.isdigit()):
+        return None
+    return int(value) or None  # 0 means "no version"
+
+
 def _gc_version(result: dict[str, Any]) -> str | None:
     """Valve's GC version as short text, or None when it is missing or not a number / short string."""
     for name in ("active_version", "deploy_version"):
@@ -537,6 +546,14 @@ def check_dota_gc(ctx: Context) -> CheckResult:
     if result.get("success") is not True:
         return CheckResult("dota_gc", Status.FAIL, Msg("check.dota_gc.down", error="success = false"),
                            _gc_note(), data={"gc_down": True})
+
+    # The deployed version differs from the running one: Valve is switching the GC to another version. While it
+    # restarts, Dota can hang on "Logging in" and games drop to "Reconnect", although the GC still answers here.
+    active, deploy = _gc_number(result.get("active_version")), _gc_number(result.get("deploy_version"))
+    if active and deploy and active != deploy:
+        return CheckResult("dota_gc", Status.WARN,
+                           Msg("check.dota_gc.updating", ms=fmt_ms(ms), active=active, deploy=deploy),
+                           _gc_note(), latency_ms=ms, data={"gc_updating": True})
 
     version = _gc_version(result)
     summary = (Msg("check.dota_gc.ok_version", ms=fmt_ms(ms), version=version) if version

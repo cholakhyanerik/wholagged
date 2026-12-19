@@ -75,6 +75,18 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   keys. Both keys are written out in the code, so the catalogue scan in `test_i18n.py` sees them.
 - The verdict reads it through `private`, `no_gateway`, `lossy`, `loss` and the status (see Verdict below).
 
+## GC check (`check_dota_gc`, key `dota_gc`)
+- One keyless request, `IGCVersion_570/GetServerVersion`. Its answer is live (`response_time` equals the server's
+  `Date`), but it only shows that the GC answers the Web API: an overloaded or restarting GC refuses logins
+  ("Connected…; logging in…") while this stays green (WL-145). Never word an OK row or a verdict as if it proved logins.
+- 5xx or `success` ≠ true → FAIL `gc_down`; 4xx, bad JSON, a network error → SKIP `unknown`.
+- `deploy_version` ≠ `active_version` (both parsed by `_gc_number()`: positive, ASCII digits, ≤ 20 characters) → WARN
+  `gc_updating`: Valve is switching the GC to another version (a rollback too). An odd value keeps the OK path.
+- `check.dota_gc.note` goes under every status, and red and yellow rows open their details by themselves: it must read
+  right under each, so it never describes a green row.
+- steamstat.us is only ever opened by the user: its data endpoint is not public and its owners ask apps not to use it.
+  A login-level signal needs our own monitor (WL-146).
+
 ## Blame carefully
 - Only evidence that points one way may decide the side.
 - Example: `cert_error` is set only for a rejected certificate (`ssl.SSLCertVerificationError`), not for
@@ -91,6 +103,11 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - Keep the numbered rule comments in order and the README "How the verdict is decided" list in sync.
 - Each verdict has a side, a headline, an explanation and 3–6 advice items the user can do now (the PC
   verdicts add up to three notes to their five: the Wi-Fi tip, the GC and the relays).
+- The PC verdicts (rules 10 and 11) always start with a GC note after the Wi-Fi tip: `advice.gc_unchecked` when
+  `dota_gc` is SKIP, else `advice.gc_steamstat_first`. A GC hang with everything green is most often Valve's.
+- `gc_updating` (rule 9) gives Valve's side only when every network rule above passed: direct evidence wins. Its
+  texts never call the network fine (the router may warn, the relays may be unmeasured: their note is added), nor
+  promise there's nothing to fix: the version switch's meaning isn't confirmed live yet (DECISIONS 2026-12-20).
 - Its texts are `Msg` made in `decide()` (the worker thread), so the window's language switch can show a
   verdict again in another language (`add-check` has the key scheme). The phrases used inside other advice (`steamstat`, `hotspot`,
   `report_to_isp`) are built at the top of `decide()`, not at import.
@@ -113,7 +130,7 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - "Home network" is said only for a private next hop, and still names the provider's first hop: a cable
   straight from the provider can have a `10.x` next hop. Telling Wi-Fi from a cable would firm it up (WL-110).
 - The relays' explanation (with its numbers) goes into the new one as the nested `problem` param.
-- Only the router warns → rule 9, still Side.PC (routers often answer ping last), with its own headline so a
+- Only the router warns → rule 10, still Side.PC (routers often answer ping last), with its own headline so a
   yellow row never sits under "the network is fine".
 - `past_router` advice starts with closing downloads at home (a full line looks like the provider's fault),
   then the cable test (10 clean pings can still hide some Wi-Fi loss), then the hotspot and the report.
