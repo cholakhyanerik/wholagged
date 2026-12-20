@@ -41,6 +41,11 @@ paths:
   `InitializeIpInterfaceEntry` sets the real defaults; four Windows-only tests read the real tables). The
   fake DLL reads `byref(x)._obj`, a private ctypes attribute: if a Python upgrade breaks it, fix the fake,
   not `gateway.py`. The DLL-load tests replace `ctypes.WinDLL` (`raising=False`: Linux has none).
+- `test_dota_install.py` builds sample Steam folders in `tmp_path` (`_libraries()`, `_dota()`) and always passes
+  `client_version()` its `roots`, never reading the real Steam. `_spy_on_files()` records every `os.stat` / `os.open`
+  of the module, so a test shows a network path was never touched (after every call); `_local_mounts` is replaced to
+  play a mapped drive, and `sys.modules["winreg"]` by a fake for the registry reader, on every OS. FIFO tests are
+  POSIX-only; the hostile-text tests bound time and, with `tracemalloc`, memory.
 - `test_i18n.py` covers `t()` and `Msg` (lookup, fallbacks, placeholders, rendering a finished run and
   its verdict again) and checks that every catalogue uses the same placeholders as `hy`, that every
   translation has exactly `hy`'s keys, and that ru/en never put a count right before a word

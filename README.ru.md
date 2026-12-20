@@ -254,6 +254,7 @@ src/wholagged/
   checks.py     семь сетевых проверок (только стандартная библиотека)
   icmp.py       пинг на Windows через IcmpSendEcho (ctypes)
   gateway.py    находит адрес твоего роутера в таблице маршрутизации
+  dota_install.py находит версию установленной Dota в файлах Steam (только читает, ничего не отправляет)
   verdict.py    превращает результаты проверок в вывод
   report.py     текстовый отчёт
   models.py     классы данных: CheckResult, Verdict, Status, Side
@@ -267,6 +268,7 @@ tests/
   test_parsing.py     разбор ответов API Valve
   test_net_helpers.py обработка ошибок HTTP, команда ping, совпадение версий
   test_gateway.py     поиск адреса роутера на Windows, Linux и macOS
+  test_dota_install.py поиск версии Dota в тестовых папках Steam, ни один сетевой путь не открывается
   test_docs.py        команды из README, SECURITY.md и с сайта есть в проверенном списке, а ссылки на языки, разделы и приватную форму работают
   test_web.py         сайт: заголовки безопасности, никаких скриптов, в политике конфиденциальности указаны все хосты
   test_alias.py       пакет dota-netcheck остаётся пустым алиасом

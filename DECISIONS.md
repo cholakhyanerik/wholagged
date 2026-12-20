@@ -5,6 +5,25 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-20
 
+- **WL-147 is split in two (WL-154, WL-155):** reading the local version across three platforms with its own safety
+  rules, and the check, verdict, three languages and the privacy policy, are each about an `S`. The reader ships first
+  and unused, so the privacy policy ("it doesn't read your files") stays true until the release that calls it.
+- **Only the libraries that list Dota are searched when any does (WL-154 review).** A leftover copy in another library
+  could otherwise answer while the listed one is mid-update, and WL-155 would call an up-to-date client outdated: no
+  answer ("can't tell") is better than a wrong one. The same when none of the listed ones may be opened (a mapped
+  drive): the choice is made on Steam's whole list, not on what is left after the safety filter (audit re-check).
+- **On Windows the reader opens only paths on local volumes (WL-154 audit).** `os.listvolumes()` / `os.listmounts()`
+  list them with no I/O in 0.3 ms; a mapped SMB or WebDAV drive is no volume, so it is never touched, even when a stale
+  library entry names its letter (Steam's folder is writable by every local user). A `subst` drive gives None too,
+  which costs only the hint. On Linux and macOS a network mount (`/mnt/nas`) isn't detected: telling it needs
+  `/proc/self/mountinfo` or `statfs`, Steam's folder there is the user's own, and reading their own storage is what
+  Steam does; instead WL-155 bounds the time. Symbolic links to a share aren't modelled: creating one needs admin or
+  Developer Mode, and Windows refuses junctions to remote paths (both checked by the audit).
+- **The KeyValues string pattern is possessive (`*+`, Python 3.11+) (WL-154 audit):** same matches, but no backtracking
+  state per character (153 MB for a 1 MB string before), so a crafted file can't use the memory up; the library list's
+  cap dropped to 256 kB (real ones are a few kB).
+- **No WL-154 release of its own:** its tag waits for WL-155's, and one release covers both, so PyPI and the Store get
+  the reader only together with the code that uses it and the privacy policy that says so.
 - **No-go: we don't run our own Dota GC login monitor (WL-146).** It would need a dedicated Steam account that logs in
   and talks to the GC through a non-Valve client, and the Steam Subscriber Agreement (read on store.steampowered.com
   on 2026-12-20) forbids both: §4.C "Automation": "You may not use any form of scripts, bots, macros, or other

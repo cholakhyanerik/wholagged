@@ -3,6 +3,7 @@ paths:
   - "src/wholagged/checks.py"
   - "src/wholagged/icmp.py"
   - "src/wholagged/gateway.py"
+  - "src/wholagged/dota_install.py"
   - "src/wholagged/verdict.py"
   - "src/wholagged/models.py"
   - "src/wholagged/report.py"
@@ -54,6 +55,35 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - The ctypes structs use fixed-size types (`c_uint32`, not `c_ulong`, which is 64-bit on Linux), so their
   64-bit Windows layout is tested on every OS: `MIB_IPFORWARD_ROW2` is 104 bytes (the table's rows start
   at 8), `MIB_IPINTERFACE_ROW` 168. Check a new struct against the live API once (scratchpad script).
+
+## The installed Dota client (`dota_install.py`)
+- `client_version()` gives `ClientVersion` from `game/dota/steam.inf` as an int, or None. It only reads files and never
+  raises. Nothing calls it until WL-155, whose release changes the privacy policy (it says the app reads no files).
+- The way there: Steam's folder (`steam_roots()`: the registry's `SteamPath`, then Program Files, read from
+  `os.environ`, whose lookups ignore case on Windows; a dict of the environment would not), then
+  `steamapps/libraryfolders.vdf`, then `appmanifest_570.acf`'s `installdir` (a plain folder name only), then `steam.inf`.
+  - When any library lists app 570, only those it may open are searched, and none of them gives None (a mapped drive):
+    a leftover copy elsewhere would call an up-to-date client outdated. Else (the pre-2021 format of plain paths,
+    2021's entries without `apps`, no readable list) every library, then Steam's own folder, which keeps the last of
+    `MAX_LIBRARIES` places.
+  - Each Steam folder and library is looked at once (`~/.steam/steam` links to `~/.local/share/Steam`).
+- `parse_keyvalues()` reads Valve's KeyValues text: keys lower-cased, the first of two equal keys wins, `\\` escapes,
+  `//` comments, `[$X]` conditions skipped, at most `MAX_DEPTH` deep. Its token pattern is linear in time and memory:
+  the string body's loop is possessive (`*+`); without it Python's engine kept 153 bytes per character (tested).
+- What it opens (`_local_path()`, `_read()`), since the app sends nothing and must never block:
+  - absolute paths not spelled as a network path (`\\host`, `//host`, `\\?\UNC`; `\??\UNC` and relative paths aren't
+    absolute), nor under macOS's automounts `/net`, `/Network` (normalised and case-folded: its disks ignore case);
+  - on Windows only paths on a local volume (`os.listvolumes()` / `os.listmounts()`, 0.3 ms, no I/O): a mapped network
+    drive is no volume. A `subst` drive isn't either and gives None, which is harmless;
+  - only regular files, checked by `os.stat()` (also not stored only in the cloud: OneDrive's recall attributes,
+    `CLOUD_ONLY`, since opening one downloads it) and again on the open handle (`O_NONBLOCK` on POSIX), so a file
+    swapped for a FIFO or a pipe in between is refused before a read could block; under a size cap; UTF-8.
+  - Not modelled: a network mount on Linux or macOS (`/mnt/nas`): the user's own storage, read as Steam reads it; and a
+    symbolic link to a share (needs admin or Developer Mode; Windows refuses junctions to remote paths). So the caller
+    must bound the time: WL-155 runs it in a thread of its own with a deadline, never in `parallel()`, whose pool waits.
+- `ClientVersion` is 1–9 ASCII digits above 0; the key is matched in ASCII only (`casefold()` reads `ſ` as `s`).
+- Any local user can edit Steam's files on Windows (`Users:(F)` on its folder), so the version is a hint: an outdated
+  client may advise, never override direct network evidence, and no path is ever shown.
 
 ## Home network check (`check_gateway`, key `gateway`)
 - First in `CHECKS` (nearest hop first), so it runs even when the internet check fails.

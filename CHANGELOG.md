@@ -4,6 +4,14 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.10.5] - 2026-12-20
+
+### Added
+- For contributors: the code can now read the installed Dota 2 client's version from Steam's files on the computer,
+  in every Steam library, on Windows, Linux and macOS. The checks don't use it yet, so the app behaves as before; the
+  next version uses it to tell an outdated Dota from a Game Coordinator problem. It only reads, never opens a folder on
+  a network share, and sends nothing. (WL-154)
+
 ## [0.10.4] - 2026-12-20
 
 ### Security
@@ -953,6 +961,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.10.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.1...v0.10.2

@@ -35,15 +35,17 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-147 · Tell an outdated Dota client from a GC problem
-`feature` · `P2` · `S` · NET · depends on: —
-After a patch the GC refuses a client older than `IGCVersion_570/GetClientVersion`'s `min_allowed_version`, and
-restarting Steam so it updates Dota fixes it: the one GC-login cause on the PC the app could see.
-- [ ] read `ClientVersion` from `game/dota/steam.inf` in Dota's Steam library (`HKCU\Software\Valve\Steam` →
-      `SteamPath`, then `steamapps/libraryfolders.vdf`), standard library only, size-capped, never raising; nothing is
-      sent anywhere
-- [ ] `GetClientVersion` next to `GetServerVersion` (in parallel); local < `min_allowed_version` → a `client_outdated`
-      flag and the advice "restart Steam so it updates Dota"; tests with sample files and answers
+### WL-155 · Tell an outdated Dota client from a GC problem
+`feature` · `P2` · `S` · NET · depends on: WL-154
+Second half of WL-147 (split): restarting Steam so it updates Dota fixes a GC that refuses an old client, the one
+GC-login cause on the PC the app could see.
+- [ ] `GetClientVersion` next to `GetServerVersion` (in parallel), with `client_version()` in a daemon thread of its
+      own under a deadline (about 1.5 s; never in `parallel()`, whose pool waits for a stuck read on a dead network
+      mount), a timeout giving None; local < `min_allowed_version` → a `client_outdated` flag, the row and the
+      verdict's advice "restart Steam so it updates Dota"; only advice: any local user can edit Steam's files, so it
+      never overrides direct network evidence, and no path is shown; three languages; tests with sample answers
+- [ ] the privacy policy (three languages, new date) no longer says the app reads no files: it reads Steam's library
+      list and Dota's version file, on the computer only; the Store listing's privacy lines too; README
 
 ### WL-148 · Ask what Dota shows, to fit the verdict to it
 `ux` · `P3` · `S` · UX · depends on: —

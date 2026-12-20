@@ -251,6 +251,7 @@ src/wholagged/
   checks.py     յոթ ստուգումները (միայն standard library)
   icmp.py       ping-ը Windows-ում IcmpSendEcho-ով (ctypes)
   gateway.py    routing table-ում գտնում է քո router-ի հասցեն
+  dota_install.py գտնում է տեղադրված Dota-ի տարբերակը Steam-ի ֆայլերում (միայն կարդում է, ոչինչ չի ուղարկում)
   verdict.py    ստուգումների արդյունքից հանում է եզրակացությունը
   report.py     text report
   models.py     data class-ներ՝ CheckResult, Verdict, Status, Side
@@ -264,6 +265,7 @@ tests/
   test_parsing.py     Valve-ի API պատասխանների parsing
   test_net_helpers.py HTTP սխալների մշակում, ping հրամանը, version-ի համաժամեցում
   test_gateway.py     router-ի հասցեի որոնում Windows-ում, Linux-ում և macOS-ում
+  test_dota_install.py Dota-ի տարբերակի որոնում Steam-ի նմուշային թղթապանակներում՝ առանց որևէ ցանցային ուղի բացելու
   test_docs.py        ստուգում է, որ README-ների, SECURITY.md-ի և կայքի հրամանները հաստատված ցուցակում են, իսկ լեզուների, բաժինների և private ձևի հղումները աշխատում են
   test_web.py         կայքը՝ security header-ներ, ոչ մի script, գաղտնիության քաղաքականությունը նշում է բոլոր host-երը
   test_alias.py       ստուգում է, որ dota-netcheck package-ը մնում է դատարկ alias

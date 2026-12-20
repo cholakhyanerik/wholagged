@@ -250,6 +250,7 @@ src/wholagged/
   checks.py     the seven network checks (standard library only)
   icmp.py       ping on Windows via IcmpSendEcho (ctypes)
   gateway.py    finds your router's address in the routing table
+  dota_install.py finds the installed Dota's version in Steam's files (reads only, sends nothing)
   verdict.py    turns the check results into a verdict
   report.py     plain-text report
   models.py     data classes: CheckResult, Verdict, Status, Side
@@ -263,6 +264,7 @@ tests/
   test_parsing.py     parsing of Valve's API responses
   test_net_helpers.py HTTP error handling, the ping command, version sync
   test_gateway.py     finding the router address on Windows, Linux and macOS
+  test_dota_install.py finding Dota's version in sample Steam folders, never opening a network path
   test_docs.py        README, SECURITY.md and website commands are on a reviewed list; language, section and report links work
   test_web.py         the website: security headers, no scripts, the privacy policy names every host
   test_alias.py       the dota-netcheck package stays an empty alias

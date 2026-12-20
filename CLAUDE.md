@@ -28,13 +28,13 @@ src/wholagged/
   checks.py    the seven checks (CHECKS, the router first) + run_checks(); standard library only
   icmp.py      ping: IcmpSendEcho via ctypes on Windows, the `ping` command elsewhere
   gateway.py   default_gateway(): the router's IPv4 address from the routing table; sends nothing
+  dota_install.py  client_version(): the installed Dota's version from Steam's files; reads only, sends nothing
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)
   report.py    plain-text report
   models.py    CheckResult, Verdict, Status, Side
   gui.py       PySide6 window, design tokens, CheckWorker (QThread), the language switcher (retranslate())
-  i18n.py      t(key, **params), get_language() / set_language(); lookup: language → en → key;
-               Msg (a str that keeps key + params, for results and verdicts) and render() to show it again;
-               system_language(): the OS language, set once by main()
+  i18n.py      t(key, **params), get_language() / set_language() (lookup: language → en → key); Msg (a str that
+               keeps key + params, for results and verdicts), render(); system_language(), set once by main()
   locales/     hy.py (source), ru.py, en.py: one MESSAGES dict each; __init__.py: each language's own name
   icons/       wholagged-<px>.png: the window's icon (generated, see packaging/icon/)
 tests/         offline tests; fakes.py (FakeNet) replaces the network
@@ -169,7 +169,7 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
 
 | Rules file (`.claude/rules/`) | Loads with | What is in it |
 |---|---|---|
-| `checks.md` | `checks.py`, `icmp.py`, `gateway.py`, `verdict.py`, `models.py`, `report.py` | check contract, blame rules, stable ids, network security |
+| `checks.md` | `checks.py`, `icmp.py`, `gateway.py`, `dota_install.py`, `verdict.py`, `models.py`, `report.py` | check contract, blame rules, stable ids, network security |
 | `gui.md` | `gui.py` | threads, design tokens, UX principles, smoke test |
 | `i18n.md` | `src/wholagged/**/*.py`, `test_i18n.py` | `t()`, adding keys, tone and terms |
 | `python.md` | `**/*.py`, `pyproject.toml` | Python 3.15 style, ruff |
