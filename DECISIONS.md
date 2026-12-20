@@ -5,6 +5,14 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-20
 
+- **The `uv_build` range stays `>=0.13.12,<0.14.0` with uv 0.14.0 installed**, for the same reason as on 2026-12-09:
+  `setup-uv` 10.4.2 is still the newest and knows no later uv, so CI would run 0.13.12 outside a raised range and the
+  offline builds in `release.yml` and `store.yml` would fail. Locally uv 0.14.0 fetches `uv_build` 0.13.x for a build.
+  The recurring ACTION became card WL-152.
+- **The dependency update ships as its own patch, 0.10.3, before the next card:** rule 2 puts dependencies first, and
+  the release changes nothing for Store players (its "What's new" is unchanged, so `store.yml` sends nothing).
+- **CLAUDE.md's `packaging/windows/` line points to `packaging.md`** instead of listing the MSIX's parts, which
+  `packaging.md` already holds, to bring the file back to 200 lines (rule 17).
 - **Store submissions go through the Store submission API from `store.yml`, signed in with GitHub OIDC (WL-134).** The
   owner asked to automate the Store step. Partner Center's own "Create Microsoft Entra ID" button is disabled for this
   account, so its existing Entra tenant was associated; Partner Center's Entra sign-ins refuse a personal Microsoft

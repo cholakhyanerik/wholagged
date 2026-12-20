@@ -78,6 +78,15 @@ most often Valve's and its report side reads "Valve's GC or your computer".
 - [ ] the route lights nothing (or PC and Valve together) for `Side.PC`; `test_gui.py`'s lit-zone tests; new Store
       screenshots
 
+### WL-152 · SessionStart asks to raise `uv_build` only when CI's uv can follow
+`chore` · `P3` · `XS` · QUALITY · depends on: —
+Sessions with uv 0.13.13, 0.13.14 and 0.14.0 got "uv is past the build backend range" as an ACTION, and `update-deps`
+each time kept the floor because the pinned `setup-uv` didn't know that uv yet.
+- [ ] `build_backend_status()` reads the `setup-uv` pin's SHA from the workflows and checks its
+      `known-checksums.json` (`gh api`, raw, size-capped, in the existing parallel round) for the local uv; unknown →
+      a plain note "keep the floor until setup-uv knows uv X", not an ACTION; no answer → the ACTION as today
+- [ ] tests with recorded answers; `claude-tooling.md`
+
 ### WL-151 · Send the rest of the Store listing with a release
 `ci` · `P3` · `S` · STORE · depends on: —
 WL-134's job sends the package, "What's new" and the screenshots; a changed description, features, keywords or
