@@ -5,6 +5,25 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-20
 
+- **The waiting-reports line counts `triage` and `draft` with two calls (WL-141),** not one unfiltered list: the API
+  takes one state per call, and an unfiltered first page could miss a report behind 100 newer published ones. Both
+  calls join the settings' parallel round, so they cost no time. Only the lists' lengths are read.
+- **The reports line is a second line of `repo_settings_status()`, and `main()` splits at `\n` (WL-141),** rather than
+  a probe of its own: the round already holds the admin check and the answers, and a second probe would ask GitHub for
+  the repo twice. Splitting made every probe's outside text matter, which the audit then checked.
+- **The session check shows no text a stranger can write (WL-141 audit).** A fork's pull request names its run from
+  its own workflow file and picks its branch's name, and an approved run of it can make an environment by naming one.
+  So `ci_status()` reports the repo's own newest run and extra environments are counted, not named; escaping alone
+  kept them on one line but still put a stranger's sentence into an ACTION line. The runs are asked for by event
+  (`push`, `release`, `workflow_dispatch`, one run each, in parallel, about 14 kB per call) rather than the newest 100
+  runs (1.4 MB, 2.5 s here) or 10 (which a fork's ten pushes would fill): GitHub filters, a fork can't start those
+  events, and `head_repository` is still checked. Runs of our own pull requests (Dependabot's) are no longer the "last
+  run"; their result shows on the pull request.
+- **A `draft` report keeps the ACTION until it is published (WL-141 review),** although its fix may be out and only the
+  Store's update awaited: the line says that such a draft waits only to be published, so a session doesn't redo the
+  fix, and the advisory stays on the agenda until finish-task's last step publishes it.
+- **The other three hooks set `NoDefaultCurrentDirectoryInExePath` too (WL-141 audit),** found while reviewing the
+  card: on this PC a `git.exe` planted in the hook's folder ran without it. Fixed in the session (rule 6).
 - **The `uv_build` range stays `>=0.13.12,<0.14.0` with uv 0.14.0 installed**, for the same reason as on 2026-12-09:
   `setup-uv` 10.4.2 is still the newest and knows no later uv, so CI would run 0.13.12 outside a raised range and the
   offline builds in `release.yml` and `store.yml` would fail. Locally uv 0.14.0 fetches `uv_build` 0.13.x for a build.

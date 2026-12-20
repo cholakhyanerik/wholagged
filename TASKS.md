@@ -35,14 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-141 · SessionStart tells when a private vulnerability report is waiting
-`security` · `P2` · `XS` · QUALITY · depends on: —
-Found in the WL-93 review: only GitHub's notification to the owner announces a report, so a session can start on the
-next card while a reported flaw waits.
-- [ ] `session_start.py` counts the advisories in state `triage` or `draft` (`security-advisories`, an admin's answer
-      only) and prints an `ACTION (rule 9)` line with the number alone, never a title or text: a stranger wrote them
-- [ ] tests with recorded answers; `claude-tooling.md`
-
 ### WL-146 · Spike: our own Dota GC login monitor on Cloudflare
 `feature` · `P2` · `S` · NET · depends on: —
 No keyless Valve endpoint shows whether the GC lets players in (WL-145), and steamstat.us asks other apps not to use its

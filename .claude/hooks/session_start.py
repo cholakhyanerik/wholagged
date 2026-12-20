@@ -2,8 +2,8 @@
 
 Prints a short plain-text status that Claude Code adds to the session context:
 system Python vs the project pin, outdated dependencies (the website's Wrangler too), the uv build backend
-range, leftovers from the last session, the last CI run, GitHub's release and Actions settings, the size of
-CLAUDE.md and the next tasks.
+range, leftovers from the last session, the last CI run, GitHub's release and Actions settings, waiting private
+vulnerability reports, the size of CLAUDE.md and the next tasks.
 It never fails the session: every probe has a timeout and degrades to a note.
 """
 
@@ -119,19 +119,34 @@ def git_status() -> str:
     return ("ACTION (rule 8): " + ", ".join(notes) + ". Finish or commit them first.") if notes else "Git: clean"
 
 
+# The workflows' events that only people with write access start; `pull_request` is left out, since a fork's runs its
+# own workflow file, whose author chose the run's name and the branch's (WL-141 audit). Filtered by GitHub, so a fork's
+# many runs can't push the repo's own out of the page either.
+OWN_EVENTS = ("push", "release", "workflow_dispatch")
+
+
 def ci_status() -> str:
-    code, out = run(
-        "gh", "run", "list", "--limit", "1", "--json", "status,conclusion,workflowName,headBranch", timeout=15
-    )
-    if code != 0 or not out or out == "[]":
+    """The newest run of the repo's own: one per event in OWN_EVENTS, in parallel, and the newest of them. A run whose
+    `head_repository` isn't the repo is skipped as well, so no stranger's text reaches the session."""
+    endpoints = [f"actions/runs?event={event}&per_page=1" for event in OWN_EVENTS]
+    with ThreadPoolExecutor(max_workers=len(endpoints)) as pool:
+        answers = list(pool.map(gh_api, endpoints))
+    own = []
+    for answer in answers:
+        runs = answer.get("workflow_runs") if isinstance(answer, dict) else None
+        own += [run_ for run_ in runs if isinstance(run_, dict) and isinstance(head := run_.get("head_repository"), dict)
+                and str(head.get("full_name")).lower() == REPO] if isinstance(runs, list) else []
+    if not own:
         return ""
-    last = json.loads(out)[0]
+    last = max(own, key=lambda run_: str(run_.get("created_at")))  # ISO 8601 in UTC: text order is time order
     if last.get("conclusion") in ("failure", "timed_out", "startup_failure"):
-        return f"ACTION: the last CI run ({last.get('workflowName')}, {last.get('headBranch')}) failed. Fix it first."
-    return f"CI: last run {last.get('conclusion') or last.get('status')}"
+        run_of = _listed([str(last.get("name")), str(last.get("head_branch"))])
+        return f"ACTION: the last CI run ({run_of}) failed. Fix it first."
+    return f"CI: last run {_listed([str(last.get('conclusion') or last.get('status'))])}"
 
 
-REPO_API = "repos/cholakhyanerik/wholagged"  # fixed, as in .claude/rules/ci.md: GH_REPO or a remote can't redirect it
+REPO = "cholakhyanerik/wholagged"  # lower case, as compared
+REPO_API = f"repos/{REPO}"  # fixed, as in .claude/rules/ci.md: GH_REPO or a remote can't redirect it
 RELEASE_ENVIRONMENTS = ("pypi", "store", "store-submit")  # only `v*` tags may deploy to them (.claude/rules/ci.md)
 SECRET_STORES = ("actions", "dependabot", "agents", "codespaces")  # every place a repository secret can live
 TAG_RULESET = "release-tags"
@@ -173,9 +188,10 @@ def release_drift(answers: dict[str, object]) -> tuple[list[str], list[str]]:
             drift.append(f"{store} secret(s) {_listed(stray)} exist: delete them, environment `store` holds its own")
     listing = answers.get("environments?per_page=100")
     if isinstance(listing, dict):
-        if extra := sorted({str(e.get("name")) for e in listing.get("environments", [])} - set(RELEASE_ENVIRONMENTS)):
-            drift.append(f"environment(s) {_listed(extra)} aren't checked: give each one `v*` tag rule and add it to "
-                         "RELEASE_ENVIRONMENTS, or delete it")
+        if extra := {str(e.get("name")) for e in listing.get("environments", [])} - set(RELEASE_ENVIRONMENTS):
+            # Counted, never named: a job that names a missing environment makes it, a fork's approved run too.
+            drift.append(f"{len(extra)} environment(s) besides {', '.join(RELEASE_ENVIRONMENTS)} exist, unchecked: "
+                         "give each one `v*` tag rule and add it to RELEASE_ENVIRONMENTS, or delete it")
     else:
         unread.append("the environments list")
     for env in RELEASE_ENVIRONMENTS:
@@ -235,6 +251,14 @@ ALLOWED_ACTIONS_SOURCE = "tests/test_workflows.py"  # its ALLOWED_ACTIONS is the
 SOURCE_LIMIT = 256_000  # bytes; the file is about 15 kB
 SCANNING = ("secret_scanning", "secret_scanning_push_protection")  # in the repo answer's `security_and_analysis`
 ALERTS = "vulnerability-alerts"  # Dependabot alerts: a 204 when on, a 404 when off
+# SECURITY.md's private reports (WL-141): `triage` is a report nobody has accepted yet, `draft` one accepted whose fix
+# isn't published. GitHub answers an unknown state with an empty list, so the names are pinned by a test.
+ADVISORY_STATES = ("triage", "draft")
+ADVISORY_PAGE = 100  # GitHub's largest page; a full one may hold more
+
+
+def advisories(state: str) -> str:
+    return f"security-advisories?state={state}&per_page={ADVISORY_PAGE}"
 
 
 def _listed(names: list[str], most: int = 10) -> str:
@@ -381,16 +405,36 @@ def alerts_drift(answers: dict[str, object]) -> tuple[list[str], list[str]]:
     return drift, unread
 
 
+def advisories_waiting(answers: dict[str, object]) -> tuple[str, list[str]]:
+    """An ACTION line when private vulnerability reports wait (WL-141), and what couldn't be read. Any GitHub user can
+    write one, so only the length of each list is taken: no title, text or link of theirs reaches the session."""
+    waiting: list[str] = []
+    unread: list[str] = []
+    for state in ADVISORY_STATES:
+        listing = answers.get(advisories(state))
+        if not isinstance(listing, list):
+            unread.append(f"the `{state}` security advisories")
+        elif listing:
+            count = f"{ADVISORY_PAGE} or more" if len(listing) >= ADVISORY_PAGE else str(len(listing))
+            waiting.append(f"{count} in `{state}`")
+    if not waiting:
+        return "", unread
+    return ("ACTION (rule 9): private vulnerability reports are waiting (" + ", ".join(waiting) + "). Before the next "
+            "card, follow finish-task's \"A privately reported vulnerability\": fix and release a `triage` one; a "
+            "`draft` whose fix is out waits only to be published."), unread
+
+
 def repo_settings_status() -> str:
     """CLAUDE.md rule 9: the settings that keep the release secrets on `v*` tags (WL-118), limit what workflows may
     run (WL-5), scan for secrets and take private reports (WL-93) live on GitHub, where no test sees them; this
     notices a `gh secret set STORE_…` without `--env store`, a loosened policy or ruleset, or a setting clicked back.
-    Only an admin can read them all, so anyone else gets a note, never an ACTION."""
+    A second line follows when private reports wait (WL-141). Only an admin can read them all, so anyone else gets a
+    note, never an ACTION."""
     endpoints = ["", "environments?per_page=100", "rulesets?per_page=100"]
     endpoints += [f"{store}/secrets?per_page=100" for store in SECRET_STORES]
     endpoints += [f"environments/{env}{tail}" for env in RELEASE_ENVIRONMENTS
                   for tail in ("", "/deployment-branch-policies")]
-    endpoints += [*ACTIONS_SETTINGS, ALERTS]
+    endpoints += [*ACTIONS_SETTINGS, ALERTS, *map(advisories, ADVISORY_STATES)]
     with ThreadPoolExecutor(max_workers=len(endpoints)) as pool:  # one round of calls, then the ruleset's
         answers = dict(zip(endpoints, pool.map(gh_api, endpoints), strict=True))
     repo = answers[""]
@@ -398,24 +442,32 @@ def repo_settings_status() -> str:
         return "Repo settings: could not check (offline, or gh not signed in?)"
     if (repo.get("permissions") or {}).get("admin") is not True:
         return "Repo settings: not checked (reading them needs admin rights on the repository)"
-    listed = answers["rulesets?per_page=100"]
-    if isinstance(listed, list):
-        found = [r.get("id") for r in listed if r.get("name") == TAG_RULESET]
-        if found and isinstance(found[0], int):
-            answers[TAG_RULESET] = gh_api(f"rulesets/{found[0]}")
-        elif len(listed) < 100:  # a full page may hold more
-            answers[TAG_RULESET] = GONE
-    drift, unread = release_drift(answers)
-    for more_drift, more_unread in (actions_drift(answers, allowed_actions()), alerts_drift(answers)):
-        drift += more_drift
-        unread += more_unread
+    # First, so that a crash in the settings' parsing below can't hide a waiting report.
+    reports, reports_unread = advisories_waiting(answers)
+    reports = "\n" + reports if reports else ""  # a line of its own: main() gives each line its "- "
+    try:
+        listed = answers["rulesets?per_page=100"]
+        if isinstance(listed, list):
+            found = [r.get("id") for r in listed if r.get("name") == TAG_RULESET]
+            if found and isinstance(found[0], int):
+                answers[TAG_RULESET] = gh_api(f"rulesets/{found[0]}")
+            elif len(listed) < 100:  # a full page may hold more
+                answers[TAG_RULESET] = GONE
+        drift, unread = release_drift(answers)
+        for more_drift, more_unread in (actions_drift(answers, allowed_actions()), alerts_drift(answers)):
+            drift += more_drift
+            unread += more_unread
+    except Exception as exc:  # noqa: BLE001 - an answer of a shape GitHub never gave before: a note, and the reports
+        note = f" Could not read {', '.join(reports_unread)}." if reports_unread else ""
+        return f"Repo settings: could not judge them ({type(exc).__name__}).{note}" + reports
+    unread += reports_unread
     note = f" Could not read {', '.join(unread)}." if unread else ""
     if drift:
         return ("ACTION (rule 9): the repo's settings drifted: " + "; ".join(drift)
-                + ". Restore them as .claude/rules/ci.md says." + note)
+                + ". Restore them as .claude/rules/ci.md says." + note + reports)
     if unread:
-        return f"Repo settings: could not read {', '.join(unread)}; the rest is as it should be"
-    return "Repo settings: OK"
+        return f"Repo settings: could not read {', '.join(unread)}; the rest is as it should be" + reports
+    return "Repo settings: OK" + reports
 
 
 def private_guard_status() -> str:
@@ -465,19 +517,22 @@ def tasks_status() -> str:
 
 def safe(probe: Callable[[], str]) -> str:
     try:
-        return probe()
+        return probe() or ""  # a bare `return` is no line
     except Exception as exc:  # noqa: BLE001 - a broken probe must not break the session
         return f"{probe.__name__}: failed ({type(exc).__name__})"
 
 
 def main() -> int:
+    # The hook runs in the repo, and Windows looks for a program in the current folder before PATH: a planted gh.exe
+    # or git.exe would run as ours, unasked (WL-141 audit; the guard does the same).
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     lines = ["[wholagged session check - .claude/hooks/session_start.py]"]
     probes = (python_status, deps_status, web_deps_status, build_backend_status, git_status, ci_status,
               repo_settings_status, private_guard_status, claude_md_status, tasks_status)
     # All at once: the network probes wait on uv, npm and GitHub, and one after another their timeouts could
     # add up past the hook's own limit, which would lose the whole status. The lines keep their order.
-    with ThreadPoolExecutor(max_workers=len(probes)) as pool:
-        lines += ["- " + line for line in pool.map(safe, probes) if line]
+    with ThreadPoolExecutor(max_workers=len(probes)) as pool:  # a probe may give several lines, split at "\n" only
+        lines += ["- " + line for status in pool.map(safe, probes) for line in status.split("\n") if line]
     sys.stdout.write("\n".join(lines) + "\n")
     return 0
 

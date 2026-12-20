@@ -24,7 +24,8 @@ paths:
   - The hook then starts in the repo, so `guard.py` first moves to the event's `cwd` (`enter_session_cwd()`): a
     command's relative paths (`rm -rf ..`) are judged from the session's folder, as before. It also sets
     `NoDefaultCurrentDirectoryInExePath`: Windows looks for a program in the current folder before PATH, so a
-    `git.exe` planted there would have run as the guard's own git.
+    `git.exe` planted there would have run as the guard's own git. The other three hooks set it first thing in
+    `main()` too, since they run in the repo (`test_every_hook_looks_for_programs_on_path_only`).
 - `guard.py` fails open (a crash lets the call run): keep `tests/test_claude_hooks.py` green when changing it.
 - The guard also checks commands nested in `uv run`, `bash -c`, `powershell -Command` and `cmd /c`. Deeper than
   `MAX_DEPTH` (4) it asks instead of reading on: before WL-137, `uv run ` ×1000 was a RecursionError (fail open)
@@ -114,12 +115,13 @@ paths:
 - `session_start.py` reports CLAUDE.md growing past ~200 lines.
 - `session_start.py`'s `repo_settings_status()` reads GitHub's release settings (WL-135) and Actions settings
   (WL-136) with `gh api repos/cholakhyanerik/wholagged/…` (the repo fixed, so `GH_REPO` or an `upstream` remote
-  can't point it elsewhere; eighteen calls in one parallel round, 10 s each, then the ruleset by the id the list
-  gives; about 1.5 s, the test `test_session_start_asks_github_all_at_once` holds every call at a barrier).
+  can't point it elsewhere; every endpoint in one parallel round (22 today), 10 s each, then the ruleset by the id
+  the list gives; about 1.5 s, the test `test_session_start_asks_github_all_at_once` holds every call at a barrier).
   - Only for an admin (`permissions.admin` of the repo): anyone else gets "not checked", never an ACTION, as they
     can't read secrets or a ruleset's bypass list. No repo answer at all: "could not check (offline …)".
   - Drift, in one `ACTION (rule 9)` line: a `STORE_*` secret among the actions, Dependabot, agents or Codespaces
-    secrets; an environment besides `pypi`, `store` and `store-submit`; one of those gone (a 404), not custom-policy or not
+    secrets; environments besides `pypi`, `store` and `store-submit` (a count, never their names: a job that names a
+    missing environment makes it, an approved run of a fork's workflow too); one of those gone (a 404), not custom-policy or not
     exactly one `v*` tag rule; ruleset `release-tags` gone, not active, not on `refs/tags/v*` alone, short of its
     four rules or bypassed by more than the admin role. Only the fields the settings set are compared.
   - What it couldn't read (a timeout, a second page, a ruleset without `bypass_actors`) is a note, never drift.
@@ -142,9 +144,23 @@ paths:
     (`MemoryError` / `RecursionError` on deep nesting) also give None; a BOM is fine.
   - Names from GitHub or the repo go through `_listed()`: a plain name as is, anything else as a JSON string, ten at
     most, so no newline in a crafted name can forge a line of the session context.
-  - `release_drift()`, `actions_drift()` and `alerts_drift()` are pure; the tests feed them recorded answers. A new
-    release environment goes into `RELEASE_ENVIRONMENTS` (`pypi`, `store`, `store-submit` since WL-134), or every
-    session reports it.
+  - Private vulnerability reports (WL-141): `security-advisories?state=triage` (sent, not accepted) and `=draft`
+    (accepted, fix not published) in the same round; `advisories_waiting()` gives a second line,
+    ``ACTION (rule 9): private vulnerability reports are waiting (N in `triage`, …)``, under the settings line. Only
+    each list's length is read: a stranger writes the title and text. GitHub answers a misspelt state with `[]`, so
+    the tests spell both states out; a full page (100) reads "100 or more"; an answer that isn't a list is a note.
+    It is worked out before the settings are judged, which run in a `try`: an answer of a new shape gives "could
+    not judge them", and the reports line still follows.
+  - `main()` splits a probe's output at `\n` and gives each line its `- `, so text from outside must go through
+    `_listed()`, `json.dumps` or `repr` first, or be left out. Text a stranger can write is left out: report
+    contents, environment names, and the runs of a fork's pull request, whose workflow file and branch its author
+    chose. `ci_status()` asks `gh_api()` for the newest run of each event in `OWN_EVENTS` (`push`, `release`,
+    `workflow_dispatch`: `actions/runs?event=…&per_page=1`, in parallel; GitHub filters, so a fork's many runs can't
+    push ours off the page) and names the newest whose `head_repository` is this repo. A new trigger in a workflow
+    joins `OWN_EVENTS` unless a fork can start it.
+  - `release_drift()`, `actions_drift()`, `alerts_drift()` and `advisories_waiting()` are pure; the tests feed them
+    recorded answers. A new release environment goes into `RELEASE_ENVIRONMENTS` (`pypi`, `store`, `store-submit`
+    since WL-134), or every session reports it.
 - Besides blocking, the guard can ask (`raise Ask`, printed as permissionDecision "ask"): `gh secret set` without
   `--env store` (the last `--env` wins) asks for any name (WL-138); a `STORE_*` name, `-f` or a name it can't see
   (`$n` in a loop, `xargs`, none) each give their own reason. `check_command` judges every part of a command before

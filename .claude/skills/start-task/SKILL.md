@@ -8,6 +8,8 @@ argument-hint: "[WL-id]"
 
 1. Read `TASKS.md`. Take the task `$ARGUMENTS` if given; otherwise the first card in **To Do** whose
    `Depends` are all done (no longer on the board). If To Do is empty, pull the top card from **Backlog**.
+   An `ACTION (rule 9)` line from the session check about waiting private vulnerability reports comes before
+   any card: follow finish-task's "A privately reported vulnerability".
 2. If the card is bigger than size `S` (about two hours), split it into `XS`/`S` cards with new ids first,
    and take the first of them.
 3. Move the card to **In Progress** (only one card at a time).

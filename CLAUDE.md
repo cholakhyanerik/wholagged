@@ -194,7 +194,7 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
 | skill | `cleanup` | rule 10 |
 | skill | `add-check` | recipe for a new check or verdict rule |
 | skill | `ci-workflow` | cheap and safe GitHub Actions |
-| hook | `session_start.py` | SessionStart: Python, deps, uv_build, leftovers, last CI run, release and Actions settings, CLAUDE.md size, next tasks |
+| hook | `session_start.py` | SessionStart: Python, deps, uv_build, leftovers, last CI run, release and Actions settings, waiting vulnerability reports, CLAUDE.md size, next tasks |
 | hook | `guard.py` | PreToolUse: blocks non-uv Python tooling, lost-work git commands, force pushes, dangerous deletes, running downloads, secrets and private data; asks before private data goes to an external tool, a secret written outside environment `store`, a change to the repo's security settings, gh's token or account keys, a command, Read or Grep naming a private key or credential file |
 | hook | `post_edit_lint.py` | PostToolUse: ruff on every edited `.py` file |
 | hook | `stop_check.py` | Stop: tests + ruff if code, CLAUDE.md, rules, a README, SECURITY.md, packaging or the website changed; reminds to ship unshipped work |

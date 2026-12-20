@@ -4,6 +4,20 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.10.4] - 2026-12-20
+
+### Security
+- For contributors: when Claude Code starts a session in the repo, it now says how many private vulnerability reports
+  are waiting on GitHub (not yet accepted, or accepted with the fix not yet published), so a reported flaw comes
+  before the next card. Only the number is shown: anyone on GitHub can write a report, so its title and text never
+  reach the session. (WL-141)
+- For contributors: the session check no longer shows text that a stranger could write. The last CI run it reports
+  is the repo's own: a fork's pull request runs its own workflow file and picks its branch's name, so such runs are
+  skipped. Unknown deployment environments are counted, not named. (WL-141)
+- For contributors: Claude Code's session, stop and lint hooks no longer run a `gh.exe`, `git.exe` or `uv.exe` that
+  was left in the repo's folder, in place of the real one; the command guard already didn't. The app and its package
+  didn't change. (WL-141)
+
 ## [0.10.3] - 2026-12-20
 
 ### Dependencies
@@ -939,6 +953,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.10.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.2...v0.10.3
 [0.10.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.0...v0.10.1

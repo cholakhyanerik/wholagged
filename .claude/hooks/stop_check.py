@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -42,6 +43,8 @@ def tail(text: str, lines: int = 40) -> str:
 
 
 def main() -> int:
+    # Windows looks for a program in the current folder (the repo) before PATH: no planted git.exe or uv.exe runs.
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     try:
         event = json.loads(sys.stdin.buffer.read().decode("utf-8") or "{}")
     except ValueError:
