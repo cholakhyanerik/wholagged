@@ -29,24 +29,7 @@ Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STOR
 
 ## In Progress
 
-### WL-134 · Store updates without a browser: send the release's MSIX from `store.yml`
-`ci` · `P2` · `S` · STORE · depends on: —
-Found in the WL-132 review: the Store doesn't follow PyPI, so an app-changing release reaches Store players only
-after a session fills Partner Center by hand (finish-task step 10), within the 3 days the `msix` artifact is kept.
-A job that names an environment gets all its secrets on the runner, and job `store` runs the locked build packages'
-Python (`.pth` files run at start-up), so the credential must not sit there (WL-5 audit, high).
-- [x] an Entra ID app linked to the Partner Center account with the least role that can submit (Developer), trusting
-      GitHub OIDC for environment `store-submit` with the repo's immutable `sub` prefix; no client secret (2026-12-20)
-- [x] a new environment of its own (`store-submit`, one `v*` tag policy like `store`), used by one job with no
-      `setup-uv` and no `uv sync`: our own stdlib script with the runner's Python, the tenant and client IDs in that
-      step's `env:` only
-- [x] that job creates and commits the submission with that release's package (the submission API, no third-party
-      action), on a published release only; "What's new" and the screenshots with their captions from
-      `packaging/store/`
-- [x] `ci.md`, `packaging.md`, finish-task and the SessionStart check follow; the run stays within the Actions budget
-      (`ci-workflow`)
-- [ ] the 0.10.2 release's job `submit` sends it (it also carries WL-150's 0.10.1 fix to the Store); then delete the
-      hand-saved `C:/tmp/wholagged-store/0.10.1/` and this card
+_Nothing in progress._
 
 ---
 

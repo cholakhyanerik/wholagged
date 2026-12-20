@@ -29,6 +29,7 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 - **A pending submission the job didn't make stops it (WL-134):** it may be the owner's work in Partner Center, which
   an API call must not replace. A submission the job made and couldn't commit is deleted, so a re-run starts clean.
 - **WL-150 is folded into the first automatic submission (0.10.2),** which carries 0.10.1's fix to Store players.
+  It worked on the first run: the Developer role was enough, the commit reached PreProcessing in about 4 minutes.
 
 - **A green GC row no longer clears Valve (WL-145).** The owner's Dota hung on "Connected to the Dota 2 Game Coordinator;
   logging in…" mid-match, while every row was green and the verdict pointed at the PC. Steam's `connection_log.txt` showed
