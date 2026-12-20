@@ -35,17 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-146 · Spike: our own Dota GC login monitor on Cloudflare
-`feature` · `P2` · `S` · NET · depends on: —
-No keyless Valve endpoint shows whether the GC lets players in (WL-145), and steamstat.us asks other apps not to use its
-data: only a client logged in to the GC sees a login hang.
-- [ ] find out whether a Cloudflare Durable Object can keep a dedicated free Steam account logged in to the Dota 2 GC
-      (Steam CM over WebSocket, the GC's hello / welcome) and notice a hang within a minute; Steam's rules for such
-      accounts; its credentials only as Worker secrets
-- [ ] a DECISIONS entry with the design (a small `gc.json` on our domain: state, since, checked at; no user data, but the
-      privacy policy and SECURITY.md's scope grow) or a no-go; cards for the Worker, the app reading it as a second GC
-      signal (a stale answer never blames anyone) and the policy
-
 ### WL-147 · Tell an outdated Dota client from a GC problem
 `feature` · `P2` · `S` · NET · depends on: —
 After a patch the GC refuses a client older than `IGCVersion_570/GetClientVersion`'s `min_allowed_version`, and
@@ -86,6 +75,17 @@ license terms are still pasted in Partner Center.
 - [ ] `submit.py` sends `description`, `shortDescription`, `features`, `keywords`, `copyrightAndTrademarkInfo` and
       `licenseTerms` from `packaging/store/<language>.md`, only when they differ from the published listing; offline
       tests against the API's field names; `packaging.md` follows
+
+### WL-153 · Spike: a keyed Web API signal for the Dota GC on our Worker
+`feature` · `P3` · `S` · NET · depends on: —
+A monitor that logs in to the GC as a bot breaks the Steam Subscriber Agreement (WL-146); the Steam Web API is Valve's
+sanctioned way in, but its Dota endpoints need a key, which only a server can keep secret.
+- [ ] find out from Valve's docs and reports of past GC outages whether a keyed endpoint (`IDOTA2Match_570/GetTopLiveGame`,
+      `GetLiveLeagueGames`, the newest match sequence number) fails or goes stale while the GC refuses logins; the Web
+      API Terms' limits (100,000 calls a day, the key kept confidential, nothing that looks endorsed by Valve)
+- [ ] a DECISIONS entry with the design (a Worker on a one-minute cron, the key as a Worker secret, a small `gc.json`;
+      the privacy policy and SECURITY.md's scope grow) or a no-go; the owner registers the key (an agreement in their
+      name), the session does the rest
 
 ### WL-131 · Store poster art (9:16) and box art (1:1) from the icon source
 `ux` · `P3` · `XS` · STORE · depends on: WL-117

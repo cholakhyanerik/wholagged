@@ -5,6 +5,33 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-20
 
+- **No-go: we don't run our own Dota GC login monitor (WL-146).** It would need a dedicated Steam account that logs in
+  and talks to the GC through a non-Valve client, and the Steam Subscriber Agreement (read on store.steampowered.com
+  on 2026-12-20) forbids both: §4.C "Automation": "You may not use any form of scripts, bots, macros, or other
+  non-human-controlled systems … to interact with Content and Services on Steam in any manner", and §2.G(ii): no
+  "emulate or redirect the communication protocols used by Valve in any network feature" … "without the prior
+  written consent of Valve". §4.D lets Valve close such accounts without notice. SteamDB's and OpenDota's bots show
+  Valve tolerating it, not allowing it, and this project is public, on the Microsoft Store and has a named publisher:
+  it can't rest on tolerance, and creating the account would mean accepting the agreement while planning to break it.
+  The only clean route is Valve's prior written consent, an agreement in the owner's name, which the session leaves to
+  the owner; the app needs nothing new meanwhile (the GC row's note and the all-green verdict already say what it
+  can't see, WL-145). Valve's sanctioned channel is the Steam Web API with a key kept on our Worker: WL-153.
+- **What the spike found, should consent ever come (WL-146):**
+  - Cloudflare can carry it: a Durable Object opens an outbound WebSocket (custom ports on by default since compat
+    date 2024-09-02); an open outbound socket keeps the object awake only 15 minutes, so an alarm every ≤ 60 s; awake
+    all day it uses about 10,800 GB-s a day, 83 % of the Free plan's 13,000 (Paid's $5 covers it); KV on Free takes
+    1,000 writes a day, so the JSON is written on a change only; `_headers` don't apply to a script's responses.
+    Every Worker request carries `CF-Worker: <zone>`, which would name our site to Valve.
+  - Steam: CM over `wss://<host>:443/cmsocket/` from `ISteamDirectory/GetCMListForConnect` (TLS only, gzip'd Multi
+    messages); log on with a refresh token (about 200 days, renewed only through a logged-on session), obtained once
+    off the Worker since its password step needs RSA PKCS#1 v1.5, which Workers' WebCrypto lacks; then
+    `ClientGamesPlayed` 570, the GC's hello (4006) through `ClientToGC`, and welcome (4004) or connection status
+    (4009: `NO_SESSION_IN_LOGON_QUEUE` and others). About ten protobuf messages, 400–700 lines, no Node-free library.
+  - A session already held doesn't show that new logins hang: a monitor must leave and launch the game again and time
+    hello → welcome. One session per account, logon throttling (`AccountLoginDeniedThrottle`), and Steam's Tuesday
+    maintenance would need handling, or it raises false alarms.
+- **WL-146 ships as a `docs:` commit without a version or release,** like the other decisions-only changes: nothing
+  reaches players, PyPI or the Store, and no workflow runs for these files.
 - **The waiting-reports line counts `triage` and `draft` with two calls (WL-141),** not one unfiltered list: the API
   takes one state per call, and an unfiltered first page could miss a report behind 100 newer published ones. Both
   calls join the settings' parallel round, so they cost no time. Only the lists' lengths are read.
