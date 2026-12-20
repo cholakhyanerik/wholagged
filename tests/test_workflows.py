@@ -14,6 +14,7 @@ ROOT = Path(__file__).parents[1]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 STORE = (ROOT / ".github" / "workflows" / "store.yml").read_text(encoding="utf-8")
 SECRETS = ("STORE_IDENTITY_NAME", "STORE_PUBLISHER", "STORE_PUBLISHER_DISPLAY_NAME")  # WL-116
+ENTRA = ("ENTRA_TENANT_ID", "ENTRA_CLIENT_ID")  # WL-134: environment `store-submit`'s, not secret but private
 
 
 def _scripts(text: str) -> list[str]:
@@ -157,7 +158,10 @@ def test_the_store_package_is_built_for_a_published_release_or_by_hand_only():
     """Every task tags a commit; only a release (or a manual run) spends Windows minutes on a package (WL-83)."""
     triggers = STORE[STORE.index("\non:\n") : STORE.index("\npermissions:")]
     assert triggers.split() == ["on:", "release:", "types:", "[published]", "workflow_dispatch:"]
-    assert [_head(job).count("runs-on: windows-latest") for job in JOBS.values()] == [1, 1]
+    # the build and the package on Windows; the submission, HTTPS calls only, on Linux (half the minutes' cost)
+    assert [[line for line in _settings(job) if line.startswith("runs-on:")] for job in JOBS.values()] == [
+        ["runs-on: windows-latest"], ["runs-on: windows-latest"], ["runs-on: ubuntu-latest"],
+    ]
 
 
 def _jobs(text: str) -> dict[str, str]:
@@ -195,27 +199,29 @@ def _step(job: str, marker: str) -> str:
 
 
 # WL-118: job `build` on every run, job `store` (environment `store`, the Store identity) on the release tag only.
+# WL-134: job `submit` (environment `store-submit`, an OIDC token) after job `store`, so on the release tag only too.
 JOBS = _jobs(STORE)
-BUILD, STORE_JOB = JOBS["build"], JOBS["store"]
+BUILD, STORE_JOB, SUBMIT = JOBS["build"], JOBS["store"], JOBS["submit"]
+CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
+DOWNLOAD = "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2"
+SUBMIT_SCRIPT = '/usr/bin/python3 -I -S packaging/store/submit.py --package "$RUNNER_TEMP"/msix/wholagged-*-x64.msix'
 
 
 def test_the_step_reader_splits_the_store_workflow_into_its_jobs():
-    assert list(JOBS) == ["build", "store"]
+    assert list(JOBS) == ["build", "store", "submit"]
     names = {key: [re.search(r"(name|uses|run): (.+)", step)[2] for step in _steps(job)] for key, job in JOBS.items()}
-    checkout, setup_uv = (
-        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
-        "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2",
-    )
-    assert names["build"][:3] == [checkout, setup_uv, "Is the ref the release tag of the package version"]
-    assert names["store"][:2] == [checkout, setup_uv]
-    assert [len(steps) for steps in names.values()] == [9, 7]
+    setup_uv = "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2"
+    assert names["build"][:3] == [CHECKOUT, setup_uv, "Is the ref the release tag of the package version"]
+    assert names["store"][:2] == [CHECKOUT, setup_uv]
+    assert names["submit"] == [CHECKOUT, DOWNLOAD, "Submit it to the Microsoft Store"]
+    assert [len(steps) for steps in names.values()] == [9, 7, 3]
 
 
 def test_the_store_identity_comes_from_secrets_through_env_only():
     """Never written into the workflow or pasted into a script: the logs are public (rule 9)."""
     code = [line.split("#", 1)[0].strip() for line in STORE.splitlines()]  # comments may say "secrets"
     lines = [line for line in code if "secrets" in line]
-    assert lines == [f"{name}: ${{{{ secrets.{name} }}}}" for name in SECRETS]
+    assert lines == [f"{name}: ${{{{ secrets.{name} }}}}" for name in (*SECRETS, *ENTRA)]
     # The whole script, word for word: one more command could print a value in a form masking misses (WL-118 audit).
     [pack] = _scripts(_step(STORE_JOB, "--identity-name"))
     assert pack.split() == [
@@ -224,8 +230,10 @@ def test_the_store_identity_comes_from_secrets_through_env_only():
         "--identity-name", '"$env:STORE_IDENTITY_NAME"', "--publisher", '"$env:STORE_PUBLISHER"',
         "--publisher-display-name", '"$env:STORE_PUBLISHER_DISPLAY_NAME"',
     ]
-    # No job widens the workflow's `contents: read`: job store needs nothing more (WL-118 audit).
-    assert _count(_code(STORE), "permissions:") == 1
+    # No job with the Store identity or the build widens the workflow's `contents: read`: job store needs nothing more
+    # (WL-118 audit). The one other `permissions:` is job submit's OIDC token (test below).
+    assert "permissions" not in _code(BUILD) + _code(STORE_JOB)
+    assert _count(_code(STORE), "permissions:") == 2 and _count(_code(SUBMIT), "permissions:") == 1
 
 
 STORE_ONLY = "if: steps.ref.outputs.store == 'true'"
@@ -274,6 +282,10 @@ def test_only_the_store_job_holds_the_store_identity():
     assert _count(STORE, "environment: store") == 1 and "environment:" in _head(STORE_JOB)
     build = _code(BUILD)
     assert "environment" not in build and "secrets" not in build and "--identity-name" not in build
+    # The identity stays in job store, the Entra IDs in job submit (WL-134): neither job gets the other's.
+    assert not any(name in _code(BUILD) + _code(SUBMIT) for name in SECRETS)
+    assert not any(name in _code(BUILD) + _code(STORE_JOB) for name in ENTRA)
+    assert "store-submit" not in _code(BUILD) + _code(STORE_JOB)
     # Nothing of the build runs where the identity is: only make_msix.py, on the build job's folder.
     runs = [script.strip() for script in _scripts(STORE_JOB) if "uv run" in script]
     assert len(runs) == 1 and runs[0].startswith("uv run --no-sync python packaging/windows/make_msix.py")
@@ -283,9 +295,11 @@ def test_only_the_store_job_holds_the_store_identity():
 def test_the_secrets_are_in_the_store_pack_steps_env_only():
     """Not in a job's or the workflow's `env:`, which would hand the identity to every step (WL-115 audit)."""
     code = "\n".join(line.split("#", 1)[0] for line in STORE.splitlines())  # comments may say "secrets."
-    pack = _step(STORE_JOB, "--identity-name")
-    assert code.count("secrets.") == pack.count("secrets.") == len(SECRETS)
-    assert re.search(r"\n {8}env:( #.*)?\n", pack)  # the step's own env:
+    pack, send = _step(STORE_JOB, "--identity-name"), _step(SUBMIT, "submit.py")
+    assert pack.count("secrets.") == len(SECRETS) and send.count("secrets.") == len(ENTRA)
+    assert code.count("secrets.") == pack.count("secrets.") + send.count("secrets.")
+    for step in (pack, send):
+        assert re.search(r"\n {8}env:( #.*)?\n", step)  # the step's own env:
     assert not re.search(r"^( {4})?env:", STORE, re.MULTILINE)  # neither the workflow's nor a job's
 
 
@@ -300,8 +314,8 @@ def test_every_run_installs_the_test_package_and_ships_nothing_of_it():
     assert _scripts(install) == [
         './packaging/windows/install_test.ps1 -Package (Get-Item "$env:RUNNER_TEMP/msix-test/*.msix").FullName'
     ]
-    assert STORE.count("upload-artifact@") == 2
-    assert not any("msix-test" in _step(job, "upload-artifact@") for job in JOBS.values())
+    assert STORE.count("upload-artifact@") == 2 and "upload-artifact@" not in SUBMIT
+    assert not any("msix-test" in _step(job, "upload-artifact@") for job in (BUILD, STORE_JOB))
     # the build's upload is its job's last step, after the install test, and job store needs it: a build that failed
     # its install test leaves no Store package to download
     upload = _step(BUILD, "upload-artifact@")
@@ -314,7 +328,7 @@ def test_the_store_build_installs_only_locked_code_on_uvs_own_python():
     no unlocked build backend is downloaded into the package (as release.yml). Job store syncs the same environment:
     make_msix.py checks that the build bundles its Python, and reads PyInstaller's version from it."""
     base = "uv sync --locked --managed-python --no-default-groups --group build"
-    for job in JOBS.values():
+    for job in (BUILD, STORE_JOB):  # job submit installs nothing (test below)
         syncs = [script for script in _scripts(job) if script.startswith("uv sync")]
         assert syncs == [f"{base} --no-install-project", f"{base} --offline"]
     runs = [script.strip() for script in _scripts(STORE) if "uv run" in script]
@@ -336,3 +350,65 @@ def test_the_store_build_ships_only_the_package():
     ]
     assert '--app "$env:RUNNER_TEMP/dist/wholagged"' in _step(STORE_JOB, "--identity-name")
     assert _steps(STORE_JOB).index(download) < _steps(STORE_JOB).index(_step(STORE_JOB, "--identity-name"))
+
+
+def _lines(step: str) -> list[str]:
+    """A step's code, one setting per line, without indent or comments."""
+    return [line.strip() for line in _code(step).splitlines() if line.strip()]
+
+
+def test_the_submit_job_runs_after_the_store_job_in_its_own_environment():
+    """WL-134: after job store, so only on the release tag of the version and never when job store was skipped or
+    failed; in environment `store-submit`, which only tags v* may deploy to and whose OIDC subject Entra ID trusts;
+    with the one permission an OIDC token needs, on Linux. Its own queue, never cancelled: a newer run cutting it off
+    half-way would leave a submission that blocks the next ones, and two tags' runs would race for it (WL-134 audit)."""
+    assert _settings(SUBMIT) == [
+        "needs: store", "runs-on: ubuntu-latest", "timeout-minutes: 10", "environment: store-submit",
+        "concurrency:", "group: store-submit", "cancel-in-progress: false",
+        "permissions:", "contents: read", "id-token: write",
+    ]
+    assert not re.search(r"^\s+(- )?if:", _code(SUBMIT), re.MULTILINE)  # no always(), no condition of its own
+    assert _count(STORE, "environment: store-submit") == 1
+
+
+def test_the_submit_job_runs_only_the_standard_library_script_on_this_runs_package():
+    """The repo's packaging/store/ (the script, the listings, the screenshots) and job store's package, nothing else:
+    no uv, no pip, nothing installed, nothing of the build; the runner's own python3, isolated (-I). The tenant and
+    client IDs only in the submit step's own env:."""
+    checkout, download, send = _steps(SUBMIT)
+    assert _lines(checkout) == [
+        f"- uses: {CHECKOUT.split(' #')[0]}", "with:", "persist-credentials: false", "sparse-checkout: packaging/store",
+    ]
+    # this run's package only: a run-id or token would let it send another run's (as job store's download)
+    assert _lines(download) == [
+        f"- uses: {DOWNLOAD.split(' #')[0]}", "with:", "name: msix", "path: ${{ runner.temp }}/msix/",
+    ]
+    assert "name: msix" in _step(STORE_JOB, "upload-artifact@")  # what job store uploads
+    # the whole script, word for word, and the IDs through the step's env: only
+    assert _lines(send) == [
+        "- name: Submit it to the Microsoft Store", "env:",
+        *(f"{name}: ${{{{ secrets.{name} }}}}" for name in ENTRA), f"run: {SUBMIT_SCRIPT}",
+    ]
+    assert _scripts(SUBMIT) == [SUBMIT_SCRIPT]
+    assert not re.search(r"\b(uvx?|pip3?|pipx)\b|setup-uv|setup-python|requirements", _code(SUBMIT))
+    assert (ROOT / "packaging" / "store" / "submit.py").is_file()  # inside the sparse checkout
+
+
+OIDC_JOBS = {("release.yml", "publish"), ("store.yml", "submit")}  # PyPI's Trusted Publishing; the Store's Entra ID
+
+
+def test_only_the_two_publishing_jobs_may_ask_for_an_oidc_token():
+    """`id-token: write` lets a job's code get a token that PyPI or Entra ID trusts: only the two jobs that publish, each
+    a job of its own in an environment only tags v* may deploy to; never for a whole workflow. They hold the only
+    job-level `permissions:` blocks."""
+    found = set()
+    for path in WORKFLOWS:
+        text = _code(path.read_text(encoding="utf-8"))
+        assert "id-token" not in text[: text.index("\njobs:\n")], path.name
+        for name, job in _jobs(text).items():
+            if "permissions:" in job:
+                found.add((path.name, name))
+                assert _count(job, "id-token: write") == 1, (path.name, name)
+            else:
+                assert "id-token" not in job, (path.name, name)
+    assert found == OIDC_JOBS

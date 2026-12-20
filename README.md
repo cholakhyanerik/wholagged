@@ -271,6 +271,7 @@ tests/
   test_msix.py        the Microsoft Store package: its manifest, capabilities, logos, license texts and NOTICES.txt
   test_store_listing.py the Microsoft Store listing: the Store's limits and rules, the same layout in every language,
                       and screenshots that show the current texts
+  test_store_submit.py  sending a release to the Store, against a fake Store API (no network)
   test_workflows.py   the GitHub Actions workflows: pinned actions, no secret in a script
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
@@ -285,7 +286,8 @@ packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagg
                       manifest and the logos; licenses/: the license texts the package carries);
                       install_test.ps1 installs the package on a CI machine and runs it
 packaging/store/      the Microsoft Store listing in English, Armenian and Russian, its screenshots
-                      (make_screenshots.py) and its app tile icon (made by make_icons.py)
+                      (make_screenshots.py), its app tile icon (made by make_icons.py) and submit.py, which sends
+                      each release to the Store
 web/                  the website on Cloudflare: the privacy policy in three languages
 ```
 

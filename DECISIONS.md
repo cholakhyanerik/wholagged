@@ -5,6 +5,31 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-20
 
+- **Store submissions go through the Store submission API from `store.yml`, signed in with GitHub OIDC (WL-134).** The
+  owner asked to automate the Store step. Partner Center's own "Create Microsoft Entra ID" button is disabled for this
+  account, so its existing Entra tenant was associated; Partner Center's Entra sign-ins refuse a personal Microsoft
+  account, so a work account in that tenant did that (the owner keeps its password). The Entra app was created from Partner Center with the **Developer** role (packages and submissions; no
+  finances, no account settings), not Manager as Microsoft's docs ask: least privilege first, Manager only if the API
+  refuses it. It has no client secret: one federated credential trusts this repo's immutable OIDC subject for
+  environment `store-submit` (`v*` tags only), so nothing can leak or expire. A community project does the same
+  (akivajp/msstore-submit), which is how OIDC was known to work with this API.
+- **The tenant and client IDs are environment secrets though neither is a secret (WL-134):** the tenant's domain
+  carries the owner's mailbox name, and the logs are public.
+- **Job `submit` checks out `packaging/store` (WL-134),** where the card said "no checkout": the danger in a job that
+  can mint the OIDC token is third-party code (`uv sync`'s packages), not our own files at the release tag. It runs
+  our standard-library script on the Ubuntu runner's Python (half the price of Windows), so the script stays valid
+  Python 3.10 (a test parses it so).
+- **"What's new" decides whether a release reaches the Store (WL-134).** Every release runs `store.yml`; a docs-only
+  release would send Store players an update that changes nothing. The session updates the listings' "What's new"
+  for every release that changes the app (finish-task), so an English text equal to the one the Store shows means
+  "skip". A forgotten text skips an app release, which the job's notice and finish-task's check catch.
+- **The screenshots and captions are sent with every submission (WL-134):** simpler than finding what changed, and the
+  listing always matches the repo. Description, features, keywords and license terms are not sent yet: they rarely
+  change, and a wrong field there would fail certification (WL-151).
+- **A pending submission the job didn't make stops it (WL-134):** it may be the owner's work in Partner Center, which
+  an API call must not replace. A submission the job made and couldn't commit is deleted, so a re-run starts clean.
+- **WL-150 is folded into the first automatic submission (0.10.2),** which carries 0.10.1's fix to Store players.
+
 - **A green GC row no longer clears Valve (WL-145).** The owner's Dota hung on "Connected to the Dota 2 Game Coordinator;
   logging in…" mid-match, while every row was green and the verdict pointed at the PC. Steam's `connection_log.txt` showed
   Steam logged on to its CM the whole evening, and `GetServerVersion` answered live (its `response_time` equals the

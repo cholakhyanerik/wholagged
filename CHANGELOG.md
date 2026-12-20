@@ -4,6 +4,14 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.10.2] - 2026-12-20
+
+### Changed
+- Releases now reach the Microsoft Store by themselves: the release workflow sends the package, "What's new" in
+  English, Armenian and Russian, and the screenshots with their captions to the Store, then submits them for
+  certification. It signs in with GitHub's OIDC token, so the release workflow holds no Store password or key. Store players get
+  a new version as soon as Microsoft certifies it; this one brings them 0.10.1's Game Coordinator fix. (WL-134)
+
 ## [0.10.1] - 2026-12-20
 
 ### Added
@@ -923,6 +931,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.10.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.34...v0.10.0
 [0.9.34]: https://github.com/cholakhyanerik/wholagged/compare/v0.9.33...v0.9.34

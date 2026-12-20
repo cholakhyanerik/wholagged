@@ -29,21 +29,28 @@ Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STOR
 
 ## In Progress
 
-_Nothing in progress._
+### WL-134 · Store updates without a browser: send the release's MSIX from `store.yml`
+`ci` · `P2` · `S` · STORE · depends on: —
+Found in the WL-132 review: the Store doesn't follow PyPI, so an app-changing release reaches Store players only
+after a session fills Partner Center by hand (finish-task step 10), within the 3 days the `msix` artifact is kept.
+A job that names an environment gets all its secrets on the runner, and job `store` runs the locked build packages'
+Python (`.pth` files run at start-up), so the credential must not sit there (WL-5 audit, high).
+- [x] an Entra ID app linked to the Partner Center account with the least role that can submit (Developer), trusting
+      GitHub OIDC for environment `store-submit` with the repo's immutable `sub` prefix; no client secret (2026-12-20)
+- [x] a new environment of its own (`store-submit`, one `v*` tag policy like `store`), used by one job with no
+      `setup-uv` and no `uv sync`: our own stdlib script with the runner's Python, the tenant and client IDs in that
+      step's `env:` only
+- [x] that job creates and commits the submission with that release's package (the submission API, no third-party
+      action), on a published release only; "What's new" and the screenshots with their captions from
+      `packaging/store/`
+- [x] `ci.md`, `packaging.md`, finish-task and the SessionStart check follow; the run stays within the Actions budget
+      (`ci-workflow`)
+- [ ] the 0.10.2 release's job `submit` sends it (it also carries WL-150's 0.10.1 fix to the Store); then delete the
+      hand-saved `C:/tmp/wholagged-store/0.10.1/` and this card
 
 ---
 
 ## To Do
-
-### WL-150 · Send 0.10.1 to the Microsoft Store
-`chore` · `P1` · `XS` · STORE · depends on: —
-The GC fix (WL-145) is on PyPI; Store players get it only with a new submission, and Partner Center needs the owner's
-login. The release run's `msix` artifact is kept 3 days (until 2026-12-22) and is saved on the owner's PC in
-`C:/tmp/wholagged-store/0.10.1/`.
-- [ ] package uploaded; in all three listings the two changed screenshots (`3-valve`, `4-all-fine`), the 4th caption and
-      "What's new" (from the CHANGELOG's 0.10.1); submitted for certification (`.claude/rules/packaging.md`, "Partner
-      Center as it is")
-- [ ] the saved copy deleted once the Store offers 0.10.1
 
 ### WL-141 · SessionStart tells when a private vulnerability report is waiting
 `security` · `P2` · `XS` · QUALITY · depends on: —
@@ -88,24 +95,13 @@ most often Valve's and its report side reads "Valve's GC or your computer".
 - [ ] the route lights nothing (or PC and Valve together) for `Side.PC`; `test_gui.py`'s lit-zone tests; new Store
       screenshots
 
-### WL-134 · Store updates without a browser: send the release's MSIX from `store.yml`
-`ci` · `P2` · `S` · STORE · depends on: —
-Found in the WL-132 review: the Store doesn't follow PyPI, so an app-changing release reaches Store players only
-after a session fills Partner Center by hand (finish-task step 10), within the 3 days the `msix` artifact is kept.
-A job that names an environment gets all its secrets on the runner, and job `store` runs the locked build packages'
-Python (`.pth` files run at start-up), so the credential must not sit there (WL-5 audit, high).
-- [ ] an Entra ID app linked to the Partner Center account with the least role that can submit; prefer workload
-      identity federation (GitHub OIDC, `id-token: write` on that one job, the repo's immutable `sub` prefix +
-      `:environment:<name>`, checked against a real token) over a client secret, once the submission API or
-      `msstore` CLI is seen to accept such a token; a secret, if unavoidable, has the shortest expiry
-- [ ] a new environment of its own (for example `store-submit`, one `v*` tag policy like `store`), used by one job
-      with no checkout, no `setup-uv`, no `uv sync`: it downloads `msix` and submits from a `run:` step, anything
-      secret in that step's `env:` only (`release.yml`'s `publish` job is the model)
-- [ ] that job creates and commits the submission with that release's package (Microsoft's submission API, or the
-      `msstore` CLI pinned by version and hash), on a published release only; "What's new" from the CHANGELOG;
-      Microsoft's own GitHub action isn't on the repo's allow-list (WL-5): a `run:` step, or add its exact SHA as
-      `ci.md` says
-- [ ] `ci.md`, `packaging.md` and finish-task follow; the run stays within the Actions budget (`ci-workflow`)
+### WL-151 · Send the rest of the Store listing with a release
+`ci` · `P3` · `S` · STORE · depends on: —
+WL-134's job sends the package, "What's new" and the screenshots; a changed description, features, keywords or
+license terms are still pasted in Partner Center.
+- [ ] `submit.py` sends `description`, `shortDescription`, `features`, `keywords`, `copyrightAndTrademarkInfo` and
+      `licenseTerms` from `packaging/store/<language>.md`, only when they differ from the published listing; offline
+      tests against the API's field names; `packaging.md` follows
 
 ### WL-131 · Store poster art (9:16) and box art (1:1) from the icon source
 `ux` · `P3` · `XS` · STORE · depends on: WL-117

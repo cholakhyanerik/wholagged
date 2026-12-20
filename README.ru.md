@@ -275,6 +275,7 @@ tests/
   test_msix.py        пакет для Microsoft Store: его манифест, разрешения (capabilities), логотипы, тексты лицензий и NOTICES.txt
   test_store_listing.py описание приложения в Microsoft Store: ограничения и правила магазина, одна и та же структура на всех языках,
                       и скриншоты с актуальными текстами
+  test_store_submit.py  отправка релиза в Store на поддельном Store API (без сети)
   test_workflows.py   workflow-файлы GitHub Actions: закреплённые версии actions, никаких секретов в скриптах
   test_icons.py       файлы иконок: их размеры, форматы и цвет
   test_i18n.py        поиск переводов, плейсхолдеры и запасные языки (fallback)
@@ -289,7 +290,8 @@ packaging/windows/    сборка для Windows (PyInstaller): wholagged.exe �
                       (msix/: манифест и логотипы; licenses/: тексты лицензий, которые входят в пакет);
                       install_test.ps1 устанавливает пакет на машину CI и запускает его
 packaging/store/      описание приложения в Microsoft Store на английском, армянском и русском, а также
-                      скриншоты к нему (make_screenshots.py) и иконка плитки приложения (её создаёт make_icons.py)
+                      скриншоты к нему (make_screenshots.py), иконка плитки приложения (её создаёт make_icons.py) и
+                      submit.py, который отправляет каждый релиз в Store
 web/                  сайт на Cloudflare: политика конфиденциальности на трёх языках
 ```
 

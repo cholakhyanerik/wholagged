@@ -29,7 +29,7 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   release is immutable and can't be made again on its tag. A manual run only builds:
   `gh workflow run release.yml` is the dry run. A task's tag never publishes; only a published release does.
 - `.github/workflows/store.yml` (WL-83, WL-115, WL-118): on `release: published` and by hand
-  (`gh workflow run store.yml [--ref <branch or vX.Y.Z>]`), two `windows-latest` jobs:
+  (`gh workflow run store.yml [--ref <branch or vX.Y.Z>]`), two `windows-latest` jobs and one Linux job:
   - job `build`, every run, about 1.5 minutes:
     - step `ref` sets `store=true` only when the ref is the tag `v<version>` (`GITHUB_REF_TYPE` /
       `GITHUB_REF_NAME`, `-ceq`); any other tag, or a release that isn't the version's, stops the run. The job
@@ -51,6 +51,16 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     release job's 1 min 38 s). Measured on the v0.9.22 tag run: `build` 1 min 23 s (uploading `app` 2 s), `store`
     37 s (downloading it 3 s), so a release run bills three Windows minutes instead of two. Only a green run's
     artifact goes to Partner Center.
+  - job `submit` (`needs: store`, WL-134), `ubuntu-latest` (half the price of Windows): `environment: store-submit`
+    (one `v*` tag policy, like `store`) and the workflow's only job-level `permissions:` (`contents: read`,
+    `id-token: write`). A sparse checkout of `packaging/store`, artifact `msix`, then
+    `/usr/bin/python3 -I -S packaging/store/submit.py` (the image's Python, no `site`, so no `.pth` runs; no redirect
+    is ever followed, every GUID, tenant domain and mail address is cut from Microsoft's texts): our own script, no uv, no
+    packages, nothing of the build, since any code in this job could mint its OIDC token. No secret exists: Entra
+    ID trusts this repo's immutable OIDC subject for environment `store-submit` (federated credential) and gives a
+    Store API token for an app with Partner Center's Developer role (DECISIONS 2026-12-20). `ENTRA_TENANT_ID` and
+    `ENTRA_CLIENT_ID` are that environment's secrets only because the tenant names the owner's mailbox; they sit in
+    the submit step's own `env:`. A version the Store already has is skipped, so a manual re-run on the tag is safe.
   - The three secrets are environment `store`'s (WL-118), which only tags `v*` may deploy to (deployment policy,
     like `pypi`): a branch that edits `store.yml` and is dispatched can't reach them, since a job naming the
     environment fails there and any other job gets `""`. Repository secrets of those names must not exist.
@@ -61,7 +71,9 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     The build job's ref check stops an honest stray tag, not a hostile one (it lives in the same file).
   - The secrets sit in the Store pack step's own `env:`, never a job's or the workflow's, which would hand them
     to every step (`test_the_secrets_are_in_the_store_pack_steps_env_only`).
-  - It publishes nothing: Partner Center signs and ships the package (WL-117). Download it with
+  - A branch's run is replaced by a newer one (`cancel-in-progress: ${{ github.ref_type != 'tag' }}`); a tag's runs queue,
+    so job `submit` is never cut off half-way, and it has its own queue across tags (`group: store-submit`). Partner
+    Center signs and ships the package. Download it with
     `gh run download <id> -n msix -D <scratch dir>`; after 3 days run it again on the tag. It can only be
     dispatched once the file is on `main`, and runs the file as the chosen ref has it.
   - A separate workflow, not a job in `release.yml`: PyPI's dry run stays a short Linux job, a Store failure
@@ -129,7 +141,7 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     also wants secret scanning, push protection and Dependabot alerts on (`security_and_analysis`,
     `vulnerability-alerts`).
 - Tag ruleset `release-tags` (id 29438373): `refs/tags/v*` may be created, updated, force-moved or deleted only by
-  the Repository admin role (`bypass_mode: always`). Both environments (`pypi`, `store`) trust exactly these tags.
+  the Repository admin role (`bypass_mode: always`). The environments (`pypi`, `store`, `store-submit`) trust exactly these tags.
   Check it with `gh api repos/cholakhyanerik/wholagged/rulesets/29438373`.
 - PyPI: Trusted Publishing (OIDC) only, never a token. PyPI trusts `release.yml` + the `pypi` environment
   (one publisher for both projects), which only tags `v*` may deploy to. `id-token: write` is on the

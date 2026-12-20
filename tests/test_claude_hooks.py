@@ -578,7 +578,9 @@ def _settings() -> dict[str, object]:
                 "secret_scanning_validity_checks": {"status": "disabled"},
             },
         },
-        "environments?per_page=100": {"total_count": 2, "environments": [{"name": "pypi"}, {"name": "store"}]},
+        "environments?per_page=100": {
+            "total_count": 3, "environments": [{"name": "pypi"}, {"name": "store"}, {"name": "store-submit"}]
+        },
         "rulesets?per_page=100": [{"id": 29438373, "name": "release-tags", "target": "tag", "enforcement": "active"}],
         "rulesets/29438373": {
             "name": "release-tags", "target": "tag", "enforcement": "active",
@@ -589,7 +591,7 @@ def _settings() -> dict[str, object]:
     }
     for listing in SECRET_LISTS:
         answers[listing] = {"total_count": 0, "secrets": []}
-    for env in ("pypi", "store"):
+    for env in ("pypi", "store", "store-submit"):
         answers[f"environments/{env}"] = {
             "name": env, "deployment_branch_policy": {"custom_branch_policies": True, "protected_branches": False}
         }
@@ -663,10 +665,14 @@ DRIFTS = {  # what changed on GitHub → what the line must name
         lambda a: _set(a, SECRET_LISTS[3], total_count=1, secrets=[{"name": "STORE_X"}]),
         "codespaces secret(s) STORE_X exist",
     ),
-    "a third environment": (
-        lambda a: _set(a, "environments?per_page=100", total_count=3,
-                       environments=[{"name": "pypi"}, {"name": "store"}, {"name": "store-submit"}]),
-        "environment(s) store-submit aren't checked",
+    "an unchecked environment": (
+        lambda a: _set(a, "environments?per_page=100", total_count=4,
+                       environments=[{"name": "pypi"}, {"name": "store"}, {"name": "store-submit"},
+                                     {"name": "staging"}]),
+        "environment(s) staging aren't checked",
+    ),
+    "the submit environment deleted": (
+        lambda a: a.pop("environments/store-submit"), "environment `store-submit` is gone",
     ),
     "an environment deleted": (lambda a: a.pop("environments/store"), "environment `store` is gone"),
     "any branch may deploy": (

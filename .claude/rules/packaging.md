@@ -347,7 +347,7 @@ paths:
   Dota 2, Steam or Valve there (the description may name them, with the trademark line).
 - Limits: description 10,000; short description 270 (the field takes 1,000, some views cut at 270); 20 features
   of 200 (the Store adds the bullets); search terms 30 characters, 21 words in all (the older docs' stricter
-  reading); copyright 200. "What's new in this version" stays empty on the first submission.
+  reading); copyright 200; "What's new in this version" 1,500 (`submit.py` sends it with every release).
 - Keep it true: the description repeats the privacy policy (no ads, no analytics, nothing sent about you) and
   the LICENSE (noncommercial). Change them together.
 - The license terms are the only license a Store customer sees: the PolyForm grant, LICENSE's "as is" clause,
@@ -390,10 +390,27 @@ paths:
   which the session leaves to them).
 - The session drove a separate Edge profile over CDP (`--remote-debugging-port`, Playwright `connect_over_cdp`);
   the owner only logged in. The profile folder is deleted afterwards.
-- Store updates: the Store doesn't follow PyPI by itself. A release that changes what the package holds
-  (`src/`, `packaging/windows/`, a runtime dependency in `uv.lock`) needs a new submission with that release's
-  `msix` artifact from `store.yml`, which GitHub keeps 3 days (`finish-task` step 10). A docs-only release needs
-  none: the package would be the same app. Card WL-134 sends it from `store.yml` instead of a browser.
+- Store updates (WL-134): every published release's `store.yml` sends its package to the Store itself (job `submit`,
+  `packaging/store/submit.py`, `.claude/rules/ci.md`): a new submission from the last published one, this release's
+  MSIX in place of the old, and in each listing "What's new in this version" and the screenshots with their captions
+  from `packaging/store/`; then it commits and follows it until certification starts. Nothing else of the listing
+  changes: description, features, keywords or license terms that changed are still pasted in Partner Center.
+  - Before a release that changes the app, update each listing's `## What's new in this version` (the translator
+    subagent; 1,500 characters; it is what Store players read). That text decides: when the English one is what
+    the Store already shows, the release changes nothing for Store players (docs, tooling) and the job sends nothing.
+    A release that changes the app without a new text doesn't reach the Store: the job's notice says so, and only a
+    new patch release with the text fixes it (the job runs the tag's files). The same while the last app release is
+    still in certification: a pending submission whose English text is ours means "docs only, skip".
+  - Skipped too when the Store already offers this or a newer version, or a pending submission holds it. Another
+    pending submission (one started in Partner Center) stops the job: finish or delete it, then re-run the job.
+    A submission the job made and couldn't commit is deleted.
+  - Partner Center doesn't show an API submission's changes before it is committed, and one edited in Partner
+    Center can no longer be committed through the API: never touch a pending submission by hand.
+  - The Store API's app is the Store ID; its token comes from Entra ID (memory and DECISIONS 2026-12-20 hold the
+    setup: tenant "Default Directory", app "wholagged GitHub Store release" with the Developer role, federated
+    credential for environment `store-submit`). If the API ever refuses Developer, Partner Center's docs ask for
+    Manager: raise it there, then re-run the job.
+  - Fallback by hand (WL-144's way below) only when the job can't run; it would block the next job until certified.
 
 ## Store screenshots (WL-120)
 - `packaging/store/make_screenshots.py` (Windows only) writes `screenshots/<listing language>/<n>-<scenario>.png`:

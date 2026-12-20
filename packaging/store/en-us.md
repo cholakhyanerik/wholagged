@@ -1,7 +1,8 @@
 # Microsoft Store listing: English (en-us)
 
 The listing for Partner Center → wholagged → Store listings → English. Paste each block, as it is, into the field
-its heading names. "What's new in this version" stays empty for the first submission.
+its heading names. A release sends "What's new in this version" and the screenshots with their captions itself
+(`store.yml`, job `submit`); the other fields are pasted by hand when they change.
 Under *Store logos*, upload `AppTileIcon-300.png` from this folder as the 1:1 app tile icon (`packaging/icon/make_icons.py`
 makes it); box art and poster art are for games, so leave them empty.
 
@@ -29,6 +30,12 @@ Need to call your provider? "Copy report" puts every result on your clipboard as
 • A terminal version comes with it: type wholagged-cli
 
 Free for noncommercial use. Dota 2 and Steam are trademarks of Valve Corporation. wholagged is not affiliated with or endorsed by Valve.
+```
+
+## What's new in this version
+
+```text
+When every check is green but Dota still hangs on the Game Coordinator, the verdict no longer blames your computer: the Game Coordinator can answer Valve's servers and still not let players in, so the first step is now to look at the Steam Status site. When Valve is switching the Game Coordinator to another version, its row turns yellow and the verdict says so.
 ```
 
 ## Short description

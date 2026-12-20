@@ -1,7 +1,8 @@
 # Microsoft Store listing: Armenian (hy-am)
 
 The listing for Partner Center → wholagged → Store listings → Armenian. Paste each block, as it is, into the field
-its heading names. "What's new in this version" stays empty for the first submission.
+its heading names. A release sends "What's new in this version" and the screenshots with their captions itself
+(`store.yml`, job `submit`); the other fields are pasted by hand when they change.
 Under *Store logos*, upload `AppTileIcon-300.png` from this folder as the 1:1 app tile icon (`packaging/icon/make_icons.py`
 makes it); box art and poster art are for games, so leave them empty.
 
@@ -29,6 +30,12 @@ Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա, թե՞
 • Ներառված է նաև terminal-ի տարբերակը. գրիր wholagged-cli
 
 Անվճար է ոչ առևտրային օգտագործման համար։ Dota 2-ը և Steam-ը Valve Corporation-ի ապրանքային նշաններն են։ wholagged-ը կապված չէ Valve-ի հետ և Valve-ի կողմից հաստատված չէ։
+```
+
+## What's new in this version
+
+```text
+Եթե բոլոր ստուգումները կանաչ են, բայց Dota-ն դեռ չի միանում Game Coordinator-ին, եզրակացությունն այլևս չի ասում, որ մեղավորը քո համակարգիչն է. Game Coordinator-ը կարող է պատասխանել Valve-ի սերվերներին և միևնույն ժամանակ խաղացողներին ներս չթողնել, ուստի այժմ առաջին քայլը Steam Status կայքը նայելն է։ Երբ Valve-ը փոխում է Game Coordinator-ի version-ը, դրա տողը դառնում է դեղին, և եզրակացությունն էլ է դա ասում։
 ```
 
 ## Short description

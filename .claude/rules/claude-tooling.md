@@ -119,7 +119,7 @@ paths:
   - Only for an admin (`permissions.admin` of the repo): anyone else gets "not checked", never an ACTION, as they
     can't read secrets or a ruleset's bypass list. No repo answer at all: "could not check (offline …)".
   - Drift, in one `ACTION (rule 9)` line: a `STORE_*` secret among the actions, Dependabot, agents or Codespaces
-    secrets; an environment besides `pypi` and `store`; either of those gone (a 404), not custom-policy or not
+    secrets; an environment besides `pypi`, `store` and `store-submit`; one of those gone (a 404), not custom-policy or not
     exactly one `v*` tag rule; ruleset `release-tags` gone, not active, not on `refs/tags/v*` alone, short of its
     four rules or bypassed by more than the admin role. Only the fields the settings set are compared.
   - What it couldn't read (a timeout, a second page, a ruleset without `bypass_actors`) is a note, never drift.
@@ -143,7 +143,8 @@ paths:
   - Names from GitHub or the repo go through `_listed()`: a plain name as is, anything else as a JSON string, ten at
     most, so no newline in a crafted name can forge a line of the session context.
   - `release_drift()`, `actions_drift()` and `alerts_drift()` are pure; the tests feed them recorded answers. A new
-    release environment (WL-134) goes into `RELEASE_ENVIRONMENTS`, or every session reports it.
+    release environment goes into `RELEASE_ENVIRONMENTS` (`pypi`, `store`, `store-submit` since WL-134), or every
+    session reports it.
 - Besides blocking, the guard can ask (`raise Ask`, printed as permissionDecision "ask"): `gh secret set` without
   `--env store` (the last `--env` wins) asks for any name (WL-138); a `STORE_*` name, `-f` or a name it can't see
   (`$n` in a loop, `xargs`, none) each give their own reason. `check_command` judges every part of a command before

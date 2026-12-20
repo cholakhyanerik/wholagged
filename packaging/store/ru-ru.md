@@ -1,7 +1,8 @@
 # Microsoft Store listing: Russian (ru-ru)
 
 The listing for Partner Center → wholagged → Store listings → Russian. Paste each block, as it is, into the field
-its heading names. "What's new in this version" stays empty for the first submission.
+its heading names. A release sends "What's new in this version" and the screenshots with their captions itself
+(`store.yml`, job `submit`); the other fields are pasted by hand when they change.
 Under *Store logos*, upload `AppTileIcon-300.png` from this folder as the 1:1 app tile icon (`packaging/icon/make_icons.py`
 makes it); box art and poster art are for games, so leave them empty.
 
@@ -29,6 +30,12 @@ Dota 2 висит на «Searching for Game Coordinator» или лагает в
 • В комплекте есть версия для терминала: набери wholagged-cli
 
 Бесплатно для некоммерческого использования. Dota 2 и Steam — товарные знаки Valve Corporation. wholagged не связан с компанией Valve и не одобрен ею.
+```
+
+## What's new in this version
+
+```text
+Если все проверки зелёные, а Dota всё ещё висит на Game Coordinator, вывод больше не винит твой компьютер: Game Coordinator может отвечать серверам Valve и при этом не пускать игроков, поэтому теперь первый шаг — заглянуть на сайт Steam Status. Когда Valve переводит Game Coordinator на другую версию, его строка становится жёлтой, и вывод прямо говорит об этом.
 ```
 
 ## Short description

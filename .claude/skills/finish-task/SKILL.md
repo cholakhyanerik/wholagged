@@ -52,10 +52,15 @@ A fix for a privately reported vulnerability also follows the last section: noth
     release of the last tag covers both and saves an Actions run. Releases are immutable (`ci.md`): once a
     release is published, its tag never moves; a failed `release.yml` is re-run, a wrong release replaced by a new
     version.
-    If the release changes the app (`src/`, `packaging/windows/`, a runtime dependency in `uv.lock`), Store
-    players need it too: download the release run's `msix` artifact (`store.yml`, kept 3 days) and send it as
-    a new submission in Partner Center (`.claude/rules/packaging.md`, "Partner Center as it is"); "What's new"
-    from the CHANGELOG entry, in all three listings. A docs-only release goes to PyPI only.
+    The release's `store.yml` sends the package to the Microsoft Store by itself (job `submit`, WL-134). So before
+    tagging a release that changes the app (`src/`, `packaging/windows/`, a runtime dependency in `uv.lock`), update
+    `## What's new in this version` in `packaging/store/*.md` from the CHANGELOG entry (the `translator` subagent),
+    and run `make_screenshots.py` if the window changed. Check `store.yml`'s run once: job `submit` should end with
+    "Submitted … to the Microsoft Store" for an app release, "Nothing to submit" for a docs-only one. "Nothing to
+    submit: 'What's new' … is what the Store already shows" on an app release means the text was forgotten. The job
+    runs the files of the immutable tag: a problem in the repo (the text, a listing, the script) needs a new patch
+    release with the fix; only one outside it (a pending submission, the role, the network) is fixed by re-running the
+    job while the `msix` artifact lasts (`.claude/rules/packaging.md`, Store updates).
 11. **Clean up.** Run the `cleanup` skill.
 12. **Report** to the user in their language: what was done, the version, the commit, and what's next.
 

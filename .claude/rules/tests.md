@@ -94,6 +94,15 @@ paths:
   icons), and a caption per image. Each image's `.txt` must equal `window_texts()` run now on FakeNet, so a changed
   text or FakeNet result without new screenshots fails ("run make_screenshots.py"; `packaging.md`). A test that
   patches a catalogue entry resets `i18n._catalogues` too, as `test_i18n.py`'s fixture does.
+- `test_store_submit.py` loads `packaging/store/submit.py` with `importlib` and replaces its `request` with `FakeStore`
+  (GitHub's OIDC endpoint, Entra ID, the Store API and the blob upload, answered from `answers[(method, url without
+  query)]`; `InTurn` answers in turn, `Http` raises the script's `ApiError`, `Down` a network error worded by
+  `error_words()` as `request()` does, which a test keeps equal); an autouse fixture makes `urlopen` fail.
+  The `store` fixture writes listings and screenshots to `tmp_path` (`listing` is a partial onto them) and gives
+  `submit` a fake `Clock`, so polling never sleeps. The fake tokens hold `SECRET`: no printed line may. A constant
+  named `ACCESS_TOKEN = "…"` trips the guard's credential pattern: the fake is `STORE_TOKEN`. It also checks the
+  script against Python 3.10 (`ast.parse(feature_version=…)` misses PEP 701 f-strings: `_fstrings_newer_than_3_10()`)
+  and the committed listings against `make_screenshots.file_names()`.
 - `test_msix.py` loads `packaging/windows/make_msix.py` with `importlib` and needs no Windows SDK: it parses the
   filled-in manifest (capabilities, entry point, alias, tiles, languages, MinVersion, escaping), checks the logos
   and `priconfig.xml`, and runs `main()` on a fake build folder with `sdk_tool` / `run` replaced (the layout,
@@ -128,7 +137,8 @@ paths:
 - `test_workflows.py` reads `.github/workflows/*.yml` as text (no YAML parser in the standard library):
   `_scripts()` collects each `run:` script, inline or block, so a `${{ }}` pasted into one fails. It checks
   the ci-workflow skill's rules in every workflow and the Store workflow's triggers, jobs, environment, secrets,
-  hand-over and gating (`.claude/rules/ci.md`). `ALLOWED_ACTIONS` is the repo's allowed-actions setting word
+  hand-over and gating (`.claude/rules/ci.md`), and that `id-token: write` sits only in the two publishing jobs
+  (`OIDC_JOBS`: release.yml's `publish`, store.yml's `submit`). `ALLOWED_ACTIONS` is the repo's allowed-actions setting word
   for word (exact SHAs), which the tests can't read: change both together; an unused pin in it fails.
 - A windowed program is tested by setting `sys.stdout` / `sys.stderr` to None and replacing
   `sys.modules["wholagged.gui"]` with a module whose `show_error` records the message (`_windowed()` in

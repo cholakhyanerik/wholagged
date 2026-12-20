@@ -132,7 +132,7 @@ def ci_status() -> str:
 
 
 REPO_API = "repos/cholakhyanerik/wholagged"  # fixed, as in .claude/rules/ci.md: GH_REPO or a remote can't redirect it
-RELEASE_ENVIRONMENTS = ("pypi", "store")  # only `v*` tags may deploy to them (.claude/rules/ci.md)
+RELEASE_ENVIRONMENTS = ("pypi", "store", "store-submit")  # only `v*` tags may deploy to them (.claude/rules/ci.md)
 SECRET_STORES = ("actions", "dependabot", "agents", "codespaces")  # every place a repository secret can live
 TAG_RULESET = "release-tags"
 TAG_RULES = {"creation", "update", "deletion", "non_fast_forward"}

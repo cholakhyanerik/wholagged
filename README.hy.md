@@ -272,6 +272,7 @@ tests/
   test_msix.py        Microsoft Store-ի package-ը՝ նրա manifest-ը, capability-ները, logo-ները, license-ների տեքստերը և NOTICES.txt-ը
   test_store_listing.py Microsoft Store-ի listing-ը՝ Store-ի սահմանափակումներն ու կանոնները, նույն կառուցվածքը բոլոր լեզուներով,
                       և screenshot-ները, որոնք ցույց են տալիս ընթացիկ տեքստերը
+  test_store_submit.py  release-ի ուղարկումը Store, կեղծ Store API-ով (առանց ցանցի)
   test_workflows.py   GitHub Actions-ի workflow-ները՝ ամրագրված տարբերակով action-ներ, ոչ մի secret script-ում
   test_icons.py       icon-ի ֆայլերը՝ նրանց չափերը, ձևաչափերը և գույնը
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ
@@ -287,7 +288,8 @@ packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagge
                       ներառված են package-ում); install_test.ps1-ը տեղադրում է package-ը CI-ի մեքենայում և
                       գործարկում այն
 packaging/store/      Microsoft Store-ի listing-ը՝ անգլերենով, հայերենով և ռուսերենով, ինչպես նաև
-                      դրա screenshot-ները (make_screenshots.py) և app tile icon-ը (ստեղծվում է make_icons.py-ով)
+                      դրա screenshot-ները (make_screenshots.py), app tile icon-ը (ստեղծվում է make_icons.py-ով) և
+                      submit.py-ը, որն ամեն release ուղարկում է Store
 web/                  կայքը Cloudflare-ում՝ գաղտնիության քաղաքականությունը երեք լեզվով
 ```
 

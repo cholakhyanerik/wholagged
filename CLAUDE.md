@@ -13,7 +13,8 @@ or lags: *is it your internet, your provider, or Valve's servers?*
   networking · uv · pytest · ruff.
 - **Platforms:** Windows 10/11 fully supported; macOS and Linux run but are still in progress.
 - **Where players get it:** the Microsoft Store on Windows (Store ID `9PLC0R4HZM6S`), PyPI (`uvx wholagged`)
-  everywhere. A release that changes the app goes to both (`finish-task`).
+  everywhere. A release that changes the app goes to both by itself; its Store "What's new" is updated first
+  (`finish-task`).
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
@@ -45,14 +46,15 @@ packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged
                       third-party texts, pinned) and a NOTICES.txt it writes from COMPONENTS (every file's part,
                       version, license; the code inside Qt);
                       install_test.ps1 installs and runs it (CI runner only)
-packaging/store/      the Store listing pasted into Partner Center: en-us.md (source), hy-am.md, ru-ru.md; screenshots/
-                      (make_screenshots.py draws the real window on FakeNet runs, in each language, + its texts);
-                      AppTileIcon-300.png, the Store logo (make_icons.py)
+packaging/store/      the Store listing: en-us.md (source), hy-am.md, ru-ru.md; screenshots/ (make_screenshots.py
+                      draws the real window on FakeNet runs, in each language, + its texts); submit.py sends a release
+                      to the Store (store.yml, job submit); AppTileIcon-300.png, the Store logo (make_icons.py)
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json,
                package.json + package-lock.json (Wrangler, pinned)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
 .github/       workflows/ci.yml (lint + tests), release.yml (PyPI, Trusted Publishing, on release: published),
-               store.yml (the Store's MSIX, on release: published; the identity from environment `store`, v* tags only)
+               store.yml (the Store's MSIX, on release: published; the identity from environment `store`, v* tags only;
+               job submit sends it to the Store through Entra ID OIDC, environment `store-submit`, no secret)
 TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md + README.hy.md + README.ru.md
 ```
 
