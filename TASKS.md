@@ -35,16 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-159 · Send 0.13.1 to the Microsoft Store when 0.13.0 has passed certification
-`ci` · `P1` · `XS` · STORE · depends on: —
-The release's `store.yml` stopped at job `submit` ("a submission is already in progress"): 0.13.0, released a few hours
-earlier, was still in certification, and the Store offered 0.12.1 at the last check (2026-12-22). Nothing is wrong in the
-repo, so no new release: wait, then re-run the job while its `msix` artifact lasts (until 2026-12-24 20:54 UTC).
-- The Store offers 0.13.0 (displaycatalog `PackageFullName` `wholagged_0.13.0.0_x64`, `.claude/rules/packaging.md`).
-- `gh run rerun 50896477398 --failed` ends with "Submitted … to the Microsoft Store" for 0.13.1.
-- If the artifact has expired first, the job can't be re-run: tag a patch release (its text is the same "What's new").
-- Never touch the pending submission by hand. Delete this card when done.
-
 ### WL-152 · SessionStart asks to raise `uv_build` only when CI's uv can follow
 `chore` · `P3` · `XS` · QUALITY · depends on: —
 Sessions with uv 0.13.13, 0.13.14 and 0.14.0 got "uv is past the build backend range" as an ACTION, and `update-deps`
