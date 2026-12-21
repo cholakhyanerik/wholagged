@@ -59,7 +59,7 @@ the style sheet `STYLE` and `QPainter` (no QtSvg, no image files but the app ico
 - Accent `#f0603c`; main buttons and the chosen language are a gradient `#ff7a4d` → `#e5482f`; `ACCENT_TEXT` `#ff8a65`
   for advice numbers and the keyboard focus; `RUNNING` `#5ab0ff`. The app icon keeps its own `#c8402e` (WL-143).
 - Status: OK `#3fc56b`, WARN `#f2b33d`, FAIL `#ff5a5f`, SKIP `#8a909b`.
-  Side: you `#ff5a5f`, provider and unclear `#f2b33d`, Valve `#b48cff`, PC / fine `#3fc56b`.
+  Side: you `#ff5a5f`, provider, your outdated Dota (`client`) and unclear `#f2b33d`, Valve `#b48cff`, PC / fine `#3fc56b`.
 - A tint of a colour: pill fill 14 % + border 40 %; outlined chip 10 % + 45 %; number badge 16 % + 42 %; halo 22–25 %.
 
 **Fonts:** `"Segoe UI Variable"` (Windows 11), else Segoe UI (Windows 10, and always the Armenian letters). Set in code
@@ -114,9 +114,11 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
   edges; a node is a circle of radius 21, white 6 %, border white 14 %, icon 20 in `TEXT2`, name below. Check 1 is on
   the first segment, 2–3 on the second, 4–7 on the third (`SEGMENTS`): circles of radius 8 in the mark's colour with a dark
   number; WARN, FAIL and running have a halo of radius 12; waiting is `SOLID` with a `TEXT3` number.
-  - The verdict's side lights a zone (`HIGHLIGHTS`): pc → PC; you → PC, home and segment 1; isp → provider and segment 3;
-    valve → Valve; unclear → provider to Valve with a dashed border (5/4). Zone: fill 10 %, border 45 %; its nodes: border
-    75 %, icon in the side's colour, name `TEXT` 600; its segment: 70 %. No zone without a verdict.
+  - The verdict's side lights a zone (`HIGHLIGHTS`): client → PC; you → PC, home and segment 1; isp → provider and
+    segment 3; valve → Valve; unclear → provider to Valve with a dashed border (5/4). Zone: fill 10 %, border 45 %; its
+    nodes: border 75 %, icon in the side's colour, name `TEXT` 600; its segment: 70 %. No zone without a verdict, and
+    none for `Side.PC` (the network is fine, or only the router warns): a stuck login is then most often Valve's GC, so
+    lighting the PC would blame it (WL-149). A side with no `HIGHLIGHTS` entry is handled by `.get()` / `in`, never `[]`.
   - In the header the side's outlined chip, the same words as in the verdict.
 - `ChecksCard` with a `CheckRow` per check: badge 38 × 38 with the number, title, summary, `Details ▸ / ▾`, the open
   details as an inset; at the right the status pill and the latency. Waiting: grey badge, hint, no pill. Running: row blue

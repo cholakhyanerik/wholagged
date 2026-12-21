@@ -160,12 +160,13 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   verdicts add up to three notes to their five: the Wi-Fi tip, the GC and the relays).
 - The PC verdicts (rules 11 and 12) always start with a GC note after the Wi-Fi tip: `advice.gc_unchecked` when
   `dota_gc` is SKIP, else `advice.gc_steamstat_first`. A GC hang with everything green is most often Valve's.
-- `client_outdated` (rule 9, Side.PC) comes after every network rule (direct evidence wins; the row still shows it) and
-  before `gc_updating`: restarting Steam is the sure step, waiting isn't. Its advice is `advice.client_update` (restart
-  Steam so it updates Dota), `advice.verify_files`, `advice.gc_steamstat_first` (the version is only a hint, and an
-  overloaded GC refuses logins too), the Wi-Fi tip for a warning home router, the relays' note. Its texts never call
-  the network fine and carry no params: the numbers are in the row. (Its chip and report side line still read "network
-  is fine" and "Valve's GC or your computer": WL-149.)
+- `client_outdated` (rule 9) comes after every network rule (direct evidence wins; the row still shows it) and
+  before `gc_updating`: restarting Steam is the sure step, waiting isn't. Its side is `Side.CLIENT`, not `Side.PC`
+  (WL-149): the window lights the PC for it, and its chip and report line say "your Dota"; `Side.PC` stands for "nothing
+  found on the network" (the window lights nothing, the chip says the network is fine). Its advice is
+  `advice.client_update` (restart Steam so it updates Dota), `advice.verify_files`, `advice.gc_steamstat_first` (the
+  version is only a hint, and an overloaded GC refuses logins too), the Wi-Fi tip for a warning home router, the relays'
+  note. Its texts never call the network fine and carry no params: the numbers are in the row.
 - `gc_updating` (rule 10) gives Valve's side only when every network rule above passed: direct evidence wins. Its
   texts never call the network fine (the router may warn, the relays may be unmeasured: their note is added), nor
   promise there's nothing to fix: the version switch's meaning isn't confirmed live yet (DECISIONS 2026-12-20).
@@ -173,6 +174,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   verdict again in another language (`add-check` has the key scheme). The phrases used inside other advice (`steamstat`, `hotspot`,
   `report_to_isp`) are built at the top of `decide()`, not at import.
 - Advice holds our own words only: never put Valve's text into it (the window shows it as plain text anyway).
+- A new `Side` needs `side.<side>` and `side.<side>.chip` in all three catalogues (`report.SIDE_KEYS`), a colour in
+  `gui.SIDE_COLORS`, a `gui.HIGHLIGHTS` entry unless it points nowhere, and its case in `test_gui.py`'s `LIT`.
 
 ### The router in the verdict
 - The router decides only where the trouble starts. A SKIP router (no reply, a crash) or a missing row leaves

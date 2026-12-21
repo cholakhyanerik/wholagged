@@ -1564,7 +1564,7 @@ def test_every_rule_before_the_gc_update_wins_over_it(net, breaks, side, rule):
 
 CLIENT_ADVICE = ["advice.client_update", "advice.verify_files", GC_FIRST]  # steamstat.us: the hint may be wrong
 CLIENT_OUTDATED_VERDICT = (
-    Side.PC, "verdict.client_outdated.headline", "verdict.client_outdated.explanation", CLIENT_ADVICE
+    Side.CLIENT, "verdict.client_outdated.headline", "verdict.client_outdated.explanation", CLIENT_ADVICE
 )
 
 

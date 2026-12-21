@@ -344,12 +344,14 @@ MESSAGES: dict[str, str] = {
     "side.isp": "Your provider's route, a VPN or a firewall",
     "side.valve": "Valve's servers",
     "side.pc": "Valve's GC or your computer, not the network (see the advice)",
+    "side.client": "Your Dota: its version is too old for Valve's servers (see the advice)",
     "side.unclear": "Valve or your provider (see the advice)",
     # The window's short chip above the verdict, written in capitals as a badge.
     "side.you.chip": "YOUR SIDE",
     "side.isp.chip": "PROVIDER / ROUTE",
     "side.valve.chip": "VALVE'S SIDE",
     "side.pc.chip": "NETWORK IS FINE",
+    "side.client.chip": "YOUR DOTA IS OLD",
     "side.unclear.chip": "VALVE OR PROVIDER",
     # The window: a check row's state (`models.Status`, and status.running while the check runs).
     "status.ok": "OK",

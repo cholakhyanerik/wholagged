@@ -98,6 +98,7 @@ SIDE_COLORS = {
     Side.ISP: "#f2b33d",
     Side.VALVE: "#b48cff",
     Side.PC: "#3fc56b",
+    Side.CLIENT: "#f2b33d",  # like the warning row it comes from
     Side.UNCLEAR: "#f2b33d",
 }
 # A check's mark on the ring, the route and its row: "" (waiting), "running" or its status.
@@ -806,9 +807,11 @@ class MetricTiles(QWidget):
 # -- where the problem is ---------------------------------------------------------- #
 ZONES = ("pc", "home", "isp", "valve")  # the nodes, named `gui.zone.<zone>`
 SEGMENTS = (("gateway",), ("internet", "dns"), ("steam_api", "steam_cm", "dota_gc", "relays"))  # the checks between
-# A verdict's side → its first and last node, and the segment in its colour. "isp" ends before Valve's node.
+# A verdict's side → its first and last node, and the segment in its colour. "isp" ends before Valve's node. `Side.PC` has
+# none: nothing on the route was found at fault, and the verdict says a stuck login is most often Valve's GC, so lighting
+# the PC would blame it (WL-149). `Side.CLIENT` lights the PC: an outdated Dota is a cause on it.
 HIGHLIGHTS: dict[Side, tuple[int, int, int | None]] = {
-    Side.PC: (0, 0, None),
+    Side.CLIENT: (0, 0, None),
     Side.YOU: (0, 1, 0),
     Side.ISP: (2, 2, 2),
     Side.VALVE: (3, 3, None),
@@ -844,12 +847,12 @@ class RouteStrip(QWidget):
         return self.EDGE + i * (self.width() - 2 * self.EDGE) / (len(ZONES) - 1)
 
     def lit_nodes(self) -> list[str]:
-        first, last, _ = HIGHLIGHTS[self.side] if self.side else (0, -1, None)
+        first, last, _ = HIGHLIGHTS.get(self.side, (0, -1, None))
         return list(ZONES[first : last + 1])
 
     def lit_zone(self) -> QRectF | None:
-        """The rectangle behind the verdict's side; None without a verdict."""
-        if self.side is None:
+        """The rectangle behind the verdict's side; None without a verdict, and for a side that points nowhere."""
+        if self.side not in HIGHLIGHTS:
             return None
         first, last, segment = HIGHLIGHTS[self.side]
         font = QFontMetricsF(_font(self.font(), 9, SEMIBOLD))

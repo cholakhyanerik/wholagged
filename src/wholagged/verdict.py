@@ -189,7 +189,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
                   Msg("advice.gc_steamstat_first", steamstat=steamstat)]
         if router_uneven and private:
             advice.append(Msg("advice.wifi_try_cable"))
-        return Verdict(Side.PC, Msg("verdict.client_outdated.headline"), Msg("verdict.client_outdated.explanation"),
+        return Verdict(Side.CLIENT, Msg("verdict.client_outdated.headline"), Msg("verdict.client_outdated.explanation"),
                        advice + relays_note)
 
     # 10. Nothing above matched, but Valve is switching the GC to another version (`gc_updating`): while it restarts,

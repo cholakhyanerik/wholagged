@@ -4,6 +4,21 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.12.1] - 2026-12-21
+
+### Changed
+- When every check passes, or only your router's row warns, *Where the problem is* no longer lights "Your PC" (it lights
+  nothing, and the chip still says the network is fine): a Dota stuck on the Game Coordinator is then most often Valve's
+  side, which the verdict's text already said. (WL-149)
+
+### Fixed
+- When the Dota installed on your PC is too old for Valve's servers, the verdict's chip and the report's "Whose side"
+  line said "network is fine" and "Valve's GC or your computer", which its own text never claims. They now point at your
+  Dota ("YOUR DOTA IS OLD", "Your Dota: its version is too old for Valve's servers"), and the route lights your PC for
+  it. In English, Armenian and Russian. (WL-149)
+- For contributors: `Side` has a new member, `CLIENT` (`"client"`), which is now the side of the outdated-Dota verdict
+  (it was `Side.PC`); `gui.HIGHLIGHTS` has no entry for `Side.PC` any more, so read it with `.get()`. (WL-149)
+
 ## [0.12.0] - 2026-12-21
 
 ### Added
@@ -1003,6 +1018,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.12.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.5...v0.11.0
 [0.10.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.4...v0.10.5

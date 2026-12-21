@@ -590,7 +590,8 @@ def test_catalogues_name_exactly_the_windows_zones_and_tiles():
 
 # The route
 LIT = {
-    Side.PC: ["pc"],
+    Side.PC: [],  # nothing was found at fault, and a stuck login is most often Valve's GC: no zone (WL-149)
+    Side.CLIENT: ["pc"],  # an outdated Dota is a cause on the PC
     Side.YOU: ["pc", "home"],
     Side.ISP: ["isp"],
     Side.VALVE: ["valve"],
@@ -601,7 +602,8 @@ LIT = {
 def test_route_has_every_check_once_in_order_and_a_highlight_for_every_side():
     assert [key for segment in gui.SEGMENTS for key in segment] == KEYS
     assert len(gui.SEGMENTS) == len(gui.ZONES) - 1
-    assert gui.HIGHLIGHTS.keys() == LIT.keys() == gui.SIDE_COLORS.keys() == set(Side)
+    assert LIT.keys() == gui.SIDE_COLORS.keys() == set(Side)
+    assert gui.HIGHLIGHTS.keys() == set(Side) - {Side.PC}  # every side but "network fine" points somewhere
 
 
 @pytest.mark.parametrize("side", Side)
@@ -619,9 +621,12 @@ def test_route_lights_up_the_verdicts_side_only(window, side):
         for language, messages in MESSAGES.items():  # the zone is as wide as its names
             _switch(window, language)
             zone = strip.lit_zone()
-            centers = {name: QPointF(strip.node_x(i), strip.NODE_Y) for i, name in enumerate(gui.ZONES)}
-            assert [name for name, center in centers.items() if zone.contains(center)] == LIT[side]
-            assert QRectF(strip.rect()).contains(zone), (size, language)
+            if LIT[side]:
+                centers = {name: QPointF(strip.node_x(i), strip.NODE_Y) for i, name in enumerate(gui.ZONES)}
+                assert [name for name, center in centers.items() if zone.contains(center)] == LIT[side]
+                assert QRectF(strip.rect()).contains(zone), (size, language)
+            else:
+                assert zone is None
             assert chip.isVisible() and chip.text() == messages[f"side.{side}.chip"]
             assert strip.accessibleName() == f"{messages['gui.route_title']}: {messages[f'side.{side}.chip']}"
     window.start()

@@ -35,24 +35,21 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-149 · Don't light "Your PC" on the route for an all-green run
-`ux` · `P3` · `XS` · UX · depends on: —
-Found in the WL-145 review: `Side.PC` lights the route's PC node, while the all-green verdict now says a GC hang is
-most often Valve's and its report side reads "Valve's GC or your computer".
-- [ ] the route lights nothing (or PC and Valve together) for the all-green verdict, but still the PC
-      for an outdated Dota (`verdict.client_outdated`, WL-155: a real PC-side cause), so the choice follows the
-      verdict's headline key, not `Side.PC` alone (the all-green verdict made for what Dota shows, WL-148, keeps
-      `verdict.pc.headline`: the same rule covers it); `test_gui.py`'s lit-zone tests; new Store screenshots
-- [ ] the same for the window's chip ("NETWORK IS FINE", `side.pc.chip`) and the report's side line ("Valve's GC or
-      your computer, not the network", `side.pc`): an outdated Dota's verdict says "your Dota", not the network or
-      Valve's GC (found in the WL-155 review; the verdict's own texts never call the network fine there)
-
 ### WL-157 · Say what Dota shows in `--cli` too
 `feature` · `P3` · `XS` · UX · depends on: —
 The window's optional answer (WL-148) fits the all-green verdict to Dota's screen; the terminal program has no way to
 give it, so it always prints the general verdict.
 - [ ] `--screen searching|logging-in|lag` (`--screen=lag` too; a wrong value prints a translated `cli.screen_invalid`
       to stderr and returns 2, like `--lang`) passed to `decide()`; the README's option list and tests follow
+
+### WL-158 · Give "only the router warns" its own chip and report line
+`ux` · `P3` · `XS` · UX · depends on: —
+Found in the WL-149 review: rule 11 (`verdict.router_uneven`, `Side.PC`) has its own headline so a yellow row never sits
+under "the network is fine", yet the window's chip ("NETWORK IS FINE", `side.pc.chip`) and the report's side line
+("Valve's GC or your computer, not the network") still say it, and since WL-149 the route is dark under the yellow number 1.
+- [ ] a side of its own (`Side.ROUTER`, like WL-149's `Side.CLIENT`) with a chip and a report line that name the router's
+      warning, not the network as fine; the route lights the home zone (or the first segment) for it; `test_gui.py`'s
+      `LIT`, the three catalogues, the README's rule 11 and new Store screenshots only if a scenario shows it
 
 ### WL-152 · SessionStart asks to raise `uv_build` only when CI's uv can follow
 `chore` · `P3` · `XS` · QUALITY · depends on: —

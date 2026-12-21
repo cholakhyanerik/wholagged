@@ -22,6 +22,7 @@ SIDE_KEYS = {
     Side.ISP: "side.isp",
     Side.VALVE: "side.valve",
     Side.PC: "side.pc",
+    Side.CLIENT: "side.client",
     Side.UNCLEAR: "side.unclear",
 }
 

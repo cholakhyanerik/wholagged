@@ -30,7 +30,8 @@ macOS and Linux support is in progress.
 - **The whole picture in one window:**
   - the verdict stays in sight beside the checks (in a narrow window, above them);
   - four numbers: ping to your router, ping to Valve, packet loss and jitter;
-  - *Where the problem is*: the path from your PC to Valve with the problem spot lit up.
+  - *Where the problem is*: the path from your PC to Valve with the problem spot lit up (nothing is lit when the
+    network is fine).
 - **Your Wi-Fi or your provider?** Pings to your router show whether lag starts at home or past it.
 - **Say what Dota shows (optional).** Above *Start check*, pick "Searching…" / "Connecting…", "Connected…; logging
   in…" or "Lag in a match". When every check passes, the explanation and the first steps fit that screen; it is

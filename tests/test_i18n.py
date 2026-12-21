@@ -1618,6 +1618,7 @@ RUN_EN = {
     "side.isp": "The provider's route, a VPN or a firewall",
     "side.valve": "Valve's servers",
     "side.pc": "Valve's GC or the PC, not the network",
+    "side.client": "Your Dota, too old for Valve's servers",
     "side.unclear": "Valve or the provider (see the advice)",
     "report.time": "Time",
     "report.system": "System",
@@ -2458,7 +2459,7 @@ VERDICT_CASES = {
     ),
     "client-outdated": VerdictCase(
         _set("dota_client", 7000),  # the PC's Dota is older than the 7001 the fake GC lets in
-        Side.PC,
+        Side.CLIENT,
         "client_outdated",
         ["advice.client_update", "advice.verify_files", GC_FIRST],  # steamstat.us last: the version is only a hint
         [
@@ -3096,13 +3097,14 @@ STATUS_KEYS = [*(f"status.{status}" for status in Status), "status.running"]
 WINDOW_MARKS = ("▸", "▾", "✓")  # gui.py adds " ▸" / " ▾" after gui.details and " ✓" after gui.copied
 WORDS = re.compile(r"[A-Za-zԱ-և]{2,}")
 
-# What the window showed before its texts moved to the catalogue (WL-26), copied from the old gui.py: in Armenian
-# it must look exactly the same (rule 4). The old labels also had the " ▸" / " ▾" and " ✓" the code adds now.
+# What the window showed before its texts moved to the catalogue (WL-26), copied from the old gui.py (and the chips that
+# came later, pinned the same way): in Armenian it must look exactly the same (rule 4). The old labels also had the " ▸" / " ▾" and " ✓" the code adds now.
 WINDOW_HY = {
     "side.you.chip": "ՔՈ ԿՈՂՄԻՑ",
     "side.isp.chip": "PROVIDER / ROUTE",
     "side.valve.chip": "VALVE-Ի ԿՈՂՄԻՑ",
     "side.pc.chip": "ՑԱՆՑԸ ԿԱՐԳԻՆ Է",
+    "side.client.chip": "ՔՈ DOTA-Ն ՀԻՆ Է",  # new in WL-149, pinned like the old ones
     "side.unclear.chip": "VALVE ԿԱՄ PROVIDER",
     "status.ok": "Կարգին է",
     "status.warn": "Ուշադրություն",

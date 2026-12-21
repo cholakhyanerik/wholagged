@@ -5,6 +5,25 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-21
 
+- **An outdated Dota gets its own side, `Side.CLIENT`, instead of the card's "follow the headline key" (WL-149).** The
+  card asked for the route, the chip and the report line to be chosen by the verdict's headline key, so that `Side.PC`
+  could stay. A text key is a poor discriminator: `Side.PC` meant two things (nothing found on the network; a cause on
+  the PC) and every consumer would have had to sniff the same key. A side of its own gives each one its colour, chip,
+  report line and route entry through the tables that already exist (`SIDE_KEYS`, `SIDE_COLORS`, `HIGHLIGHTS`), and
+  `test_i18n.py` / `test_gui.py` already run over `Side`, so a missing text or colour fails a test. `Side.PC`'s value
+  and all its other verdicts are unchanged; only the 0.11.0 outdated-Dota verdict moved from `pc` to `client`.
+- **The all-fine verdict (and rule 11's) lights nothing on the route** (the card allowed "nothing" or "PC and Valve
+  together"). Two lit zones would have needed a second shape for one verdict; "nothing" is what is known: no part of the
+  path was found at fault, and the verdict says a stuck login is most often Valve's GC. Rule 11 (only the router warns)
+  is `Side.PC` too and follows it: its yellow number 1 on the first segment already marks the warning, and lighting the
+  PC for it blamed the computer for a router that answered ping late. `HIGHLIGHTS` has no `Side.PC` entry, so the code
+  reads it with `.get()` / `in`.
+- **The outdated Dota's colour is the warning amber** (the colour of its yellow row), not the PC's green (it would read
+  as "fine") or `YOU`'s red (a broken connection). The verdict placeholder's four "possible answers" chips stay as they
+  were: it is a rare, advice-only outcome and not one of the four places the problem usually is.
+- **This is an app release (0.12.1), so the Store's "What's new" is a new text** (`store.yml` sends nothing when it is
+  the one the Store already shows). Only the all-fine screenshot changed (its route has no lit zone).
+
 - **What Dota shows is an optional answer that only the last verdict rule reads (WL-148, 0.12.0).** `decide()` takes
   `screen` (`models.Screen`: searching, logging in, lag; `None` = not sure). The all-green rule 12 picks the explanation
   and the first steps by it and keeps `verdict.pc.headline`, since the checks found the network fine either way. Every

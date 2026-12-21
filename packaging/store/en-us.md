@@ -35,7 +35,7 @@ Free for noncommercial use. Dota 2 and Steam are trademarks of Valve Corporation
 ## What's new in this version
 
 ```text
-New: you can now tell wholagged what your Dota shows. Above the Start check button, pick "Searching…" / "Connecting…", "Connected…; logging in…" or "Lag in a match" (optional). When every check passes, the verdict's explanation and first steps fit that screen: Steam first for "Searching", the Valve status page first for "Logging in", and running the check again during the lag. Your answer stays in the window: it is never saved or sent, and it never overrules what the checks found.
+Fixed: when every check passes, "Where the problem is" no longer lights "Your PC" (a stuck Dota login is then most often Valve's side, not your computer). When the Dota installed on your PC is too old for Valve's servers, the verdict's badge and the report now point at your Dota instead of saying the network is fine.
 ```
 
 ## Short description

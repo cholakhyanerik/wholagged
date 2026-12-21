@@ -30,7 +30,8 @@ class Side(StrEnum):
     YOU = "you"  # your internet / connection quality
     ISP = "isp"  # the provider's route to Valve, VPN or firewall
     VALVE = "valve"  # Valve's servers
-    PC = "pc"  # network is fine: the PC / Steam client
+    PC = "pc"  # nothing found on the network: the PC / Steam client or Valve's GC; the window lights no zone for it
+    CLIENT = "client"  # the Dota installed here is older than Valve's servers accept (WL-155); lights the PC
     UNCLEAR = "unclear"
 
 
