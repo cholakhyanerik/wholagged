@@ -404,6 +404,12 @@ paths:
   - Skipped too when the Store already offers this or a newer version, or a pending submission holds it. Another
     pending submission (one started in Partner Center) stops the job: finish or delete it, then re-run the job.
     A submission the job made and couldn't commit is deleted.
+  - The same stop meets a release made while the last app release is still in certification (a few hours at least,
+    up to days): the job fails with "a submission is already in progress", and the repo is fine. Wait until the Store
+    offers the earlier version (`displaycatalog.mp.microsoft.com/v7.0/products/9PLC0R4HZM6S?market=US&languages=en-us`,
+    `PackageFullName`), then re-run the failed job while the `msix` artifact lasts (`retention-days: 3`); after that
+    only a new patch release sends it. Two app releases within a day are best made one: the later one then reaches
+    the Store by itself.
   - Partner Center doesn't show an API submission's changes before it is committed, and one edited in Partner
     Center can no longer be committed through the API: never touch a pending submission by hand.
   - The Store API's app is the Store ID; its token comes from Entra ID (memory and DECISIONS 2026-12-20 hold the
