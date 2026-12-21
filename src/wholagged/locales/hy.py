@@ -408,6 +408,9 @@ MESSAGES: dict[str, str] = {
     # build's windowed wholagged.exe) is in the chosen language; {program} is the terminal program, wholagged-cli.exe.
     "cli.lang_invalid": "--lang: անհայտ լեզու՝ «{value}»։ Ընտրիր սրանցից մեկը՝ {languages}",
     "cli.no_console": "Այս ծրագիրը միայն պատուհանն է բացում։ Ստուգումները terminal-ում անելու համար գործարկիր՝ {program}",
+    # A wrong --screen (WL-157) is reported in the chosen language, which is already set; {value} is what was typed
+    # (empty when missing), {screens} is "searching, logging-in, lag": the names are typed as they are, in any language.
+    "cli.screen_invalid": "--screen: անհայտ արժեք՝ «{value}»։ Ընտրիր սրանցից մեկը՝ {screens}",
     # Short error words, shown in brackets after what failed.
     "error.timeout": "timeout",
     "error.refused": "կապը մերժվեց",

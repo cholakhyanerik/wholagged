@@ -35,6 +35,7 @@ Tool-ն աշխատում է Windows-ում ([ներբեռնիր այն Microsoft
 - **Ասա, թե ինչ է ցույց տալիս Dota-ն (պարտադիր չէ)։** «Սկսել ստուգումը» կոճակի վերևում ընտրիր "Searching…" / "Connecting…",
   "Connected…; logging in…" կամ «Lag խաղի ընթացքում»։ Երբ բոլոր ստուգումներն անցնում են, բացատրությունը և առաջին քայլերը
   հարմարեցվում են այդ էկրանին։ Քո ընտրությունը երբեք չի պահվում կամ ուղարկվում և երբեք չի փոխում այն, ինչ գտել են ստուգումները։
+  Terminal-ում նույնը կարող ես ասել `--cli --screen searching`, `--screen logging-in` կամ `--screen lag` գրելով։
 - **Report, որը կարելի է պատճենել։** «Պատճենել report-ը» կոճակն ամբողջ արդյունքը պատճենում է clipboard-ում որպես text, որը սկսվում է app-ի անունով և տարբերակով։
   Դա ապացույց է provider-ի support-ի համար։
 - **Admin իրավունք պետք չէ։** Ping-ն արվում է անմիջապես Windows-ի `IcmpSendEcho` API-ով.
@@ -260,7 +261,7 @@ uv sync
 
 ```text
 src/wholagged/
-  __init__.py   մուտքի կետը (լռելյայն՝ պատուհան, --cli՝ terminal, --lang՝ լեզվի ընտրություն)
+  __init__.py   մուտքի կետը (լռելյայն՝ պատուհան, --cli՝ terminal, --lang՝ լեզվի ընտրություն, --screen՝ --cli-ի հետ)
   checks.py     յոթ ստուգումները (միայն standard library)
   icmp.py       ping-ը Windows-ում IcmpSendEcho-ով (ctypes)
   gateway.py    routing table-ում գտնում է քո router-ի հասցեն

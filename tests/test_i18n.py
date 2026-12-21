@@ -656,7 +656,7 @@ def test_system_language_is_asked_only_when_the_app_starts():
 def test_main_sets_the_computers_language_before_the_cli_runs(monkeypatch):
     seen = []
 
-    def fake_cli():
+    def fake_cli(screen=None):
         seen.append(i18n.get_language())
         return 0
 
@@ -718,7 +718,7 @@ def _start(monkeypatch, system: str, *args: str) -> list[tuple[str, str]]:
     """
     went = []
     monkeypatch.setattr(i18n, "system_language", lambda: system)
-    monkeypatch.setattr(wholagged, "run_cli", lambda: went.append(("cli", i18n.get_language())) or 0)
+    monkeypatch.setattr(wholagged, "run_cli", lambda screen=None: went.append(("cli", i18n.get_language())) or 0)
     _stand_in_gui(monkeypatch, lambda: went.append(("window", i18n.get_language())) or 3)
     monkeypatch.setattr(sys, "argv", ["wholagged", *args])
     return went
@@ -795,6 +795,160 @@ def test_invalid_lang_message_is_read_from_the_catalogue(monkeypatch, capsys):
     assert capsys.readouterr() == ("", 'No such language: "de". Pick one of hy, ru, en\n')
 
 
+# --- --screen searching|logging-in|lag: what Dota shows, for the terminal program (WL-157) ----------------------
+
+SCREEN_NAMES = "searching, logging-in, lag"  # what the error offers, in `models.Screen`'s order
+
+SCREEN_OPTION_CASES = {
+    "no-arguments": ([], None),
+    "cli-only": (["--cli"], None),
+    "separate-value": (["--screen", "lag"], "lag"),
+    "joined-value-as-typed": (["--screen=LAG", "--cli"], "LAG"),  # screen_from_name() lowers it, screen_option() doesn't
+    "nothing-after-it": (["--screen"], ""),
+    "empty-joined-value": (["--screen="], ""),
+    "last-one-wins": (["--screen", "lag", "--screen=searching"], "searching"),
+    "next-option-taken-as-the-value": (["--screen", "--cli"], "--cli"),  # so main() reports it as invalid
+    "only-the-exact-option": (["--screens", "lag", "--screen-lag", "--screen_lag=lag"], None),
+    "lang-is-another-option": (["--lang", "ru", "--cli"], None),
+}
+
+
+@pytest.mark.parametrize(("args", "expected"), SCREEN_OPTION_CASES.values(), ids=SCREEN_OPTION_CASES.keys())
+def test_screen_option_reads_only_the_exact_option_and_leaves_the_arguments_alone(args, expected):
+    given = list(args)
+    assert wholagged.screen_option(given) == expected
+    assert given == args  # Qt reads the same sys.argv
+
+
+def test_the_two_options_are_read_independently():
+    args = ["--screen=lag", "--lang", "ru", "--cli"]
+    assert (wholagged.lang_option(args), wholagged.screen_option(args)) == ("ru", "lag")
+
+
+def test_every_screen_has_a_name_to_type():
+    names = wholagged.screen_names()
+    assert list(names) == ["searching", "logging-in", "lag"]
+    assert list(names.values()) == list(models.Screen)  # a new `Screen` gets its name without touching the option
+    assert ", ".join(names) == SCREEN_NAMES
+
+
+@pytest.mark.parametrize(
+    ("value", "screen"),
+    [
+        ("searching", models.Screen.SEARCHING),
+        ("logging-in", models.Screen.LOGGING_IN),
+        ("lag", models.Screen.LAG),
+        ("LAG", models.Screen.LAG),  # case doesn't matter, as for --lang
+        ("  Logging-In ", models.Screen.LOGGING_IN),
+    ],
+)
+def test_screen_from_name_reads_what_the_option_offers(value, screen):
+    assert wholagged.screen_from_name(value) is screen
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["", "  ", "xx", "--cli", "search", "lag now", "logging in", "logging_in", "Logging_In", "ｌａｇ", "lag" + chr(0x212A)],
+    ids=["empty", "blank", "unknown", "an-option", "a-prefix", "two-words", "no-hyphen", "underscore", "underscore-cased",
+         "fullwidth-letters", "kelvin-sign"],
+)
+def test_screen_from_name_refuses_anything_else(value):
+    # "logging_in" is the `Screen` value a later change could start accepting: the option is spelt with a hyphen.
+    with pytest.raises(ValueError, match="unknown screen"):
+        wholagged.screen_from_name(value)
+
+
+def test_screen_from_name_checks_ascii_before_lowering(monkeypatch):
+    # No screen name has a "k" today, so the Kelvin sign (which lower() turns into "k") could not match one; with a name
+    # that has one, the guard is what keeps `la<Kelvin>` from reading as "lak".
+    monkeypatch.setattr(wholagged, "screen_names", lambda: {"lak": models.Screen.LAG})
+    assert wholagged.screen_from_name("LAK") is models.Screen.LAG
+    with pytest.raises(ValueError, match="unknown screen"):
+        wholagged.screen_from_name("la" + chr(0x212A))
+
+
+@pytest.mark.parametrize(
+    ("args", "screen"),
+    [
+        (["--cli"], None),  # without the option the terminal program is what it was
+        (["--cli", "--screen", "lag"], models.Screen.LAG),
+        (["--screen=SEARCHING", "--cli"], models.Screen.SEARCHING),
+        (["--cli", "--screen", "lag", "--screen=logging-in"], models.Screen.LOGGING_IN),  # the last one wins
+        (["--lang", "ru", "--cli", "--screen", "lag"], models.Screen.LAG),
+    ],
+)
+def test_screen_option_gives_the_terminal_program_the_answer(monkeypatch, capsys, args, screen):
+    seen = []
+    monkeypatch.setattr(i18n, "system_language", lambda: "en")
+    monkeypatch.setattr(wholagged, "run_cli", lambda screen=None: seen.append(screen) or 0)
+    _stand_in_gui(monkeypatch, _must_not_be_called)
+    monkeypatch.setattr(sys, "argv", ["wholagged", *args])
+    assert wholagged.main() == 0
+    assert seen == [screen]
+    assert capsys.readouterr() == ("", "")  # main() itself prints nothing
+
+
+def test_screen_option_leaves_the_window_as_it_was(monkeypatch, capsys):
+    # The window has its own menu for the answer (WL-148): a valid --screen is read, and changes nothing there.
+    went = _start(monkeypatch, "en", "--screen", "lag")
+    assert wholagged.main() == 3
+    assert went == [("window", "en")]
+    assert capsys.readouterr() == ("", "")
+
+
+INVALID_SCREEN_ARGS = {
+    "unknown-name": (["--screen", "xx"], "xx"),
+    "typed-with-a-space": (["--screen", "logging in"], "logging in"),
+    "nothing-after-it": (["--screen"], ""),
+    "empty-joined-value": (["--screen="], ""),
+    "next-option-taken-as-the-value": (["--screen", "--cli"], "--cli"),
+    "a-wrong-last-one-wins": (["--screen=lag", "--screen", "xx"], "xx"),
+}
+
+
+@pytest.mark.parametrize("cli", [[], ["--cli"]], ids=["window", "cli"])  # a wrong value is never ignored, in either
+@pytest.mark.parametrize("system", ["hy", "ru", "en"])
+@pytest.mark.parametrize(("args", "value"), INVALID_SCREEN_ARGS.values(), ids=INVALID_SCREEN_ARGS.keys())
+def test_invalid_screen_is_reported_and_nothing_runs(monkeypatch, capsys, system, args, value, cli):
+    monkeypatch.setattr(i18n, "system_language", lambda: system)
+    monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
+    _stand_in_gui(monkeypatch, _must_not_be_called)
+    monkeypatch.setattr(sys, "argv", ["wholagged", *cli, *args])
+    assert wholagged.main() == 2  # a usage error, as for --lang
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == t("cli.screen_invalid", value=value, screens=SCREEN_NAMES) + "\n"
+    # Both filled: a misspelt parameter would stay "{…}" in t()'s text as well as in main()'s.
+    assert _placeholders(_messages(system)["cli.screen_invalid"]) == {"value", "screens"}
+    assert "{" not in err and SCREEN_NAMES in err
+
+
+def test_invalid_screen_is_reported_in_the_language_that_was_chosen(monkeypatch, capsys):
+    # Unlike a wrong --lang, whose chosen language is the mistake, this one is already set and is read in it.
+    monkeypatch.setattr(i18n, "system_language", lambda: "hy")
+    monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
+    monkeypatch.setattr(sys, "argv", ["wholagged", "--cli", "--lang=ru", "--screen", "xx"])
+    assert wholagged.main() == 2
+    assert capsys.readouterr() == ("", _messages("ru")["cli.screen_invalid"].format(value="xx", screens=SCREEN_NAMES) + "\n")
+
+
+def test_invalid_screen_message_is_read_from_the_catalogue(monkeypatch, capsys):
+    monkeypatch.setitem(i18n._catalogues, "en", RUN_EN)  # test English, defined with the run's texts below
+    monkeypatch.setattr(i18n, "system_language", lambda: "en")
+    monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
+    monkeypatch.setattr(sys, "argv", ["wholagged", "--cli", "--screen=lagging"])
+    assert wholagged.main() == 2
+    assert capsys.readouterr() == ("", 'No such screen: "lagging". Pick one of searching, logging-in, lag\n')
+
+
+def test_a_wrong_language_is_reported_before_a_wrong_screen(monkeypatch, capsys):
+    monkeypatch.setattr(i18n, "system_language", lambda: "en")
+    monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
+    monkeypatch.setattr(sys, "argv", ["wholagged", "--cli", "--screen", "yy", "--lang", "xx"])
+    assert wholagged.main() == 2
+    assert capsys.readouterr() == ("", t("cli.lang_invalid", value="xx", languages="hy, ru, en") + "\n")
+
+
 # --- a windowed program (the Windows build's wholagged.exe, pythonw): no console to print to (WL-81) ---------
 
 
@@ -811,7 +965,7 @@ def _windowed(monkeypatch, system: str, *args: str, frozen_as: str | None = BUIL
     """
     went = SimpleNamespace(boxes=[], cli=[])
     monkeypatch.setattr(i18n, "system_language", lambda: system)
-    monkeypatch.setattr(wholagged, "run_cli", lambda: went.cli.append(i18n.get_language()) or 0)
+    monkeypatch.setattr(wholagged, "run_cli", lambda screen=None: went.cli.append(i18n.get_language()) or 0)
     gui = ModuleType("wholagged.gui")
     gui.run_gui = _must_not_be_called
     gui.show_error = went.boxes.append
@@ -838,6 +992,15 @@ def test_invalid_lang_without_a_console_is_shown_in_a_message_box(monkeypatch, s
     assert went.boxes == [t("cli.lang_invalid", value=value, languages="hy, ru, en")]
     assert went.cli == []
     assert i18n.get_language() == system  # in the computer's language, as on a console
+
+
+@pytest.mark.parametrize("frozen_as", [BUILD_WINDOW, None], ids=["build", "pythonw"])
+@pytest.mark.parametrize("system", ["hy", "ru", "en"])
+def test_invalid_screen_without_a_console_is_shown_in_a_message_box(monkeypatch, system, frozen_as):
+    went = _windowed(monkeypatch, system, "--screen", "xx", frozen_as=frozen_as)
+    assert wholagged.main() == 2
+    assert went.boxes == [t("cli.screen_invalid", value="xx", screens=SCREEN_NAMES)]
+    assert went.cli == []
 
 
 @pytest.mark.parametrize("system", ["hy", "ru", "en"])
@@ -1627,6 +1790,7 @@ RUN_EN = {
     "report.advice": "What to do",
     "cli.checking": "checking...",
     "cli.lang_invalid": 'No such language: "{value}". Pick one of {languages}',
+    "cli.screen_invalid": 'No such screen: "{value}". Pick one of {screens}',
     "cli.no_console": "Window only. For the terminal, run {program}",
 }
 

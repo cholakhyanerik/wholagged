@@ -5,6 +5,16 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-21
 
+- **`--screen` is checked for the window too but changes only `--cli` (WL-157).** The card asked for the option to reach
+  `decide()`, which only the terminal program calls itself; the window has its menu (WL-148). Three choices the card left
+  open: (1) a valid `--screen` with no `--cli` is ignored instead of preselecting the menu: that would need `run_gui()`
+  and the hero to take it, a different feature, and nobody asked for it; (2) a wrong value is an error in the window
+  too (exit 2, a message box without a console), so a wrong value never goes unnoticed; (3) the error is in the language
+  chosen by then (`--lang` is read first), unlike `cli.lang_invalid`, whose chosen language is the mistake. The names are
+  `models.Screen`'s values with `-` for `_` (`logging-in`, as the card spelt it); `logging_in` is not accepted, and a
+  value is read case-insensitively and trimmed like `--lang`. The release bumps the minor (a new option) and its Store
+  "What's new" says so, since `wholagged-cli` is part of the Store app.
+
 - **An outdated Dota gets its own side, `Side.CLIENT`, instead of the card's "follow the headline key" (WL-149).** The
   card asked for the route, the chip and the report line to be chosen by the verdict's headline key, so that `Side.PC`
   could stay. A text key is a poor discriminator: `Side.PC` meant two things (nothing found on the network; a cause on

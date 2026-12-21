@@ -4,6 +4,20 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.13.0] - 2026-12-21
+
+### Added
+- The terminal program can now be told what your Dota shows, as the window's menu can: `wholagged --cli --screen
+  searching`, `--screen logging-in` or `--screen lag` (`--screen=lag` too; the last one wins; case doesn't matter).
+  When every check passes, the verdict's explanation and first steps then fit that screen, as in the window; a network
+  problem, an outdated Dota, a GC version switch or a warning router keep their own verdicts. Without the option the
+  output is what it was. A wrong or missing value prints `--screen: unknown value "…". Use one of: searching,
+  logging-in, lag` in your language (the one `--lang` picked, if any) and exits with 2, for the window too: a wrong value
+  is never ignored. The window itself has its menu and takes no `--screen`. In English, Armenian and Russian. (WL-157)
+- For contributors: `run_cli()` takes the answer (`run_cli(screen)`, `None` as before); `option_value()` reads any
+  `--name X` / `--name=X` option, which `lang_option()` and the new `screen_option()` use, and `screen_from_name()`
+  turns the value into a `models.Screen`. (WL-157)
+
 ## [0.12.1] - 2026-12-21
 
 ### Changed
@@ -1018,6 +1032,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.13.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.5...v0.11.0

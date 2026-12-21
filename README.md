@@ -35,7 +35,8 @@ macOS and Linux support is in progress.
 - **Your Wi-Fi or your provider?** Pings to your router show whether lag starts at home or past it.
 - **Say what Dota shows (optional).** Above *Start check*, pick "Searching…" / "Connecting…", "Connected…; logging
   in…" or "Lag in a match". When every check passes, the explanation and the first steps fit that screen; it is
-  never saved or sent, and it never overrules what the checks found.
+  never saved or sent, and it never overrules what the checks found. In the terminal, `--cli --screen searching`,
+  `--screen logging-in` or `--screen lag` says the same.
 - **A report you can copy.** *Copy report* puts all results on the clipboard as plain text, headed by the
   app name and version: evidence for your provider's support team.
 - **No admin rights needed.** Ping uses the Windows `IcmpSendEcho` API directly:
@@ -258,7 +259,7 @@ These come from the PySide6 wheels in `uv.lock`; the PyPI package stays on the s
 
 ```text
 src/wholagged/
-  __init__.py   entry point (GUI by default, --cli for the terminal, --lang to pick the language)
+  __init__.py   entry point (GUI by default, --cli for the terminal, --lang to pick the language, --screen with --cli)
   checks.py     the seven network checks (standard library only)
   icmp.py       ping on Windows via IcmpSendEcho (ctypes)
   gateway.py    finds your router's address in the routing table

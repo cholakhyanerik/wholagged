@@ -409,6 +409,9 @@ MESSAGES: dict[str, str] = {
     # build's windowed wholagged.exe) is in the chosen language; {program} is the terminal program, wholagged-cli.exe.
     "cli.lang_invalid": '--lang: unknown language "{value}". Use one of: {languages}',
     "cli.no_console": "This program only opens the window. To run the checks in the terminal, use {program}",
+    # A wrong --screen (WL-157) is reported in the chosen language, which is already set; {value} is what was typed
+    # (empty when missing), {screens} is "searching, logging-in, lag": the names are typed as they are, in any language.
+    "cli.screen_invalid": '--screen: unknown value "{value}". Use one of: {screens}',
     # Short error words, lowercase, shown in brackets after what failed.
     "error.timeout": "timed out",
     "error.refused": "connection refused",

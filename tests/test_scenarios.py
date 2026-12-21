@@ -2057,3 +2057,41 @@ def test_the_screens_verdicts_are_texts_a_language_switch_can_show_again(net, sc
     verdict = decide(results, screen)
     assert all(type(text) is Msg for text in (verdict.headline, verdict.explanation, *verdict.advice))
     assert build_report(results, verdict).count(render(verdict.explanation)) == 1
+
+
+# `--screen` gives the terminal program the same answer (WL-157): the verdict it prints is the one `decide()` makes.
+
+
+def _printed_verdict(capsys) -> str:
+    """What the terminal program printed from the line of `=` on: the verdict, its side, explanation and steps."""
+    return capsys.readouterr().out.split("=" * 60, 1)[1]
+
+
+@pytest.mark.parametrize("screen", SCREEN_STEPS)
+def test_cli_fits_the_all_fine_verdict_to_what_dota_shows(net, capsys, screen):
+    results, general = run(net)
+    shown = decide(results, screen)
+    assert wholagged.run_cli(screen) == 0
+    printed = _printed_verdict(capsys)
+    assert render(shown.explanation) in printed
+    assert all(render(step) in printed for step in shown.advice)
+    assert render(general.explanation) not in printed  # the general verdict is the answer's own text, not both
+    assert f"{len(shown.advice)}. " in printed  # the steps are numbered from 1 as always
+
+
+def test_cli_without_an_answer_prints_the_general_verdict(net, capsys):
+    _, general = run(net)
+    assert wholagged.run_cli() == 0
+    printed = _printed_verdict(capsys)
+    assert render(general.explanation) in printed
+    assert all(render(step) in printed for step in general.advice)
+
+
+@pytest.mark.parametrize("screen", SCREEN_STEPS)
+@pytest.mark.parametrize("breaks", EVIDENCE.values(), ids=EVIDENCE.keys())
+def test_cli_prints_what_the_checks_found_whatever_the_answer(net, capsys, breaks, screen):
+    breaks(net)
+    assert wholagged.run_cli() == 0
+    without = _printed_verdict(capsys)
+    assert wholagged.run_cli(screen) == 0
+    assert _printed_verdict(capsys) == without  # the same words, the same steps: the answer is read by rule 12 only

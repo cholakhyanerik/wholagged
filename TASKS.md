@@ -35,13 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-157 · Say what Dota shows in `--cli` too
-`feature` · `P3` · `XS` · UX · depends on: —
-The window's optional answer (WL-148) fits the all-green verdict to Dota's screen; the terminal program has no way to
-give it, so it always prints the general verdict.
-- [ ] `--screen searching|logging-in|lag` (`--screen=lag` too; a wrong value prints a translated `cli.screen_invalid`
-      to stderr and returns 2, like `--lang`) passed to `decide()`; the README's option list and tests follow
-
 ### WL-158 · Give "only the router warns" its own chip and report line
 `ux` · `P3` · `XS` · UX · depends on: —
 Found in the WL-149 review: rule 11 (`verdict.router_uneven`, `Side.PC`) has its own headline so a yellow row never sits
@@ -119,8 +112,8 @@ macOS minutes are the most expensive, so not on every push.
 
 ### WL-108 · Translated `--help`
 `ux` · `P3` · `XS` · I18N · depends on: WL-31
-Now that there is a real option, `wholagged --help` should list `--cli` and `--lang` instead of opening the
-window (WL-31 review).
+Now that there are real options, `wholagged --help` should list `--cli`, `--lang` and `--screen` instead of opening
+the window (WL-31 review).
 - [ ] `--help` / `-h` prints the options in the current language (`cli.help`) and exits 0; tests
 
 ### WL-40 · Per-platform advice (Windows / macOS / Linux)
