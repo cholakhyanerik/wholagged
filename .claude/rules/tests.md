@@ -63,7 +63,8 @@ paths:
   Its autouse fixture restores the language and the catalogue cache: tests that switch the language belong there.
 - `test_gui.py` builds the real `MainWindow` on Qt's offscreen platform (`-platform offscreen` as an
   argument, so no environment variable leaks into other tests) and tests the language switcher, the ring (its arcs by
-  pixel), the number tiles, the route's lit zone for each side, the verdict card's placeholder, the one-column layout,
+  pixel), the number tiles, the route's lit zone for each side, the verdict card's placeholder, the answer to "What
+  does Dota show?" (its menu, the lock during a run, the verdict made again at once), the one-column layout,
   the focus, the cached background and the dark title bar's call. Results
   are made on FakeNet in the test's thread and handed to the window's slots (`_on_started`, `_on_done`,
   `_on_all_done`) as the worker's signals would; `CheckWorker.start` is replaced by a no-op, so `start()`

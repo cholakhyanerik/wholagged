@@ -150,6 +150,12 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 ## Verdict (`verdict.py`)
 - `decide()` rules run top to bottom; the first match wins.
 - Keep the numbered rule comments in order and the README "How the verdict is decided" list in sync.
+- `decide(results, screen)`: `screen` is the player's optional answer to "What does Dota show?" (`models.Screen`, WL-148;
+  `None` = not sure). Only rule 12 (everything answers) reads it: it picks the explanation (`verdict.pc.explanation_searching`
+  / `_logging_in` / `_lag`, `_lag_unmeasured` when the relays were SKIP) and the first steps, and keeps `verdict.pc.headline`.
+  Every rule above, rule 11 too, ignores it, so evidence always wins (`test_scenarios.py` runs every screen against
+  each rule). A stuck screen keeps the GC note; a lag drops it; "logging in" drops the firewall and launch-options steps
+  (Dota is connected). A new screen needs its text, steps and a case in `test_i18n.py`'s `VERDICT_CASES`.
 - Each verdict has a side, a headline, an explanation and 3–6 advice items the user can do now (the PC
   verdicts add up to three notes to their five: the Wi-Fi tip, the GC and the relays).
 - The PC verdicts (rules 11 and 12) always start with a GC note after the Wi-Fi tip: `advice.gc_unchecked` when

@@ -37,7 +37,7 @@ from wholagged.locales import LANGUAGE_LABELS, LANGUAGE_NAMES
 from wholagged.locales.en import MESSAGES as EN
 from wholagged.locales.hy import MESSAGES as HY
 from wholagged.locales.ru import MESSAGES as RU
-from wholagged.models import CheckResult, Side, Status, Verdict
+from wholagged.models import CheckResult, Screen, Side, Status, Verdict
 
 from fakes import FakeNet
 
@@ -293,6 +293,143 @@ def test_a_new_run_starts_clean_in_the_language_shown(window, net):
         assert row.latency.text() == ""
         assert row.toggle.isHidden()
     assert (window.run_btn.text(), window.status_lbl.text()) == (EN["gui.running"], "")
+
+
+# --- what Dota shows (WL-148) ---------------------------------------------------------------------
+
+ANSWERS = (None, *Screen)
+
+
+def _answer_text(catalogue: dict[str, str], screen: Screen | None) -> str:
+    return catalogue[f"gui.screen.{screen or 'none'}"]
+
+
+def _menu(window) -> dict[Screen | None, str]:
+    return {screen: action.text() for screen, action in window.hero.screen_actions.items()}
+
+
+def test_the_answer_is_optional_and_starts_unset(window):
+    hero = window.hero
+    assert hero.answer is None
+    assert hero.screen_title.text() == HY["gui.screen.title"]
+    assert hero.screen_btn.text() == HY["gui.screen.none"]
+    assert hero.screen_actions[None].isChecked()
+    assert hero.screen_btn.isEnabled() and not hero.screen_btn.menu()  # the menu opens by hand, with its own arrow
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_the_menu_lists_every_answer_in_the_current_language(window, language):
+    _switch(window, language)
+    assert _menu(window) == {screen: _answer_text(MESSAGES[language], screen) for screen in ANSWERS}
+    assert list(_menu(window)) == list(ANSWERS)
+
+
+def test_picking_an_answer_shows_it_and_tells_the_window_once(window):
+    heard = []
+    window.hero.screen_chosen.connect(heard.append)
+    window.hero.screen_actions[Screen.LOGGING_IN].trigger()  # a click in the menu
+    assert window.hero.answer is Screen.LOGGING_IN
+    assert window.hero.screen_btn.text() == HY["gui.screen.logging_in"]
+    assert window.hero.screen_actions[Screen.LOGGING_IN].isChecked()
+    assert not window.hero.screen_actions[None].isChecked()
+    window.hero.screen_actions[Screen.LOGGING_IN].trigger()  # the same again: nothing new to hear
+    assert heard == [Screen.LOGGING_IN]
+    assert window.hero.screen_btn.accessibleName() == f"{HY['gui.screen.title']} {HY['gui.screen.logging_in']}"
+
+
+def test_the_menu_reads_left_to_right_though_the_buttons_arrow_comes_after_its_text(window):
+    # `_set_button_icon(after=True)` makes the button right-to-left; a menu under it would put its check marks on the right.
+    assert window.hero.screen_btn.layoutDirection() is Qt.LayoutDirection.RightToLeft
+    assert window.hero.screen_menu.layoutDirection() is Qt.LayoutDirection.LeftToRight
+
+
+def test_the_button_opens_the_menu_under_itself(window, monkeypatch):
+    opened = []
+    monkeypatch.setattr(window.hero.screen_menu, "popup", opened.append)
+    _show(window)
+    window.hero.screen_btn.click()
+    below = window.hero.screen_btn.mapToGlobal(window.hero.screen_btn.rect().bottomLeft())
+    assert len(opened) == 1 and opened[0].x() == below.x() and opened[0].y() > below.y()
+
+
+def test_the_answer_survives_a_language_switch_and_a_new_run(window, net):
+    window.hero.choose(Screen.LAG)
+    for language in ("ru", "en", "hy"):
+        _switch(window, language)
+        assert window.hero.answer is Screen.LAG
+        assert window.hero.screen_btn.text() == MESSAGES[language]["gui.screen.lag"]
+        assert window.hero.screen_actions[Screen.LAG].isChecked()
+    window.start()
+    assert window.hero.answer is Screen.LAG  # kept in this window, never saved
+
+
+def test_a_run_reads_the_answer_when_it_starts_and_locks_it_until_the_verdict(window, net):
+    window.hero.choose(Screen.SEARCHING)
+    window.start()
+    assert window.worker.screen is Screen.SEARCHING
+    assert not window.hero.screen_btn.isEnabled()  # the run's verdict is made for this answer
+    results = checks.run_checks()
+    window._on_all_done(results, verdict.decide(results, window.worker.screen))
+    assert window.hero.screen_btn.isEnabled()
+    assert window.verdict.explanation.key == "verdict.pc.explanation_searching"
+
+
+def test_the_workers_verdict_is_made_for_the_answer_it_was_given(net, monkeypatch):
+    made = []
+    monkeypatch.setattr(gui, "decide", lambda results, screen=None: made.append(screen) or "verdict")
+    worker = gui.CheckWorker()
+    got = []
+    worker.all_done.connect(lambda results, answer: got.append(answer))
+    for screen in (None, Screen.LAG):
+        worker.screen = screen
+        worker.run()
+    assert made == [None, Screen.LAG] and got == ["verdict", "verdict"]
+
+
+def test_an_answer_after_a_run_makes_the_verdict_again_at_once(window, net):
+    _run(window)
+    assert window.verdict.explanation.key == "verdict.pc.explanation"
+    window.hero.choose(Screen.LAG)
+    assert window.verdict.explanation.key == "verdict.pc.explanation_lag"
+    assert window.verdict_card.verdict is window.verdict
+    assert window.verdict_card.explanation.text() == i18n.render(window.verdict.explanation)
+    assert [row.text.text() for row in window.verdict_card.advice if not row.isHidden()] == [
+        i18n.render(tip) for tip in window.verdict.advice
+    ]
+    window.copy_btn.click()
+    assert i18n.render(window.verdict.explanation) in QGuiApplication.clipboard().text()  # the report follows it
+    window.hero.choose(None)
+    assert window.verdict.explanation.key == "verdict.pc.explanation"
+
+
+def test_an_answer_changes_no_verdict_that_has_evidence_and_keeps_the_route_lit(window, net):
+    net.http[checks.GC_VERSION_URL] = {"result": {"success": False}}  # Valve's side
+    made = _run(window)
+    before = window.verdict
+    window.hero.choose(Screen.SEARCHING)
+    assert window.verdict.headline.key == made.headline.key == before.headline.key
+    assert window.verdict.side is Side.VALVE
+    assert window.route.strip.side is Side.VALVE
+
+
+def test_an_answer_before_a_run_or_during_one_makes_no_verdict(window, net):
+    window.hero.choose(Screen.LAG)
+    assert window.verdict is None and window.verdict_card.verdict is None
+    window.start()
+    window._on_screen(Screen.SEARCHING)  # the button is locked, but a slot called anyway changes nothing
+    assert window.verdict is None and window.verdict_card.verdict is None
+    assert not window.hero.screen_btn.isEnabled()
+    assert window.hero.screen() is not None  # Qt's own `QWidget.screen()` still works: the state isn't named `screen`
+
+
+def test_every_answer_has_its_texts_in_every_language():
+    for language, catalogue in MESSAGES.items():
+        for screen in ANSWERS:
+            assert _answer_text(catalogue, screen), (language, screen)
+    assert _answer_text(HY, Screen.SEARCHING) == _answer_text(EN, Screen.SEARCHING)  # Dota's own words, in English
+    assert _answer_text(HY, Screen.LOGGING_IN) == _answer_text(EN, Screen.LOGGING_IN)
+    assert _answer_text(RU, Screen.SEARCHING) == _answer_text(EN, Screen.SEARCHING)
+    assert _answer_text(RU, Screen.LOGGING_IN) == _answer_text(EN, Screen.LOGGING_IN)
 
 
 # The Store screenshots' texts (WL-130): make_screenshots._texts() lists this window's texts by hand, and the committed
@@ -667,6 +804,8 @@ def test_focus_ring_is_for_the_keyboard_only(window):
     QTest.keyClick(russian, Qt.Key.Key_Right)  # an exclusive group: the arrows choose, Tab leaves it
     assert english.hasFocus() and english.keyboard and i18n.get_language() == "en"
     QTest.keyClick(english, Qt.Key.Key_Tab)
+    assert window.hero.screen_btn.hasFocus() and window.hero.screen_btn.keyboard  # the optional answer, above it
+    QTest.keyClick(window.hero.screen_btn, Qt.Key.Key_Tab)
     assert window.run_btn.hasFocus() and window.run_btn.keyboard
     QTest.mousePress(window.run_btn, Qt.MouseButton.LeftButton)
     assert window.run_btn.hasFocus() and not window.run_btn.keyboard

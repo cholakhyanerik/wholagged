@@ -5,6 +5,35 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-21
 
+- **What Dota shows is an optional answer that only the last verdict rule reads (WL-148, 0.12.0).** `decide()` takes
+  `screen` (`models.Screen`: searching, logging in, lag; `None` = not sure). The all-green rule 12 picks the explanation
+  and the first steps by it and keeps `verdict.pc.headline`, since the checks found the network fine either way. Every
+  rule above it ignores the answer, so evidence always wins (tested for each rule), and rule 11 (only the router warns)
+  keeps its text, which already names both the lag and the stuck screens. Not tied to the GC: an unmeasured relay list
+  turns the lag text into "weren't measured", never "normal".
+- **"Searching…" and "Connecting…" are one choice, not two.** The card named four answers (nothing / Searching / Logging in /
+  lag). The checks can't tell the first two apart and no source here says they differ, so the button reads
+  `"Searching…" / "Connecting…"`. The card's guess that the screens "point to the Steam session, the route and the GC"
+  was not confirmed: the explanations say what is known (Dota reaches the GC through Steam; "logging in" means the GC
+  was reached) and keep "most often Valve's GC" first, as WL-145 did. What differs is the order of the steps: Steam being
+  online comes first for "Searching…" (no GC session yet), steamstat.us stays first for "Logging in…" and its list drops
+  the firewall and launch-options steps (Dota is connected), and a lag starts with running the check again while it
+  happens, since one 10-20 s sample can miss a burst.
+- **The answer is a window state, not "for this run only" in the strict sense.** It is never saved or sent (the privacy
+  policy needs no change), but it stays in the open window, so *Check again* keeps it: a player re-checking after a Steam
+  restart is usually still on the same screen. It is read when a run starts and locked until the verdict is there, and
+  picking one afterwards makes the verdict again from the same results at once (a pure function, microseconds, on the
+  GUI thread), so nobody waits 10-20 s to see an answer's text. Resetting after every run would have made the choice
+  harder to use for little gain.
+- **A menu button, not chips.** Four to five quoted Dota messages in three languages don't fit a segmented control in a
+  760 px window; the button shows the answer and a menu lists the options. The title wraps in a narrow column rather than
+  widening the card (the left column would scroll sideways), and the hero's minimum height grew by 46 px (276) for the
+  Armenian question's three lines above the new row. The Tab order puts the answer before the main button, as it sits on
+  the screen; the main button still has the first focus. `--cli` has no way to give it yet (WL-157).
+- **Only Dota's own words are English in the answer's labels** (`"Searching…" / "Connecting…"`, `"Connected…; logging
+  in…"`), the same string in all three languages, like the quotes in the verdict texts; "Lag in a match" and "Not sure" are
+  translated.
+
 - **An outdated Dota is a verdict rule of its own, rule 9, after every network rule and before the GC's version switch
   (WL-155).** The card says "only advice": it must never override direct network evidence, since Steam's files are
   the user's to edit. So rules 1-8 win (the row still goes yellow), and on a quiet network the verdict is `Side.PC`

@@ -35,7 +35,7 @@ Free for noncommercial use. Dota 2 and Steam are trademarks of Valve Corporation
 ## What's new in this version
 
 ```text
-New: wholagged now tells you when your Dota is older than the version Valve's Game Coordinator accepts. The Game Coordinator refuses an old Dota, which then hangs on "Logging in" even though your network is fine. The Game Coordinator row turns yellow, and the verdict tells you to quit Steam completely and open it again, so that it updates Dota. For this, wholagged reads your Dota's version number from Steam's files on your PC. That version number is never sent anywhere, and the privacy policy says exactly what is read.
+New: you can now tell wholagged what your Dota shows. Above the Start check button, pick "Searching…" / "Connecting…", "Connected…; logging in…" or "Lag in a match" (optional). When every check passes, the verdict's explanation and first steps fit that screen: Steam first for "Searching", the Valve status page first for "Logging in", and running the check again during the lag. Your answer stays in the window: it is never saved or sent, and it never overrules what the checks found.
 ```
 
 ## Short description

@@ -223,6 +223,34 @@ MESSAGES: dict[str, str] = {
         "overloaded or restarting, especially after a patch, while from outside it looks fine. If steamstat.us "
         "shows it green and the problem doesn't go away, it's probably on your computer or in the Steam client."
     ),
+    # The same verdict when the player said what Dota shows (the window's optional choice, `models.Screen`): only the
+    # explanation differs, as the checks found the network fine either way. They never promise that the GC is at
+    # fault: from outside it can't be seen.
+    "verdict.pc.explanation_searching": (
+        'The internet, DNS and Steam\'s servers answer. "Searching…" and "Connecting…" mean Dota hasn\'t reached '
+        "its Game Coordinator through Steam yet. Most often that's Valve's GC itself (overloaded or restarting, "
+        "especially after a patch), which looks fine from outside; next comes a Steam client on this computer that "
+        "is stuck or offline."
+    ),
+    "verdict.pc.explanation_logging_in": (
+        'The internet, DNS and Steam\'s servers answer. "Connected…; logging in…" means Dota reached the Game '
+        "Coordinator and waits for it to accept the login. That wait is most often on Valve's side: an overloaded "
+        "or restarting GC refuses logins, especially after a patch, while from outside it looks fine. If "
+        "steamstat.us shows it green and the problem doesn't go away, it's probably the Steam client or an old "
+        "Dota on this computer."
+    ),
+    "verdict.pc.explanation_lag": (
+        "The internet, DNS, Steam and Valve's game network all answered, and ping, packet loss and jitter to "
+        "Valve's relays were normal. A lag in a match can come in short bursts that a check of 10–20 seconds "
+        "misses, and not all of it is the network: a busy computer, other devices on your Wi-Fi or a far match "
+        "server feel the same."
+    ),
+    "verdict.pc.explanation_lag_unmeasured": (
+        "The internet, DNS and Steam answered, but Valve's relays weren't measured, so ping, packet loss and "
+        "jitter are unknown. A lag in a match can come in short bursts that a check of 10–20 seconds misses, and "
+        "not all of it is the network: a busy computer, other devices on your Wi-Fi or a far match server feel "
+        "the same."
+    ),
     # Only the home network check warns; everything past it answers.
     "verdict.router_uneven.headline": "Valve answers fine; only your router answered unevenly",
     "verdict.router_uneven.headline_first_hop": "Valve answers fine; only the first hop answered unevenly",
@@ -302,6 +330,11 @@ MESSAGES: dict[str, str] = {
     "advice.verify_files": "Dota 2 → Properties → Installed Files → Verify integrity of game files",
     "advice.clear_launch_options": "Dota 2 → Properties → clear the Launch Options",
     "advice.vpn_off": "Turn off your VPN if it's on",
+    "advice.steam_online": "Make sure Steam itself is online and signed in: Dota reaches the Game Coordinator through it",
+    "advice.run_during_lag": (
+        "Run the check again while the lag is happening (Alt+Tab out of the game): a short burst may be over by "
+        "the next check"
+    ),
     "advice.gc_unchecked": "The GC couldn't be checked directly: {steamstat}",
     "advice.gc_steamstat_first": "{steamstat}; if it isn't green there, it's Valve's GC, so just wait",
     "advice.relays_icmp_blocked": "Relay ping wasn't checked (ICMP is blocked), so packet loss is unknown",
@@ -336,6 +369,13 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Copy report",
     "gui.copied": "Copied",
     "gui.outage_reports": "Outage reports",
+    # The optional question above the main button: what Dota shows (`models.Screen`; gui.screen.none = no answer). It
+    # is for this window only: nothing is saved or sent. Dota's own messages are quoted in English in every language.
+    "gui.screen.title": "What does Dota show?",
+    "gui.screen.none": "Not sure",
+    "gui.screen.searching": '"Searching…" / "Connecting…"',
+    "gui.screen.logging_in": '"Connected…; logging in…"',
+    "gui.screen.lag": "Lag in a match",
     # The window's cards: their titles, the short labels under the nodes of the "where the problem is" diagram
     # (gui.zone.*) and the captions of the small metric tiles (gui.metric.*). gui.verdict_placeholder fills the
     # verdict card before the first check and quotes gui.run exactly; the code shows gui.outcomes in capitals,

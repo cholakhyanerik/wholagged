@@ -103,7 +103,8 @@ def _texts(results: dict[str, CheckResult], made: Verdict) -> list[str]:
     check it against the window's own widgets, so it can't miss a label the window gained. Never edit the `.txt` files by hand: the PNGs beside them would stay as they were."""
     texts = [APP_NAME, *(LANGUAGE_LABELS[code] for code in i18n.LANGUAGES)]  # the switcher, in gui's order
     total = len(checks.CHECKS)
-    texts += ["DOTA 2", t("app.subtitle"), t("gui.run_again"), t("gui.ready"), f"{total}/{total}", t("gui.ready")]
+    texts += ["DOTA 2", t("app.subtitle"), t("gui.screen.title"), t("gui.screen.none"), t("gui.run_again"),
+              t("gui.ready"), f"{total}/{total}", t("gui.ready")]  # the choice of what Dota shows is unset (WL-148)
     relays = results["relays"].data  # every scenario measures the relays and the router
     for tile, value in (("router", checks.fmt_ms(results["gateway"].latency_ms)),
                         ("valve", checks.fmt_ms(relays["best_ms"])),

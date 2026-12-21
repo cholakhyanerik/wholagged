@@ -220,6 +220,34 @@ MESSAGES: dict[str, str] = {
         "կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը չի անցնում, պատճառը հավանաբար "
         "համակարգչում կամ Steam client-ում է։"
     ),
+    # The same verdict when the player said what Dota shows (the window's optional choice, `models.Screen`): only the
+    # explanation differs, as the checks found the network fine either way. They never promise that the GC is at
+    # fault: from outside it can't be seen.
+    "verdict.pc.explanation_searching": (
+        "Internet-ը, DNS-ը և Steam-ի սերվերները պատասխանում են։ «Searching…» և «Connecting…» նշանակում են, որ "
+        "Dota-ն դեռ չի միացել Game Coordinator-ին Steam-ի միջոցով։ Ամենից հաճախ պատճառը հենց Valve-ի GC-ն է. "
+        "այն ծանրաբեռնված է կամ վերագործարկվում է (հատկապես patch-ից հետո), իսկ դրսից ամեն ինչ կարգին է "
+        "թվում։ Հաջորդ հավանական պատճառը այս համակարգչի Steam client-ն է, որը կախվել է կամ offline է։"
+    ),
+    "verdict.pc.explanation_logging_in": (
+        "Internet-ը, DNS-ը և Steam-ի սերվերները պատասխանում են։ «Connected…; logging in…» նշանակում է, որ "
+        "Dota-ն արդեն միացել է Game Coordinator-ին և սպասում է, որ այն login-ը ընդունի։ Այդ սպասման պատճառը "
+        "ամենից հաճախ Valve-ի կողմն է. ծանրաբեռնված կամ վերագործարկվող GC-ն login-ները մերժում է (հատկապես "
+        "patch-ից հետո), իսկ դրսից ամեն ինչ կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը "
+        "չի անցնում, պատճառը հավանաբար այս համակարգչի Steam client-ն է կամ հին Dota-ն։"
+    ),
+    "verdict.pc.explanation_lag": (
+        "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանեցին, իսկ ping-ը, packet loss-ը և jitter-ը "
+        "մինչև Valve-ի relay-ները կարգին էին։ Խաղի ընթացքում lag-ը կարող է գալ կարճ պոռթկումներով, որոնք "
+        "10–20 վայրկյան տևող ստուգումը բաց է թողնում, և ամեն ինչ ցանցի պատճառով չէ. նույն զգացողությունը "
+        "տալիս են նաև ծանրաբեռնված համակարգիչը, քո Wi-Fi-ի մյուս սարքերը կամ հեռու խաղային սերվերը։"
+    ),
+    "verdict.pc.explanation_lag_unmeasured": (
+        "Internet-ը, DNS-ը և Steam-ը պատասխանեցին, բայց Valve-ի relay-ները չստուգվեցին, ուստի ping-ը, "
+        "packet loss-ը և jitter-ը հայտնի չեն։ Խաղի ընթացքում lag-ը կարող է գալ կարճ պոռթկումներով, որոնք "
+        "10–20 վայրկյան տևող ստուգումը բաց է թողնում, և ամեն ինչ ցանցի պատճառով չէ. նույն զգացողությունը "
+        "տալիս են նաև ծանրաբեռնված համակարգիչը, քո Wi-Fi-ի մյուս սարքերը կամ հեռու խաղային սերվերը։"
+    ),
     # Only the home network check warns; everything past it answers.
     "verdict.router_uneven.headline": "Valve-ը կարգին է պատասխանում, անկանոն պատասխանեց միայն քո router-ը",
     "verdict.router_uneven.headline_first_hop": "Valve-ը կարգին է պատասխանում, անկանոն պատասխանեց միայն առաջին hop-ը",
@@ -298,6 +326,13 @@ MESSAGES: dict[str, str] = {
     "advice.verify_files": "Dota 2 → Properties → Installed Files → Verify integrity of game files",
     "advice.clear_launch_options": "Dota 2 → Properties → ջնջիր Launch options-ը",
     "advice.vpn_off": "Անջատիր VPN-ը, եթե միացված է",
+    "advice.steam_online": (
+        "Համոզվիր, որ հենց Steam-ը online է և դու մուտք ես գործել. Dota-ն Game Coordinator-ին միանում է դրա միջոցով"
+    ),
+    "advice.run_during_lag": (
+        "Նորից ստուգիր հենց lag-ի պահին (Alt+Tab-ով դուրս արի խաղից). կարճ պոռթկումը մինչև հաջորդ ստուգումը "
+        "կարող է արդեն անցած լինել"
+    ),
     "advice.gc_unchecked": "GC-ն ուղղակիորեն ստուգել չհաջողվեց. {steamstat}",
     "advice.gc_steamstat_first": "{steamstat}. եթե այնտեղ կանաչ չէ, խնդիրը Valve-ի GC-ում է, ուղղակի սպասիր",
     "advice.relays_icmp_blocked": "Relay-ների ping-ը չստուգվեց (ICMP-ն փակ է), packet loss-ը հայտնի չէ",
@@ -331,6 +366,15 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Պատճենել report-ը",
     "gui.copied": "Պատճենվեց",
     "gui.outage_reports": "Ուրիշների բողոքները",
+    # The optional question above the main button: what Dota shows (`models.Screen`; gui.screen.none = no answer).
+    # gui.screen.title is the small label left of the dropdown button, which shows the chosen option. It is for this
+    # window only: nothing is saved or sent. Dota's own messages are quoted in English in every language, so
+    # gui.screen.searching and .logging_in are the same string in hy, ru and en.
+    "gui.screen.title": "Ի՞նչ է ցույց տալիս Dota-ն",
+    "gui.screen.none": "Վստահ չեմ",
+    "gui.screen.searching": '"Searching…" / "Connecting…"',
+    "gui.screen.logging_in": '"Connected…; logging in…"',
+    "gui.screen.lag": "Lag խաղի ընթացքում",
     # The window's cards: their titles, the short labels under the nodes of the "where the problem is" diagram
     # (gui.zone.*) and the captions of the small metric tiles (gui.metric.*). gui.verdict_placeholder fills the
     # verdict card before the first check and quotes gui.run exactly; the code shows gui.outcomes in capitals,

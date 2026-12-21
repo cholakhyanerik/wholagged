@@ -8,8 +8,9 @@ from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
+    QActionGroup,
     QCloseEvent,
     QColor,
     QDesktopServices,
@@ -38,6 +39,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -59,7 +61,7 @@ from .checks import (
 from .i18n import LANGUAGES, get_language, render, set_language, t
 from .icmp import LOAD_LIBRARY_SEARCH_SYSTEM32
 from .locales import LANGUAGE_LABELS, LANGUAGE_NAMES
-from .models import CheckResult, Side, Status, Verdict
+from .models import CheckResult, Screen, Side, Status, Verdict
 from .report import build_report
 from .verdict import decide
 
@@ -178,6 +180,7 @@ QPushButton#ghost {{
 }}
 QPushButton#ghost:hover {{ background: {_white(0.11)}; border-color: {_white(0.2)}; }}
 QPushButton#ghost:pressed {{ background: {_white(0.04)}; }}
+QPushButton#ghost:disabled {{ color: {TEXT3}; }}
 QPushButton#link {{
     background: transparent; border: none; color: {TEXT3}; padding: 2px {LINK_PAD}px; text-align: left;
 }}
@@ -286,7 +289,7 @@ def _clip_to_card(p: QPainter, card: QWidget) -> QRectF:
 
 def _icon_paths() -> dict[str, tuple[QPainterPath, QPainterPath]]:
     """The line icons on a 24 × 24 grid: what is stroked, and the dots that are filled."""
-    icons = {name: (QPainterPath(), QPainterPath()) for name in ("pc", "home", "isp", "valve", "again", "out")}
+    icons = {name: (QPainterPath(), QPainterPath()) for name in ("pc", "home", "isp", "valve", "again", "out", "down")}
 
     def line(name: str, *points: tuple[float, float]) -> None:
         icons[name][0].moveTo(*points[0])
@@ -319,6 +322,7 @@ def _icon_paths() -> dict[str, tuple[QPainterPath, QPainterPath]]:
     line("again", (22.5, 4), (22.5, 9.5), (17, 9.5))
     line("out", (7, 17), (17, 7))
     line("out", (9, 7), (17, 7), (17, 15))
+    line("down", (7, 9.5), (12, 14.5), (17, 9.5))
     return icons
 
 
@@ -599,11 +603,23 @@ class ProgressRing(QWidget):
         p.drawText(rect.translated(0, 16), Qt.AlignmentFlag.AlignCenter, self.caption)
 
 
+SCREENS: tuple[Screen | None, ...] = (None, *Screen)  # what Dota can show, in the choice menu's order; None: not sure
+
+
+def _screen_text(screen: Screen | None) -> str:
+    return t(f"gui.screen.{screen or 'none'}")
+
+
 class HeroCard(QFrame):
+    screen_chosen = Signal(object)  # a `Screen`, or None for "not sure"
+
     def __init__(self) -> None:
         super().__init__()
         self.setObjectName("hero")
-        self.setMinimumHeight(230)
+        self.setMinimumHeight(276)  # room for the question in three lines (Armenian) above the choice and the button
+        # What the player says Dota shows (WL-148): optional, and the window's own state, never saved or sent. Not named
+        # `screen`: that is `QWidget.screen()`.
+        self.answer: Screen | None = None
         lay = QHBoxLayout(self)
         lay.setContentsMargins(24, 22, 24, 22)
         lay.setSpacing(20)
@@ -614,6 +630,27 @@ class HeroCard(QFrame):
         game.set_colors(TEXT2, _color("#000000", 0.24), _color("#ffffff", 0.06), ACCENT)
         self.question = _label("question", 16, SEMIBOLD, wrap=True)
         self.question.setMaximumWidth(480)
+        self.screen_title = _label("muted", 9.5, wrap=True)  # wraps in a narrow column instead of widening the card
+        self.screen_btn = Button("ghost", 9.5, MEDIUM, 36)
+        _set_button_icon(self.screen_btn, "down", TEXT3, after=True)
+        self.screen_btn.clicked.connect(self._open_menu)
+        # The button shows the answer, the menu lists them. The button's arrow sits after its text, which makes the
+        # button right-to-left, and a menu made under it would take that over: its check marks would be on the right.
+        self.screen_menu = QMenu(self.screen_btn)
+        self.screen_menu.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.screen_actions = {}
+        group = QActionGroup(self.screen_menu)  # exclusive: one answer
+        for screen in SCREENS:
+            action = self.screen_menu.addAction("")
+            action.setCheckable(True)
+            group.addAction(action)
+            action.triggered.connect(lambda _checked=False, picked=screen: self.choose(picked))
+            self.screen_actions[screen] = action
+        choice = QHBoxLayout()
+        choice.setSpacing(10)
+        choice.addWidget(self.screen_title)
+        choice.addWidget(self.screen_btn)
+        choice.addStretch(1)
         self.run_btn = PrimaryButton()
         self.status_lbl = _label("muted", 9.5, wrap=True)
         run_row = QHBoxLayout()
@@ -624,11 +661,35 @@ class HeroCard(QFrame):
         left.addSpacing(14)
         left.addWidget(self.question)
         left.addStretch(1)
-        left.addSpacing(18)
+        left.addSpacing(16)
+        left.addLayout(choice)
+        left.addSpacing(10)
         left.addLayout(run_row)
         lay.addLayout(left, 1)
         self.ring = ProgressRing()
         lay.addWidget(self.ring, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def _open_menu(self) -> None:
+        self.screen_menu.popup(self.screen_btn.mapToGlobal(QPoint(0, self.screen_btn.height() + 4)))
+
+    def choose(self, screen: Screen | None) -> None:
+        """The player's answer, from the menu: the button shows it, and the window hears of it."""
+        if screen != self.answer:
+            self.answer = screen
+            self.show_screen()
+            self.screen_chosen.emit(screen)
+
+    def show_screen(self) -> None:
+        text = _screen_text(self.answer)
+        self.screen_btn.setText(text)
+        self.screen_btn.setAccessibleName(f"{t('gui.screen.title')} {text}")  # the title ends with its own "?"
+        self.screen_actions[self.answer].setChecked(True)
+
+    def retranslate(self) -> None:
+        self.screen_title.setText(t("gui.screen.title"))
+        for screen, action in self.screen_actions.items():
+            action.setText(_screen_text(screen))
+        self.show_screen()
 
     def paintEvent(self, event: QPaintEvent) -> None:
         super().paintEvent(event)  # the glass
@@ -1212,13 +1273,14 @@ class CheckWorker(QThread):
     check_started = Signal(str)
     check_done = Signal(object)
     all_done = Signal(object, object)
+    screen: Screen | None = None  # what the player said Dota shows when the run started (WL-148)
 
     def run(self) -> None:
         results = run_checks(
             on_start=lambda spec: self.check_started.emit(spec.key),
             on_result=self.check_done.emit,
         )
-        self.all_done.emit(results, decide(results))
+        self.all_done.emit(results, decide(results, self.screen))
 
 
 class TopBar(QFrame):
@@ -1285,6 +1347,7 @@ class MainWindow(QMainWindow):
         self.subtitle, self.ring = self.hero.question, self.hero.ring
         self.run_btn, self.status_lbl = self.hero.run_btn, self.hero.status_lbl
         self.run_btn.clicked.connect(self.start)
+        self.hero.screen_chosen.connect(self._on_screen)
         self.tiles = MetricTiles()
         self.route = RouteCard()
         self.checks_card = ChecksCard()
@@ -1360,8 +1423,8 @@ class MainWindow(QMainWindow):
         # Tab goes as the eye does: the verdict's buttons before the checks in one column, after them in two.
         answer = [card.scroll, self.copy_btn, card.steamstat_btn, self.isdown_btn]
         checks = [row.toggle for row in self.rows.values()]
-        order = [*self.lang_buttons.values(), self.run_btn, *(answer + checks if narrow else checks + answer),
-                 self.scroll]
+        order = [*self.lang_buttons.values(), self.hero.screen_btn, self.run_btn,
+                 *(answer + checks if narrow else checks + answer), self.scroll]
         for first, second in pairwise(order):
             QWidget.setTabOrder(first, second)
         if focused is card.scroll and narrow:
@@ -1382,6 +1445,7 @@ class MainWindow(QMainWindow):
         the verdict with `render()`, by the rows and the verdict card."""
         self.lang_buttons[get_language()].setChecked(True)  # the group is exclusive: this unchecks the others
         self.subtitle.setText(t("app.subtitle"))
+        self.hero.retranslate()
         self._show_run_state()
         self._show_copy_label()
         self.tiles.retranslate()
@@ -1429,9 +1493,11 @@ class MainWindow(QMainWindow):
             # window with no focus gives it to its first button, a language, when the user comes back to it.
             self.centralWidget().setFocus()
         self.run_btn.setEnabled(False)
+        self.hero.screen_btn.setEnabled(False)  # the answer is read now: the run's verdict is made for it
         self._show_run_state()
 
         self.worker = CheckWorker(self)
+        self.worker.screen = self.hero.answer
         self.worker.check_started.connect(self._on_started)
         self.worker.check_done.connect(self._on_done)
         self.worker.all_done.connect(self._on_all_done)
@@ -1456,8 +1522,19 @@ class MainWindow(QMainWindow):
         self.verdict_card.show_verdict(verdict)
         self.copy_btn.setEnabled(True)
         self.run_btn.setEnabled(True)
+        self.hero.screen_btn.setEnabled(True)
         if self.focusWidget() in (None, self.centralWidget()):
             self.run_btn.setFocus()  # back where start() took it from, unless the user moved on
+        self._show_run_state()
+
+    def _on_screen(self, screen: Screen | None) -> None:
+        """The player says what Dota shows: a verdict that is already there is made again from the same results at
+        once, so nobody has to wait for another run. Before the first verdict, and during a run (`start()` clears it,
+        and the button is locked), there is nothing to make again."""
+        if self.verdict is None:
+            return
+        self.verdict = decide(self.results, screen)
+        self.verdict_card.show_verdict(self.verdict)
         self._show_run_state()
 
     def copy_report(self) -> None:

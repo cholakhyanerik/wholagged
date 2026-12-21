@@ -4,6 +4,24 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.12.0] - 2026-12-21
+
+### Added
+- You can now tell wholagged what your Dota shows. Above *Start check* a small menu asks "What does Dota show?":
+  "Searching…" / "Connecting…", "Connected…; logging in…", "Lag in a match", or "Not sure" (the default). When every
+  check passes, the verdict's explanation and first steps fit that screen: Steam being online first for "Searching…"
+  (Dota reaches the Game Coordinator through Steam), steamstat.us first for "Logging in…" (no firewall step: Dota is
+  already connected), and for a lag running the check again while it happens, a nearer region, closing downloads and
+  the Wi-Fi tip. If Valve's relays couldn't be measured, the lag text says so instead of calling ping, loss and jitter
+  normal. Picking an answer after a run changes the verdict at once, without another run. The answer is never saved
+  or sent, it stays in the open window, and it never overrules what the checks found: a network problem, an
+  outdated Dota, a GC version switch or a warning router keep their own verdicts. In English, Armenian and Russian.
+  (WL-148)
+
+### Dependencies
+- For contributors: nothing was behind. The uv build backend stays at `>=0.13.12,<0.14.0`: CI's `setup-uv` 10.4.2 is
+  still its newest release and doesn't know uv 0.14.0 yet (checked again). (update-deps)
+
 ## [0.11.0] - 2026-12-21
 
 ### Added
@@ -985,6 +1003,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.12.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.5...v0.11.0
 [0.10.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.3...v0.10.4

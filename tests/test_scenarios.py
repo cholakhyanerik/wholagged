@@ -13,7 +13,7 @@ import wholagged
 from wholagged import checks, gateway, icmp
 from wholagged.checks import run_checks
 from wholagged.i18n import Msg, render
-from wholagged.models import Side, Status
+from wholagged.models import Screen, Side, Status
 from wholagged.report import build_report
 from wholagged.verdict import decide
 
@@ -1967,3 +1967,93 @@ def test_all_green_still_sends_the_player_to_steamstat_first(net):
     assert verdict.side == Side.PC
     assert [tip.key for tip in verdict.advice] == [GC_FIRST, *PC_STEPS]
     _assert_gc_tip_nests_steamstat(verdict.advice[0])
+
+
+# -- What Dota shows (WL-148) -------------------------------------------------------------------------------------
+# The player's optional answer fits rule 12's explanation and first steps to the Dota screen they are stuck on. The
+# headline stays (the checks found the network fine either way), and the answer never overrides what the checks found.
+
+SCREEN_STEPS = {  # the answer: its explanation, and its steps (GC_FIRST is the GC note, which has two other forms)
+    Screen.SEARCHING: ("verdict.pc.explanation_searching",
+                       ["advice.steam_online", GC_FIRST, "advice.steam_restart", "advice.verify_files",
+                        "advice.firewall_allow", "advice.vpn_off"]),
+    Screen.LOGGING_IN: ("verdict.pc.explanation_logging_in",
+                        [GC_FIRST, "advice.steam_restart", "advice.verify_files", "advice.vpn_off"]),
+    Screen.LAG: ("verdict.pc.explanation_lag",
+                 ["advice.run_during_lag", "advice.nearest_region", "advice.close_downloads_everywhere",
+                  "advice.wifi_try_cable", "advice.vpn_off"]),
+}
+
+
+@pytest.mark.parametrize("screen", SCREEN_STEPS)
+def test_what_dota_shows_fits_the_all_fine_verdict(net, screen):
+    results, _ = run(net)
+    explanation, steps = SCREEN_STEPS[screen]
+    verdict = decide(results, screen)
+    assert _keys(verdict) == (Side.PC, "verdict.pc.headline", explanation, steps)
+    assert verdict.headline.params == verdict.explanation.params == {}
+    if GC_FIRST in steps:
+        _assert_gc_tip_nests_steamstat(verdict.advice[steps.index(GC_FIRST)])
+    assert 3 <= len(verdict.advice) <= 6  # a verdict's advice is short enough to do
+
+
+def test_no_answer_is_the_verdict_it_always_was(net):
+    results, verdict = run(net)
+    assert _keys(verdict) == (Side.PC, "verdict.pc.headline", "verdict.pc.explanation", PC_ADVICE)
+    assert _keys(decide(results, None)) == _keys(verdict)
+    assert _keys(decide(results, screen=None)) == _keys(verdict)
+
+
+GC_SWITCHING = {"result": {"success": True, "active_version": 7001, "deploy_version": 7002}}
+PUBLIC_FIRST_HOP = next(hop for name, hop in FIRST_HOPS.items() if name != "private")
+EVIDENCE = {  # what the checks found, whatever the player says Dota shows: every rule above the last one
+    "not-connected (1a)": lambda net: _turn(net, {"internet": False, "gateway": None}),
+    "provider-down (1b)": lambda net: _turn(net, {"internet": False}),
+    "no-internet-router-silent (1c)": lambda net: _turn(net, {"internet": False, "router_ok": False}),
+    "dns (2)": lambda net: _turn(net, {"dns": False}),
+    "certificate (3)": lambda net: _turn(net, {"cert_ok": False}),
+    "valve-503 (4)": lambda net: net.http.update({checks.CM_LIST_URL: 503}),
+    "gc-down (4)": lambda net: net.http.update({checks.GC_VERSION_URL: {"result": {"success": False}}}),
+    "steam-unreachable (5)": lambda net: _turn(net, {"tcp_ok": False}),
+    "login-servers-refused (6)": lambda net: _turn(net, {"refused_hosts": set(CM_HOSTS[:-1])}),
+    "relays-routing (7)": lambda net: _turn(net, {"relays_ok": False}),
+    "home-network (8a)": lambda net: _turn(net, {"loss_every": 3, "router_loss_every": 4}),
+    "first-hop (8b)": lambda net: _turn(net, {"loss_every": 3, "router_loss_every": 4, "gateway": PUBLIC_FIRST_HOP}),
+    "relays-lossy-past-the-router (8c)": lambda net: _turn(net, {"loss_every": 3}),
+    "relays-slow-past-the-router (8c)": lambda net: _turn(net, {"relay_extra_ms": 140.0}),
+    "relays-lossy-the-router-cant-tell (8d)": lambda net: _turn(net, {"loss_every": 3, "router_ok": False}),
+    "client-outdated (9)": lambda net: _client(net, 7000),
+    "gc-updating (10)": lambda net: net.http.update({checks.GC_VERSION_URL: GC_SWITCHING}),
+    "router-uneven (11)": lambda net: _turn(net, {"router_loss_every": 4}),  # keeps its own text for every screen
+}
+
+
+@pytest.mark.parametrize("screen", SCREEN_STEPS)
+@pytest.mark.parametrize("breaks", EVIDENCE.values(), ids=EVIDENCE.keys())
+def test_what_dota_shows_never_overrides_what_the_checks_found(net, breaks, screen):
+    breaks(net)
+    results, verdict = run(net)
+    assert verdict.headline.key != "verdict.pc.headline"  # the case is a real finding, not the all-fine rule 12
+    assert _keys(decide(results, screen)) == _keys(verdict)
+
+
+@pytest.mark.parametrize("screen", SCREEN_STEPS)
+@pytest.mark.parametrize(("breaks", "gc", "last"), PC_EXTRAS.values(), ids=PC_EXTRAS.keys())
+def test_what_dota_shows_keeps_the_notes_for_what_wasnt_checked(net, breaks, gc, last, screen):
+    breaks(net)
+    results, _ = run(net)
+    explanation, steps = SCREEN_STEPS[screen]
+    verdict = decide(results, screen)
+    if screen == Screen.LAG and last:  # no relay was measured: ping, loss and jitter aren't "normal", they're unknown
+        explanation = "verdict.pc.explanation_lag_unmeasured"
+    assert _keys(verdict) == (
+        Side.PC, "verdict.pc.headline", explanation, [gc if step == GC_FIRST else step for step in steps] + last
+    )
+
+
+@pytest.mark.parametrize("screen", SCREEN_STEPS)
+def test_the_screens_verdicts_are_texts_a_language_switch_can_show_again(net, screen):
+    results, _ = run(net)
+    verdict = decide(results, screen)
+    assert all(type(text) is Msg for text in (verdict.headline, verdict.explanation, *verdict.advice))
+    assert build_report(results, verdict).count(render(verdict.explanation)) == 1

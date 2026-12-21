@@ -32,7 +32,7 @@ src/wholagged/
                    the GC check runs it in a daemon thread under a deadline (checks.start_client_read)
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)
   report.py    plain-text report
-  models.py    CheckResult, Verdict, Status, Side
+  models.py    CheckResult, Verdict, Status, Side, Screen (what the player says Dota shows)
   gui.py       PySide6 window, design tokens, CheckWorker (QThread), the language switcher (retranslate())
   i18n.py      t(key, **params), get_language() / set_language() (lookup: language → en → key); Msg (a str that
                keeps key + params, for results and verdicts), render(); system_language(), set once by main()
@@ -57,9 +57,8 @@ web/           the website on Cloudflare (static assets only): public/ (privacy 
 TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md + README.hy.md + README.ru.md
 ```
 
-- `run_checks()` runs `CHECKS` in order and returns `{key: CheckResult}`; checks with several targets
-  fan out with `checks.parallel()`.
-- `decide(results)` → `Verdict`; `build_report(results, verdict)` → the text the user copies.
+- `run_checks()` runs `CHECKS` in order → `{key: CheckResult}`; multi-target checks use `checks.parallel()`.
+- `decide(results, screen=None)` → `Verdict`; `build_report(results, verdict)` → the text the user copies.
 - The window runs the same flow in `CheckWorker` and updates its rows through Qt signals; `--cli` prints
   it without Qt.
 - Qt lives only in `gui.py`: every other module must run without Qt, so `--cli` works without PySide6.

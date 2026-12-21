@@ -1538,6 +1538,11 @@ RUN_EN = {
     "verdict.jittery.explanation": "Jitter is {jitter}: in a game that feels like rubber-banding.",
     "verdict.pc.headline": "Your network is fine up to Valve",
     "verdict.pc.explanation": "Everything answers: a GC hang is most often Valve's; green on steamstat.us? Then the PC.",
+    # The same verdict for what the player says Dota shows (WL-148).
+    "verdict.pc.explanation_searching": "Dota hasn't reached its GC through Steam yet: Valve's GC, or a stuck Steam.",
+    "verdict.pc.explanation_logging_in": "Dota reached the GC and waits for the login: most often Valve's side.",
+    "verdict.pc.explanation_lag": "Ping, loss and jitter were normal; a lag can be a short burst the check missed.",
+    "verdict.pc.explanation_lag_unmeasured": "The relays weren't measured; a lag can be a short burst the check missed.",
     # Valve is switching the GC to another version (WL-145).
     "verdict.gc_updating.headline": "Valve is updating the Dota GC right now",
     "verdict.gc_updating.explanation": "Steam answers, but the GC is changing versions: logins can hang meanwhile.",
@@ -1596,6 +1601,8 @@ RUN_EN = {
     "advice.verify_files": "Steam → Dota 2 → Properties → Installed Files → Verify integrity of game files",
     "advice.clear_launch_options": "Dota 2 → Properties → clear the Launch options",
     "advice.vpn_off": "Turn off the VPN if it's on",
+    "advice.steam_online": "Make sure Steam itself is online and signed in",
+    "advice.run_during_lag": "Run the check again while the lag is on",
     "advice.gc_unchecked": "The GC couldn't be checked directly: {steamstat}",
     "advice.gc_steamstat_first": "{steamstat}; not green there? It's Valve's GC: just wait",
     "advice.relays_icmp_blocked": "Relay ping wasn't checked (ICMP is blocked): packet loss unknown",
@@ -2309,6 +2316,7 @@ class VerdictCase:
     problem: str | None = None
     headline: str = "headline"  # the last part of the headline's and the explanation's keys: a first hop has its own
     explanation: str = "explanation"
+    screen: models.Screen | None = None  # what the player says Dota shows (WL-148): only the last rule reads it
 
 
 VERDICT_CASES = {
@@ -2462,6 +2470,73 @@ VERDICT_CASES = {
         ],
     ),
     "all-ok": VerdictCase(lambda net: None, Side.PC, "pc", [GC_FIRST, *PC_ADVICE], [*PC_EN, GC_FIRST_EN, *PC_ADVICE_EN]),
+    # --- the same verdict for what the player says Dota shows (WL-148) ---
+    "screen-searching": VerdictCase(
+        lambda net: None,
+        Side.PC,
+        "pc",
+        ["advice.steam_online", GC_FIRST, "advice.steam_restart", "advice.verify_files", "advice.firewall_allow",
+         "advice.vpn_off"],
+        [
+            PC_EN[0],
+            RUN_EN["verdict.pc.explanation_searching"],
+            RUN_EN["advice.steam_online"],
+            GC_FIRST_EN,
+            PC_ADVICE_EN[0],
+            PC_ADVICE_EN[1],
+            PC_ADVICE_EN[3],
+            PC_ADVICE_EN[4],
+        ],
+        explanation="explanation_searching",
+        screen=models.Screen.SEARCHING,
+    ),
+    "screen-logging-in": VerdictCase(
+        lambda net: None,
+        Side.PC,
+        "pc",
+        [GC_FIRST, "advice.steam_restart", "advice.verify_files", "advice.vpn_off"],
+        [PC_EN[0], RUN_EN["verdict.pc.explanation_logging_in"], GC_FIRST_EN, PC_ADVICE_EN[0], PC_ADVICE_EN[1],
+         PC_ADVICE_EN[4]],
+        explanation="explanation_logging_in",
+        screen=models.Screen.LOGGING_IN,
+    ),
+    "screen-lag": VerdictCase(
+        lambda net: None,
+        Side.PC,
+        "pc",
+        ["advice.run_during_lag", "advice.nearest_region", "advice.close_downloads_everywhere", "advice.wifi_try_cable",
+         "advice.vpn_off"],
+        [
+            PC_EN[0],
+            RUN_EN["verdict.pc.explanation_lag"],
+            RUN_EN["advice.run_during_lag"],
+            RUN_EN["advice.nearest_region"],
+            CLOSE_EVERYWHERE_EN,
+            WIFI_EN,
+            VPN_OFF_EN,
+        ],
+        explanation="explanation_lag",
+        screen=models.Screen.LAG,
+    ),
+    "screen-lag-relays-unmeasured": VerdictCase(  # ping, loss and jitter aren't "normal" when nothing measured them
+        _all(_set("relays_ok", False), _set("control_ok", False)),
+        Side.PC,
+        "pc",
+        ["advice.run_during_lag", "advice.nearest_region", "advice.close_downloads_everywhere", "advice.wifi_try_cable",
+         "advice.vpn_off", "advice.relays_icmp_blocked"],
+        [
+            PC_EN[0],
+            RUN_EN["verdict.pc.explanation_lag_unmeasured"],
+            RUN_EN["advice.run_during_lag"],
+            RUN_EN["advice.nearest_region"],
+            CLOSE_EVERYWHERE_EN,
+            WIFI_EN,
+            VPN_OFF_EN,
+            "Relay ping wasn't checked (ICMP is blocked): packet loss unknown",
+        ],
+        explanation="explanation_lag_unmeasured",
+        screen=models.Screen.LAG,
+    ),
     "gc-unchecked": VerdictCase(
         _answer(checks.GC_VERSION_URL, 404),
         Side.PC,
@@ -2653,7 +2728,7 @@ def _run(net, case: VerdictCase) -> dict[str, models.CheckResult]:
 def _decide(monkeypatch, case: VerdictCase, results: dict[str, models.CheckResult]) -> models.Verdict:
     with monkeypatch.context() as patch:  # only decide() sees the case's platform; the checks run on the real one
         patch.setattr(sys, "platform", case.platform)
-        return verdict.decide(results)
+        return verdict.decide(results, case.screen)
 
 
 def _verdict_texts(made: models.Verdict) -> list[str]:

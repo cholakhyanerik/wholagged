@@ -12,7 +12,7 @@ import sys
 
 from .checks import GATEWAY_PINGS, fmt_ms
 from .i18n import Msg
-from .models import CheckResult, Side, Status, Verdict
+from .models import CheckResult, Screen, Side, Status, Verdict
 
 # A clean router clears the home network of the relays' packet loss only when a loss that big would almost surely
 # have shown in its pings: the chance of all of them coming back anyway must be this small or less. At the relays'
@@ -20,7 +20,11 @@ from .models import CheckResult, Side, Status, Verdict
 CLEAN_ROUTER_MAX_CHANCE = 0.1
 
 
-def decide(results: dict[str, CheckResult]) -> Verdict:
+def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Verdict:
+    """The verdict for a run. `screen` is what the player says Dota shows (WL-148): only the last rule, where no check
+    found a problem, reads it, so it can fit that rule's text and first steps to the moment, but never override what
+    the checks found."""
+
     def status(key: str) -> Status:
         res = results.get(key)
         return res.status if res else Status.SKIP
@@ -201,9 +205,10 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
 
     # 11 and 12. Everything past the router answers. Valve's GC can still refuse logins (overloaded or restarting)
     # while it answers the Web API, and that can't be seen from outside: steamstat.us comes first.
+    gc_note = (Msg("advice.gc_unchecked", steamstat=steamstat) if status("dota_gc") == Status.SKIP
+               else Msg("advice.gc_steamstat_first", steamstat=steamstat))
     advice = [
-        Msg("advice.gc_unchecked", steamstat=steamstat) if status("dota_gc") == Status.SKIP
-        else Msg("advice.gc_steamstat_first", steamstat=steamstat),
+        gc_note,
         Msg("advice.steam_restart"),
         Msg("advice.verify_files"),
         Msg("advice.clear_launch_options"),
@@ -222,7 +227,26 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
         return Verdict(Side.PC, Msg("verdict.router_uneven.headline_first_hop"),
                        Msg("verdict.router_uneven.explanation_first_hop"), advice)
 
-    # 12. Everything answers.
+    # 12. Everything answers. What Dota shows (`screen`, if the player said) points at different places, so it picks
+    # the explanation and the first steps; the headline stays, since the checks found the network fine either way.
+    if screen == Screen.SEARCHING:
+        # No GC session yet: it runs through Steam, so Steam comes first; the firewall and a VPN can block it.
+        advice = [Msg("advice.steam_online"), gc_note, Msg("advice.steam_restart"), Msg("advice.verify_files"),
+                  Msg("advice.firewall_allow"), Msg("advice.vpn_off"), *relays_note]
+        return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg("verdict.pc.explanation_searching"), advice)
+    if screen == Screen.LOGGING_IN:
+        # Connected, so a firewall isn't it: the GC's side first, then a Steam that has to start again.
+        advice = [gc_note, Msg("advice.steam_restart"), Msg("advice.verify_files"), Msg("advice.vpn_off"),
+                  *relays_note]
+        return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg("verdict.pc.explanation_logging_in"), advice)
+    if screen == Screen.LAG:
+        # A lag isn't a stuck login: no GC note. The check is one 10-20 s sample, so it is run again during the lag.
+        advice = [Msg("advice.run_during_lag"), Msg("advice.nearest_region"), Msg("advice.close_downloads_everywhere"),
+                  Msg("advice.wifi_try_cable"), Msg("advice.vpn_off"), *relays_note]
+        # Ping, loss and jitter are only "normal" when the relays were measured.
+        explanation = (Msg("verdict.pc.explanation_lag_unmeasured") if status("relays") == Status.SKIP
+                       else Msg("verdict.pc.explanation_lag"))
+        return Verdict(Side.PC, Msg("verdict.pc.headline"), explanation, advice)
     return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg("verdict.pc.explanation"), advice)
 
 

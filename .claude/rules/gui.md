@@ -26,7 +26,7 @@ paths:
 - ՀԱՅ / РУС / ENG in the header: checkable `lang` buttons in an exclusive `QButtonGroup`, named from
   `locales.LANGUAGE_LABELS` (accessible name and tooltip `LANGUAGE_NAMES`). `switch_language()` →
   `set_language()` → `retranslate()`; the checks go on.
-- One place sets each text: `retranslate()` of `MainWindow`, `CheckRow`, `MetricTile` and `VerdictCard`, and
+- One place sets each text: `retranslate()` of `MainWindow`, `HeroCard`, `CheckRow`, `MetricTile` and `VerdictCard`, and
   `show_marks()` of the ring and the route, called from `_show_run_state()`. Widgets are made empty, and the normal
   flow (`set_pending()`, `set_running()`, `set_result()`, `show_verdict()`, `_show_run_state()`) calls the same code.
   A new label is set in `retranslate()`, never once in `__init__`, or it stays in the old language after a switch.
@@ -93,7 +93,16 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 - `Backdrop`: the background, drawn once per size into a pixmap; `resizeEvent` drops it, a screen with another scale too.
 - `TopBar`: icon 26, name, version pill, then the languages as one segmented control (36 high, buttons 28).
 - `HeroCard`: glass at 3 % with wine 38 % from the top left (135°) and accent 20 % behind the ring; pill `DOTA 2` (the
-  game selector's future place, WL-62), question (at most 480 wide), main button, `status_lbl` (blue during a run).
+  game selector's future place, WL-62), question (at most 480 wide), the answer row, main button, `status_lbl` (blue
+  during a run). Minimum height 276: the Armenian question takes three lines.
+  - The answer row (WL-148): a muted, wrapping title (`gui.screen.title`) and a 36 high `ghost` button that shows the
+    chosen answer with a `down` arrow icon; a click pops a `QMenu` of the four answers (`SCREENS`, checkable, exclusive)
+    under it, left to right (the button's arrow after its text makes the button right-to-left, which a menu would inherit).
+    The title wraps instead of widening the card. `HeroCard.answer` is the state (`None` = not sure; never saved; not
+    `screen`, which is Qt's `QWidget.screen()`); `MainWindow.start()` copies it to the worker and locks the button until
+    `_on_all_done()`, and `_on_screen()` makes the verdict again from `self.results` when an answer is picked after a run. The button comes before the main button
+    in the tab order, which keeps the first focus. Its texts are `t(f"gui.screen.{screen or 'none'}")`: a run-time key, so
+    `test_gui.py` checks the catalogues.
 - `ProgressRing` 128 × 128: radius 52, width 10, an arc per check clockwise from 12 o'clock, 12° between the arcs' ends
   (round caps take most of it). Arc = `MARK_COLORS`; running has a halo; waiting white 10 % on a full circle of white 7 %.
   In the middle "N/7" and below it, 8 pt, `status.running` during a run, `gui.ready` after, nothing before.

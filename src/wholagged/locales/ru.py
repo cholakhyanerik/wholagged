@@ -230,6 +230,34 @@ MESSAGES: dict[str, str] = {
         "или перезапускается, особенно после патча, а снаружи всё выглядит нормально. Если на steamstat.us "
         "GC горит зелёным, а проблема не уходит, она, скорее всего, на твоём компьютере или в клиенте Steam."
     ),
+    # The same verdict when the player said what Dota shows (the window's optional choice, `models.Screen`): only the
+    # explanation differs, as the checks found the network fine either way. They never promise that the GC is at
+    # fault: from outside it can't be seen.
+    "verdict.pc.explanation_searching": (
+        "Интернет, DNS и серверы Steam отвечают. «Searching…» и «Connecting…» означают, что Dota ещё не "
+        "подключилась к своему Game Coordinator через Steam. Чаще всего дело в самом GC у Valve (он перегружен "
+        "или перезапускается, особенно после патча), а снаружи всё выглядит нормально; на втором месте — клиент "
+        "Steam на этом компьютере, который завис или не в сети."
+    ),
+    "verdict.pc.explanation_logging_in": (
+        "Интернет, DNS и серверы Steam отвечают. «Connected…; logging in…» означает, что Dota подключилась к "
+        "Game Coordinator и ждёт, пока он примет вход. Чаще всего это ожидание на стороне Valve: GC, который "
+        "перегружен или перезапускается, отклоняет вход, особенно после патча, а снаружи всё выглядит нормально. "
+        "Если на steamstat.us GC горит зелёным, а проблема не уходит, дело, скорее всего, в клиенте Steam или в "
+        "устаревшей Dota на этом компьютере."
+    ),
+    "verdict.pc.explanation_lag": (
+        "Интернет, DNS, Steam и игровая сеть Valve ответили нормально, а пинг, потери пакетов и джиттер до "
+        "релей-серверов Valve были в порядке. Лаг в матче может приходить короткими всплесками, которые "
+        "проверка на 10–20 секунд не ловит, и дело не всегда в сети: похожий лаг дают загруженный компьютер, "
+        "другие устройства в твоём Wi-Fi или далёкий сервер матча."
+    ),
+    "verdict.pc.explanation_lag_unmeasured": (
+        "Интернет, DNS и Steam ответили нормально, но релей-серверы Valve не проверялись, поэтому пинг, потери "
+        "пакетов и джиттер неизвестны. Лаг в матче может приходить короткими всплесками, которые проверка на "
+        "10–20 секунд не ловит, и дело не всегда в сети: похожий лаг дают загруженный компьютер, другие "
+        "устройства в твоём Wi-Fi или далёкий сервер матча."
+    ),
     # Only the home network check warns; everything past it answers.
     "verdict.router_uneven.headline": "Valve отвечает нормально, нестабильно отвечал только твой роутер",
     "verdict.router_uneven.headline_first_hop": "Valve отвечает нормально, нестабильно отвечал только первый узел",
@@ -316,6 +344,13 @@ MESSAGES: dict[str, str] = {
     "advice.verify_files": "Dota 2 → Свойства → Установленные файлы → Проверить целостность файлов игры",
     "advice.clear_launch_options": "Dota 2 → Свойства → очисти «Параметры запуска»",
     "advice.vpn_off": "Отключи VPN, если он включён",
+    "advice.steam_online": (
+        "Убедись, что сам Steam в сети и ты вошёл в аккаунт: Dota связывается с Game Coordinator через него"
+    ),
+    "advice.run_during_lag": (
+        "Запусти проверку снова прямо во время лага (сверни игру через Alt+Tab): короткий всплеск может "
+        "закончиться к следующей проверке"
+    ),
     "advice.gc_unchecked": "Напрямую проверить GC не удалось. {steamstat}",
     "advice.gc_steamstat_first": "{steamstat}; если там не горит зелёным, проблема в GC у Valve — просто подожди",
     "advice.relays_icmp_blocked": (
@@ -352,6 +387,15 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Копировать отчёт",
     "gui.copied": "Скопировано",
     "gui.outage_reports": "Жалобы игроков",
+    # The optional question above the main button: what Dota shows (`models.Screen`; gui.screen.none = no answer).
+    # gui.screen.title is the small label left of the dropdown button, which shows the chosen option. It is for this
+    # window only: nothing is saved or sent. Dota's own messages are quoted in English in every language, so
+    # gui.screen.searching and .logging_in are the same string in hy, ru and en.
+    "gui.screen.title": "Что показывает Dota?",
+    "gui.screen.none": "Не знаю",
+    "gui.screen.searching": '"Searching…" / "Connecting…"',
+    "gui.screen.logging_in": '"Connected…; logging in…"',
+    "gui.screen.lag": "Лаг в матче",
     # The window's cards: their titles, the short labels under the nodes of the "where the problem is" diagram
     # (gui.zone.*) and the captions of the small metric tiles (gui.metric.*). gui.verdict_placeholder fills the
     # verdict card before the first check and quotes gui.run exactly; the code shows gui.outcomes in capitals,

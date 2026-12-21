@@ -32,6 +32,9 @@ macOS and Linux support is in progress.
   - four numbers: ping to your router, ping to Valve, packet loss and jitter;
   - *Where the problem is*: the path from your PC to Valve with the problem spot lit up.
 - **Your Wi-Fi or your provider?** Pings to your router show whether lag starts at home or past it.
+- **Say what Dota shows (optional).** Above *Start check*, pick "Searching…" / "Connecting…", "Connected…; logging
+  in…" or "Lag in a match". When every check passes, the explanation and the first steps fit that screen; it is
+  never saved or sent, and it never overrules what the checks found.
 - **A report you can copy.** *Copy report* puts all results on the clipboard as plain text, headed by the
   app name and version: evidence for your provider's support team.
 - **No admin rights needed.** Ping uses the Windows `IcmpSendEcho` API directly:
@@ -190,7 +193,9 @@ The rules in [`verdict.py`](src/wholagged/verdict.py) are checked from top to bo
     advice starts with the Wi-Fi tip
 12. Everything passes → **the network is fine**. A Game Coordinator that still hangs is most often Valve's
     (overloaded or restarting, which can't be seen from outside), so the advice starts with steamstat.us; if
-    it's green there, the PC or the Steam client
+    it's green there, the PC or the Steam client. If you said what Dota shows, only this verdict's explanation
+    and steps follow it: "Searching…" / "Connecting…" starts with Steam being online, "Connected…; logging in…"
+    keeps steamstat.us first, and a lag starts with running the check again while it happens
 
 Each verdict comes with practical advice, for example:
 

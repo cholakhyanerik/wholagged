@@ -34,6 +34,15 @@ class Side(StrEnum):
     UNCLEAR = "unclear"
 
 
+class Screen(StrEnum):
+    """What Dota shows when it is stuck: the player's own optional answer (WL-148), which the window can't see.
+    Only `verdict.decide()` reads it, and only when no check found a problem (its last rule)."""
+
+    SEARCHING = "searching"  # "Searching for…" or "Connecting to…" the Game Coordinator: no GC session yet
+    LOGGING_IN = "logging_in"  # "Connected to…; logging in…": the GC answers but doesn't accept the login
+    LAG = "lag"  # a match that lags, which isn't a stuck screen
+
+
 @dataclass
 class Verdict:
     # headline, explanation and advice are `i18n.Msg` made by `verdict.decide()`, like CheckResult's texts.
