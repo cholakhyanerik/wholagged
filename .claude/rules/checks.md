@@ -58,7 +58,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 
 ## The installed Dota client (`dota_install.py`)
 - `client_version()` gives `ClientVersion` from `game/dota/steam.inf` as an int, or None. It only reads files and never
-  raises. Nothing calls it until WL-155, whose release changes the privacy policy (it says the app reads no files).
+  raises. The GC check calls it (WL-155) through `start_client_read()`, and the privacy policy says what is read: a new
+  kind of file read goes into the policy (all three languages, a new date) in the same task.
 - The way there: Steam's folder (`steam_roots()`: the registry's `SteamPath`, then Program Files, read from
   `os.environ`, whose lookups ignore case on Windows; a dict of the environment would not), then
   `steamapps/libraryfolders.vdf`, then `appmanifest_570.acf`'s `installdir` (a plain folder name only), then `steam.inf`.
@@ -80,10 +81,14 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
     swapped for a FIFO or a pipe in between is refused before a read could block; under a size cap; UTF-8.
   - Not modelled: a network mount on Linux or macOS (`/mnt/nas`): the user's own storage, read as Steam reads it; and a
     symbolic link to a share (needs admin or Developer Mode; Windows refuses junctions to remote paths). So the caller
-    must bound the time: WL-155 runs it in a thread of its own with a deadline, never in `parallel()`, whose pool waits.
+    must bound the time: `checks.start_client_read()` runs it in a daemon thread of its own and returns the function
+    that waits `CLIENT_READ_DEADLINE_S` (1.5 s, from the start) and gives None when there is no answer, never in
+    `parallel()`, whose pool waits. A stuck thread can't be stopped, so while one lives no second one starts
+    (`_last_client_read`; a window re-run every few seconds would pile them up on a dead mount): that run reads nothing.
 - `ClientVersion` is 1–9 ASCII digits above 0; the key is matched in ASCII only (`casefold()` reads `ſ` as `s`).
 - Any local user can edit Steam's files on Windows (`Users:(F)` on its folder), so the version is a hint: an outdated
-  client may advise, never override direct network evidence, and no path is ever shown.
+  client may advise, never override direct network evidence, and no path is ever shown (only the two version numbers,
+  as ints, in the row's summary and so in the report: the privacy policy says so).
 
 ## Home network check (`check_gateway`, key `gateway`)
 - First in `CHECKS` (nearest hop first), so it runs even when the internet check fails.
@@ -112,6 +117,18 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - 5xx or `success` ≠ true → FAIL `gc_down`; 4xx, bad JSON, a network error → SKIP `unknown`.
 - `deploy_version` ≠ `active_version` (both parsed by `_gc_number()`: positive, ASCII digits, ≤ 20 characters) → WARN
   `gc_updating`: Valve is switching the GC to another version (a rollback too). An odd value keeps the OK path.
+- The installed Dota older than `IGCVersion_570/GetClientVersion`'s `min_allowed_version` → WARN `client_outdated` (WL-155):
+  the GC refuses that client, and Dota hangs on "Logging in" until Steam updates it.
+  - Side by side in `check_dota_gc()`: the read of Steam's files (its own thread, started first), the
+    `GetServerVersion` request, and `_client_versions()`, which waits for the read and then asks `GetClientVersion`: the
+    check takes as long as the slowest, not their sum. Valve is asked only when the local version was read (no Dota, no
+    request), with `HTTP_TIMEOUT_S - CLIENT_READ_DEADLINE_S` as its timeout, so the pair never outlasts the old single
+    request's 8 s. A thread the OS can't start gives no answer too.
+  - Any failure of the second request, or an odd answer (`success` not true, `min_allowed_version` not a positive
+    number of at most 9 digits like `ClientVersion`), is None: nothing is claimed. A GC that doesn't answer
+    (`gc_down`, `unknown`) returns before the comparison.
+  - Both flags can hold (`gc_updating` too): the row's summary then tells `client_outdated`, the step that surely helps.
+  - Equal or newer is fine (a beta can be ahead). The numbers shown are the parsed ints, never a text from a file.
 - `check.dota_gc.note` goes under every status, and red and yellow rows open their details by themselves: it must read
   right under each, so it never describes a green row.
 - steamstat.us is only ever opened by the user: its data endpoint is not public and its owners ask apps not to use it.
@@ -135,9 +152,15 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - Keep the numbered rule comments in order and the README "How the verdict is decided" list in sync.
 - Each verdict has a side, a headline, an explanation and 3–6 advice items the user can do now (the PC
   verdicts add up to three notes to their five: the Wi-Fi tip, the GC and the relays).
-- The PC verdicts (rules 10 and 11) always start with a GC note after the Wi-Fi tip: `advice.gc_unchecked` when
+- The PC verdicts (rules 11 and 12) always start with a GC note after the Wi-Fi tip: `advice.gc_unchecked` when
   `dota_gc` is SKIP, else `advice.gc_steamstat_first`. A GC hang with everything green is most often Valve's.
-- `gc_updating` (rule 9) gives Valve's side only when every network rule above passed: direct evidence wins. Its
+- `client_outdated` (rule 9, Side.PC) comes after every network rule (direct evidence wins; the row still shows it) and
+  before `gc_updating`: restarting Steam is the sure step, waiting isn't. Its advice is `advice.client_update` (restart
+  Steam so it updates Dota), `advice.verify_files`, `advice.gc_steamstat_first` (the version is only a hint, and an
+  overloaded GC refuses logins too), the Wi-Fi tip for a warning home router, the relays' note. Its texts never call
+  the network fine and carry no params: the numbers are in the row. (Its chip and report side line still read "network
+  is fine" and "Valve's GC or your computer": WL-149.)
+- `gc_updating` (rule 10) gives Valve's side only when every network rule above passed: direct evidence wins. Its
   texts never call the network fine (the router may warn, the relays may be unmeasured: their note is added), nor
   promise there's nothing to fix: the version switch's meaning isn't confirmed live yet (DECISIONS 2026-12-20).
 - Its texts are `Msg` made in `decide()` (the worker thread), so the window's language switch can show a
@@ -162,7 +185,7 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - "Home network" is said only for a private next hop, and still names the provider's first hop: a cable
   straight from the provider can have a `10.x` next hop. Telling Wi-Fi from a cable would firm it up (WL-110).
 - The relays' explanation (with its numbers) goes into the new one as the nested `problem` param.
-- Only the router warns → rule 10, still Side.PC (routers often answer ping last), with its own headline so a
+- Only the router warns → rule 11, still Side.PC (routers often answer ping last), with its own headline so a
   yellow row never sits under "the network is fine".
 - `past_router` advice starts with closing downloads at home (a full line looks like the provider's fault),
   then the cable test (10 clean pings can still hide some Wi-Fi loss), then the hotspot and the report.

@@ -73,8 +73,10 @@ MESSAGES: dict[str, str] = {
     "check.steam_cm.web_ok": "Steam web servers are reachable ({ok}/{total}, median {ms})",
     "check.steam_cm.partial": "Only some servers are reachable ({ok}/{total})",
     # Dota 2 Game Coordinator. {version} is Valve's version number; in check.dota_gc.updating, {active} is the GC
-    # version running now and {deploy} the one Valve is switching to (version numbers, not counts). check.dota_gc.note
-    # is the detail line under every GC result. Dota's own messages ("Logging in…", "Reconnect") stay in English.
+    # version running now and {deploy} the one Valve is switching to; in check.dota_gc.client_outdated, {local} is the
+    # Dota version installed on this computer and {minimum} the oldest one the GC accepts (all version numbers, not
+    # counts). check.dota_gc.note is the detail line under every GC result. Dota's own messages ("Logging in…",
+    # "Reconnect") stay in English.
     "check.dota_gc.note": (
         "Checked indirectly, through Valve's Web API: even when the GC answers here, an overloaded or restarting "
         'GC can keep Dota on "Logging in…". To be sure, look at steamstat.us'
@@ -86,6 +88,10 @@ MESSAGES: dict[str, str] = {
     "check.dota_gc.ok_version": "The Dota GC is answering ({ms}, version {version})",
     "check.dota_gc.updating": (
         "Valve is switching the GC to another version ({active} → {deploy}, {ms}): logins may hang until it's done"
+    ),
+    "check.dota_gc.client_outdated": (
+        "The Dota on this computer (version {local}) is older than the GC accepts (version {minimum}): logins fail "
+        "until Steam updates it"
     ),
     # Valve's game network (relays). {pop} is a relay site's name from Valve ("Frankfurt"); {loss} is a
     # percentage, keep its ":.0f" (no decimals); {avg} and {jitter} are formatted like {ms}, or "—".
@@ -200,6 +206,14 @@ MESSAGES: dict[str, str] = {
         "Steam answers, but Valve is switching the GC to another version. While it restarts, Dota can hang on "
         '"Logging in…" and matches can drop to "Reconnect"; it usually passes on its own within minutes.'
     ),
+    # No network rule above matched, but the Dota installed on this computer is older than the GC accepts
+    # (`client_outdated`). It never says the network is fine: the router may warn, the relays may be unmeasured.
+    "verdict.client_outdated.headline": "Your Dota is older than Valve's servers accept",
+    "verdict.client_outdated.explanation": (
+        "Steam and Valve's servers answer, but the Game Coordinator only lets in a newer Dota than the one installed "
+        'on this computer. It refuses the login, so Dota hangs on "Logging in…" until the game is updated. This '
+        "usually happens right after a patch."
+    ),
     # Everything answers. A GC hang is then most often Valve's GC (overloaded or restarting), which looks fine
     # from outside, so these texts never blame the computer alone.
     "verdict.pc.headline": "Your network is fine all the way to Valve",
@@ -281,6 +295,10 @@ MESSAGES: dict[str, str] = {
     ),
     "advice.network_hog": "Check whether someone else is hogging the network",
     "advice.steam_restart": "Quit Steam completely (Steam → Exit) and open it again",
+    "advice.client_update": (
+        "Quit Steam completely (Steam → Exit) and open it again: it updates Dota by itself. Wait for the update to "
+        "finish, then start the game"
+    ),
     "advice.verify_files": "Dota 2 → Properties → Installed Files → Verify integrity of game files",
     "advice.clear_launch_options": "Dota 2 → Properties → clear the Launch Options",
     "advice.vpn_off": "Turn off your VPN if it's on",

@@ -3,6 +3,57 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-21
+
+- **An outdated Dota is a verdict rule of its own, rule 9, after every network rule and before the GC's version switch
+  (WL-155).** The card says "only advice": it must never override direct network evidence, since Steam's files are
+  the user's to edit. So rules 1-8 win (the row still goes yellow), and on a quiet network the verdict is `Side.PC`
+  with its own headline: adding one more tip to the "your network is fine" verdict would have kept a headline that
+  blames Valve's GC for what the player can fix. It sits before `gc_updating` because restarting Steam surely helps
+  and waiting doesn't; with both true the row says "outdated" and keeps both flags. The old rules 9-11 became 10-12
+  (README, `checks.md`, the tests' comments follow).
+- **The texts carry no numbers and never call the network fine.** The two versions are in the row (and so in the
+  report); the verdict's explanation says only what happens. The router may warn and the relays may be unmeasured
+  there, as under `gc_updating`, so the advice adds the Wi-Fi tip and the relays' note the same way.
+- **Valve's `GetClientVersion` is asked only when the local version was read.** With no Dota to compare, the request
+  is needless (rule 3). It still runs beside `GetServerVersion`, not after it: `_client_versions()` waits for the
+  read (milliseconds) and then asks, so the check takes as long as the slower request. The oldest version counts only
+  as a positive number of at most nine digits, like `ClientVersion`; anything else, a failed request included, claims
+  nothing. Equal or newer is fine (a beta can be ahead).
+- **The read of Steam's files runs in a daemon thread started first, with a 1.5 s deadline from the start, and no
+  second thread starts while one is stuck.** A thread can't be stopped, and a library on a dead network mount can
+  block a read for minutes; the window can re-run the checks every few seconds, so without that rule they would pile
+  up on the same mount. A run that finds one stuck reads nothing and asks Valve nothing. 1.5 s is far above the real
+  cost (a few small files, 1.6 ms on this PC, warm) and inside the run's 10-20 s.
+  - The `GetClientVersion` request gets `HTTP_TIMEOUT_S` minus that deadline (6.5 s), so the read and the request
+    together never outlast the old single request's 8 s (audit). A thread the OS can't start loses only the hint.
+  - That Valve is asked only when a Dota was found is a one-bit fact about the PC ("a readable Dota install exists")
+    that Valve could infer from the second request. It is accepted: the URL is constant, with no query, and Valve
+    already sees the first request from the same address. Asking always would add a needless request (rule 3).
+- **FakeNet's PC has a current Dota by default (7001, the version its GC accepts), not no Dota.** Every scenario then
+  exercises the new request and the comparison, and the rows keep their old texts, so no Store screenshot changed.
+  Tests never read the real Steam folder: `FakeNet.install` replaces `client_version`.
+- **The privacy policy says what is read, in the "stays on your computer" list,** not in the list of network requests:
+  Steam's folder (the registry on Windows), the library list, Dota's install record and version file; only the version
+  is used, shown (the row, the report) when Dota is out of date, and nothing is saved or sent. The report bullet names
+  the version number; the "does not do" list says "reads none of your own files except the Steam records named
+  above". No host was added: `GetClientVersion` is on `api.steampowered.com`. New date 21 December 2026.
+  - The security audit made two sentences smaller: "never opens a file on a network drive" is now Windows only
+    ("elsewhere it reads only where Steam itself keeps its games"), since a mount on Linux or macOS isn't detected
+    (2026-12-20); and "reads no files but the Steam records" became "none of your own files", since the app also reads
+    system certificates, the routing table and its own program files. The Store's "What's new" says the version number
+    is never sent, not that "nothing is sent" (the app sends its requests to Valve).
+  - Release order: the site is deployed and its live pages checked before the release is published, since the Store
+    text and the app point at the policy.
+- **The Store listing's description changed in the files, but isn't pasted into Partner Center in this task.** The
+  Game Coordinator line now says the version is read from Steam's files and never sent; every older claim in the
+  listing is still true (no data collected, nothing sent), and the privacy policy the Store links to is live as of the
+  deploy. WL-151 will send the description with a release; "What's new" goes out with this one by itself.
+- **No screenshot scenario for the outdated Dota.** The four scenarios stay as they are; the new texts appear in none
+  of them, which `test_store_listing.py` confirms.
+- **One release, 0.11.0, covers WL-154 and WL-155** (a new feature, so a minor bump). The `v0.10.5` tag stays without
+  a release, as WL-154 decided: its code did nothing alone.
+
 ## 2026-12-20
 
 - **WL-147 is split in two (WL-154, WL-155):** reading the local version across three platforms with its own safety

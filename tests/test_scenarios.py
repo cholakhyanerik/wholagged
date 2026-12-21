@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import subprocess
+import threading
+import time
+import types
 
 import pytest
 
@@ -493,7 +496,7 @@ def test_relays_skipped_for_a_bad_list_do_not_blame_icmp(net, answer):
     assert results["relays"].status == Status.SKIP
     assert "icmp_blocked" not in results["relays"].data
     assert {r.status for k, r in results.items() if k != "relays"} == {Status.OK}
-    assert verdict.side == Side.PC  # rule 11: everything else answers
+    assert verdict.side == Side.PC  # rule 12: everything else answers
     last = verdict.advice[-1]
     assert type(last) is Msg
     assert last.key == "advice.relays_unchecked"
@@ -772,7 +775,7 @@ ROUTER_WARNINGS = {
 
 @pytest.mark.parametrize(("flag", "knobs"), ROUTER_WARNINGS.items(), ids=ROUTER_WARNINGS.keys())
 def test_router_warning_alone_still_points_to_the_pc(net, flag, knobs):
-    # Rule 10 (WL-52): nothing past the router suffered, so it is still the PC, but the verdict names the yellow row.
+    # Rule 11 (WL-52): nothing past the router suffered, so it is still the PC, but the verdict names the yellow row.
     for name, value in knobs.items():
         setattr(net, name, value)
     results, verdict = run(net)
@@ -1037,7 +1040,7 @@ PAST_ROUTER_ADVICE = {  # rule 8c: a nearer region comes second only when the pi
 }
 PC_STEPS = ["advice.steam_restart", "advice.verify_files", "advice.clear_launch_options", "advice.firewall_allow",
             "advice.vpn_off"]
-# The PC verdicts (rules 10 and 11) start with the GC: it answering the Web API doesn't prove it lets players log in.
+# The PC verdicts (rules 11 and 12) start with the GC: it answering the Web API doesn't prove it lets players log in.
 GC_FIRST = "advice.gc_steamstat_first"
 PC_ADVICE = [GC_FIRST, *PC_STEPS]
 ONE_LOST_REPLY = [*[ROUTER_MS] * 9, None]  # OK and not lossy, but 10 % loss: not proof of a clean home network
@@ -1327,7 +1330,7 @@ def test_relay_trouble_with_a_router_that_cant_tell_keeps_the_old_verdict(net, k
     assert verdict == decide(_without_router(results))  # the same verdict as without the row
 
 
-# 9. No network rule above matched, but Valve is switching the GC to another version (WL-145): its deployed version
+# 10. No network rule above matched, but Valve is switching the GC to another version (WL-145): its deployed version
 # differs from the one running, and while it restarts Dota can hang on "Logging in".
 
 # Restarting Steam stays as the step after waiting: the version switch's meaning isn't confirmed live yet.
@@ -1438,8 +1441,8 @@ ROUTER_STATES = {**{name: knobs for name, (knobs, _) in ROUTER_CANT_TELL.items()
 @pytest.mark.parametrize("knobs", ROUTER_STATES.values(), ids=ROUTER_STATES.keys())
 @pytest.mark.parametrize("hop", FIRST_HOPS)
 def test_gc_update_is_valves_side_whatever_the_router_says(net, knobs, hop):
-    # Not router_uneven (rule 10) under a warning router: nothing past it suffered, and the GC is switching. A warning
-    # home router adds rule 10's Wi-Fi tip; the verdict's texts never call the network fine (WL-145 review).
+    # Not router_uneven (rule 11) under a warning router: nothing past it suffered, and the GC is switching. A warning
+    # home router adds rule 11's Wi-Fi tip; the verdict's texts never call the network fine (WL-145 review).
     net.gateway = FIRST_HOPS[hop]
     _turn(net, knobs)
     _gc_updating(net)
@@ -1543,7 +1546,8 @@ EVERY_RULE_BEFORE_IT = {
 
 @pytest.mark.parametrize(("breaks", "side", "rule"), EVERY_RULE_BEFORE_IT.values(), ids=EVERY_RULE_BEFORE_IT.keys())
 def test_every_rule_before_the_gc_update_wins_over_it(net, breaks, side, rule):
-    # Rules 1-8 against a GC row that says "switching", even where FakeNet's GC couldn't have answered.
+    # Rules 1-8 against a GC row that says "switching", even where FakeNet's GC couldn't have answered. (Rule 9, an
+    # outdated Dota, comes before the switch, so it is tested on its own below.)
     updating = _updating_gc_row(net)
     breaks(net)
     results = run_checks()
@@ -1552,7 +1556,320 @@ def test_every_rule_before_the_gc_update_wins_over_it(net, breaks, side, rule):
     assert verdict == decide(results)  # the GC row changes nothing here
 
 
-# 10 and 11. Everything past the router answers, and the GC runs the version it deployed.
+# 9. No network rule above matched, but the Dota installed on this PC is older than the GC accepts (WL-155): the GC
+# refuses the login, and Dota hangs on "Logging in" until Steam updates it. The version comes from Steam's files, which
+# any local user may edit, so it is a hint: every network rule wins over it, and Valve's answers are never trusted to
+# accuse. FakeNet's PC has Dota 7001 installed, and the fake GC accepts 7001. (The tests sit after rule 10's, whose
+# helpers they share.)
+
+CLIENT_ADVICE = ["advice.client_update", "advice.verify_files", GC_FIRST]  # steamstat.us: the hint may be wrong
+CLIENT_OUTDATED_VERDICT = (
+    Side.PC, "verdict.client_outdated.headline", "verdict.client_outdated.explanation", CLIENT_ADVICE
+)
+
+
+def _client(net, installed, minimum=7001):
+    """The Dota installed on the PC, and the oldest one Valve's GC accepts."""
+    net.dota_client = installed
+    net.http[checks.GC_CLIENT_URL] = {"result": {"success": True, "min_allowed_version": minimum,
+                                                 "active_version": minimum}}
+
+
+def _outdated_gc_row(net):
+    """A `dota_gc` row that says "outdated", made on its own; FakeNet's PC and GC stay as they were."""
+    installed, answer = net.dota_client, net.http[checks.GC_CLIENT_URL]
+    _client(net, 7000)
+    row = checks.check_dota_gc(checks.Context())
+    net.dota_client, net.http[checks.GC_CLIENT_URL] = installed, answer
+    assert (row.status, row.data) == (Status.WARN, {"client_outdated": True})
+    return row
+
+
+def test_a_dota_older_than_the_gc_accepts_is_the_pcs_side(net):
+    _client(net, 7000)
+    results, verdict = run(net)
+    gc = results["dota_gc"]
+    assert gc.status == Status.WARN
+    assert gc.data == {"client_outdated": True}
+    assert gc.summary.key == "check.dota_gc.client_outdated"
+    assert gc.summary.params == {"local": 7000, "minimum": 7001}  # numbers, never Valve's or the file's text
+    assert [d.key for d in gc.details] == ["check.dota_gc.note"]
+    assert gc.latency_ms == 120.0
+    assert {r.status for k, r in results.items() if k != "dota_gc"} == {Status.OK}
+    assert _keys(verdict) == CLIENT_OUTDATED_VERDICT
+    assert verdict.headline.params == verdict.explanation.params == {}
+    assert verdict.advice[0].params == {}  # restart Steam: no steamstat phrase nested, it isn't about Valve's side
+    _assert_gc_tip_nests_steamstat(verdict.advice[2])  # the last step: steamstat.us, as a nested phrase
+
+
+@pytest.mark.parametrize("installed", [7001, 7002, 999_999_999], ids=["the same", "newer", "a beta far ahead"])
+def test_a_dota_as_new_as_the_gc_wants_is_fine(net, installed):
+    _client(net, installed)
+    results, verdict = run(net)
+    assert results["dota_gc"].status == Status.OK
+    assert results["dota_gc"].data == {}
+    assert _keys(verdict) == (Side.PC, "verdict.pc.headline", "verdict.pc.explanation", PC_ADVICE)
+
+
+def test_without_a_dota_to_compare_valve_is_not_asked_for_the_oldest_version(net):
+    net.dota_client = None  # no Dota installed, or its files can't be read
+    results, verdict = run(net)
+    assert checks.GC_CLIENT_URL not in net.requested  # a needless request otherwise
+    assert checks.GC_VERSION_URL in net.requested
+    assert results["dota_gc"].status == Status.OK
+    assert results["dota_gc"].data == {}
+    assert verdict.headline.key == "verdict.pc.headline"
+
+
+def test_with_a_dota_both_of_valves_answers_are_asked_for(net):
+    run(net)
+    assert {checks.GC_VERSION_URL, checks.GC_CLIENT_URL} <= set(net.requested)
+
+
+ODD_MINIMUMS = {
+    **{name: odd for name, odd in ODD_GC_VERSIONS.items() if odd is not MISSING},
+    "missing": MISSING,
+    "ten-digits": 10**9,  # a version has at most the digits the file's can have (nine)
+    "21-digits": 10**20,
+}
+
+
+@pytest.mark.parametrize("odd", ODD_MINIMUMS.values(), ids=ODD_MINIMUMS.keys())
+def test_an_odd_oldest_version_from_valve_accuses_nobody(net, odd):
+    result = {"success": True, "active_version": 7001}
+    if odd is not MISSING:
+        result["min_allowed_version"] = odd
+    net.dota_client = 7000
+    net.http[checks.GC_CLIENT_URL] = {"result": result}
+    results, verdict = run(net)
+    assert results["dota_gc"].status == Status.OK
+    assert results["dota_gc"].data == {}
+    assert _keys(verdict) == (Side.PC, "verdict.pc.headline", "verdict.pc.explanation", PC_ADVICE)
+
+
+def test_the_largest_oldest_version_still_counts(net):
+    _client(net, 7000, minimum=999_999_999)
+    assert run(net)[0]["dota_gc"].data == {"client_outdated": True}
+
+
+BAD_CLIENT_ANSWERS = {
+    "not-found": 404,
+    "server-error": 503,
+    "network-error": checks.HttpFailure("timed out"),
+    "a-list": [],
+    "a-string": "min_allowed_version",
+    "no-result": {},
+    "result-is-a-list": {"result": [7001]},
+    "unsuccessful": {"result": {"success": False, "min_allowed_version": 7001}},
+    "success-is-a-string": {"result": {"success": "true", "min_allowed_version": 7001}},
+    "no-success": {"result": {"min_allowed_version": 7001}},
+    "a-crash-in-the-request": RuntimeError("a bug"),  # the hint never costs the GC check its own answer
+}
+
+
+@pytest.mark.parametrize("answer", BAD_CLIENT_ANSWERS.values(), ids=BAD_CLIENT_ANSWERS.keys())
+def test_a_failed_or_odd_answer_to_the_client_version_request_changes_nothing(net, answer):
+    net.dota_client = 7000
+    net.http[checks.GC_CLIENT_URL] = answer
+    results, verdict = run(net)
+    assert checks.GC_CLIENT_URL in net.requested
+    assert results["dota_gc"].status == Status.OK
+    assert results["dota_gc"].data == {}
+    assert results["dota_gc"].summary.key == "check.dota_gc.ok_version"
+    assert _keys(verdict) == (Side.PC, "verdict.pc.headline", "verdict.pc.explanation", PC_ADVICE)
+
+
+@pytest.mark.parametrize("answer", [503, {"result": {"success": False}}, {"result": {}}, 404, {"nope": 1}],
+                         ids=["server-error", "success-false", "no-success", "not-found", "no-result"])
+def test_the_gc_not_answering_is_what_the_row_says_whatever_the_dota_version(net, answer):
+    net.dota_client = 7000  # outdated, but the GC itself didn't answer: nothing to compare, nothing to claim
+    net.http[checks.GC_VERSION_URL] = answer
+    gc = run(net)[0]["dota_gc"]
+    assert gc.status in (Status.FAIL, Status.SKIP)
+    assert "client_outdated" not in gc.data
+
+
+def test_an_outdated_dota_comes_before_the_gc_switching_versions(net):
+    _gc_updating(net)
+    _client(net, 7000)
+    results, verdict = run(net)
+    gc = results["dota_gc"]
+    assert gc.data == {"client_outdated": True, "gc_updating": True}  # both facts are in
+    assert gc.status == Status.WARN
+    assert gc.summary.key == "check.dota_gc.client_outdated"  # the row tells the step that surely helps
+    assert _keys(verdict) == CLIENT_OUTDATED_VERDICT
+
+
+@pytest.mark.parametrize("hop", FIRST_HOPS)
+def test_an_outdated_dota_with_a_warning_router_adds_the_wifi_tip_only_for_a_home_router(net, hop):
+    net.gateway = FIRST_HOPS[hop]
+    net.router_loss_every = 4
+    _client(net, 7000)
+    results, verdict = run(net)
+    assert results["gateway"].status == Status.WARN
+    cable = ["advice.wifi_try_cable"] if hop == "private" else []
+    assert _keys(verdict) == (*CLIENT_OUTDATED_VERDICT[:3], [*CLIENT_ADVICE, *cable])
+    if hop != "private":
+        _assert_verdict_hides(results, verdict, net.gateway)
+
+
+@pytest.mark.parametrize(("breaks", "note"), GC_UPDATE_RELAYS_UNCHECKED.values(), ids=GC_UPDATE_RELAYS_UNCHECKED.keys())
+def test_an_outdated_dota_with_unmeasured_relays_says_what_wasnt_checked(net, breaks, note):
+    breaks(net)
+    _client(net, 7000)
+    results, verdict = run(net)
+    assert results["relays"].status == Status.SKIP
+    assert _keys(verdict) == (*CLIENT_OUTDATED_VERDICT[:3], [*CLIENT_ADVICE, note])
+
+
+@pytest.mark.parametrize(("breaks", "side", "rule"), EVERY_RULE_BEFORE_IT.values(), ids=EVERY_RULE_BEFORE_IT.keys())
+def test_every_network_rule_wins_over_an_outdated_dota(net, breaks, side, rule):
+    # Rules 1-8: direct evidence. The row says "outdated" even where FakeNet's GC couldn't have answered.
+    outdated = _outdated_gc_row(net)
+    breaks(net)
+    results = run_checks()
+    verdict = decide({**results, "dota_gc": outdated})
+    assert (verdict.side, verdict.headline.key) == (side, f"verdict.{rule}.headline")
+    assert verdict == decide(results)  # the GC row changes nothing here
+
+
+@pytest.mark.parametrize("knobs", [{"internet": False}, {"internet": False, "router_ok": False}],
+                         ids=["router-answers", "router-silent"])
+def test_no_internet_never_asks_for_the_dota_version(net, knobs):
+    _turn(net, knobs)
+    _client(net, 7000)
+    results, _ = run(net)
+    assert results["dota_gc"].status == Status.SKIP  # the run stops at the internet check
+    assert results["dota_gc"].data == {}
+    assert checks.GC_CLIENT_URL not in net.requested
+
+
+def test_the_report_names_both_versions_and_nothing_about_the_files(net):
+    _client(net, 7000)
+    results, verdict = run(net)
+    report = build_report(results, verdict)
+    assert str(render(results["dota_gc"].summary)) in report
+    assert "7000" in report and "7001" in report
+    assert "steam.inf" not in report and "appmanifest" not in report and "libraryfolders" not in report
+
+
+# The read of Steam's files is bounded: a library on a dead network mount can block it for minutes.
+
+
+@pytest.fixture
+def reads(monkeypatch):
+    """`dota_install.client_version()` replaced by a function that waits for `release`; the calls are listed."""
+    state = types.SimpleNamespace(release=threading.Event(), calls=[], answer=7001)
+
+    def client_version(roots=None):
+        state.calls.append(threading.current_thread())
+        state.release.wait(5)
+        return state.answer
+
+    monkeypatch.setattr(checks.dota_install, "client_version", client_version)
+    monkeypatch.setattr(checks, "CLIENT_READ_DEADLINE_S", 0.05)
+    checks._last_client_read.clear()
+    yield state
+    state.release.set()  # a failed assert must not leave a thread stuck for the next test
+    for thread in list(checks._last_client_read):
+        thread.join(5)
+    checks._last_client_read.clear()
+
+
+def test_the_read_runs_in_a_daemon_thread_of_its_own_and_gives_its_answer(reads, monkeypatch):
+    reads.release.set()
+    monkeypatch.setattr(checks, "CLIENT_READ_DEADLINE_S", 5.0)  # a slow machine still gets its answer
+    assert checks.start_client_read()() == 7001
+    (thread,) = reads.calls
+    assert thread is not threading.current_thread()
+    assert thread.daemon  # a read stuck on a dead mount never keeps the program from exiting
+    assert thread.name == "dota-client-read"
+
+
+def test_a_stuck_read_gives_no_answer_at_the_deadline(reads):
+    started = time.monotonic()
+    assert checks.start_client_read()() is None
+    assert time.monotonic() - started < 2  # the 5 s the read waits are not waited for
+
+
+def test_waiting_again_after_the_deadline_does_not_wait_again(reads, monkeypatch):
+    monkeypatch.setattr(checks, "CLIENT_READ_DEADLINE_S", 0.5)
+    wait = checks.start_client_read()
+    time.sleep(0.6)  # past the deadline, the read still stuck
+    started = time.monotonic()
+    assert wait() is None
+    assert time.monotonic() - started < 0.3  # the deadline counts from the start: a fresh one would take 0.5 s
+
+
+def test_while_a_read_is_stuck_no_second_one_starts(reads, monkeypatch):
+    assert checks.start_client_read()() is None
+    assert checks.start_client_read()() is None  # same dead mount: no pile of threads, no wait
+    assert len(reads.calls) == 1
+    reads.release.set()
+    checks._last_client_read[0].join(5)
+    monkeypatch.setattr(checks, "CLIENT_READ_DEADLINE_S", 5.0)
+    assert checks.start_client_read()() == 7001  # the mount came back: the next run reads again
+    assert len(reads.calls) == 2
+
+
+def test_a_stuck_read_leaves_the_row_ok_and_skips_the_request_to_valve(net, reads):
+    results, verdict = run(net)
+    assert results["dota_gc"].status == Status.OK
+    assert results["dota_gc"].data == {}
+    assert checks.GC_CLIENT_URL not in net.requested  # nothing to compare with
+    assert verdict.headline.key == "verdict.pc.headline"
+
+
+def test_a_thread_that_cannot_start_loses_only_the_hint(net, reads, monkeypatch):
+    class Refusing(threading.Thread):
+        def start(self):  # the OS has no thread to give the read; the other threads (the pool's) start as usual
+            if self.name == "dota-client-read":
+                raise RuntimeError("can't start new thread")
+            super().start()
+
+    monkeypatch.setattr(threading, "Thread", Refusing)
+    results, verdict = run(net)
+    assert results["dota_gc"].status == Status.OK
+    assert results["dota_gc"].data == {}
+    assert checks._last_client_read == [] and reads.calls == []
+    assert checks.GC_CLIENT_URL not in net.requested  # nothing to compare with
+    assert verdict.headline.key == "verdict.pc.headline"
+
+
+def test_the_second_request_never_makes_the_check_slower_than_the_old_single_one(net):
+    run(net)
+    assert net.timeouts[checks.GC_VERSION_URL] == checks.HTTP_TIMEOUT_S
+    assert net.timeouts[checks.GC_CLIENT_URL] == checks.CLIENT_REQUEST_TIMEOUT_S
+    # The read may use up its deadline before this request starts: together they stay within the old timeout.
+    assert checks.CLIENT_READ_DEADLINE_S + checks.CLIENT_REQUEST_TIMEOUT_S <= checks.HTTP_TIMEOUT_S
+
+
+def test_the_read_and_the_two_requests_run_beside_each_other_not_one_after_another(net, monkeypatch):
+    # No timing: each part can only finish once the others have started, so run in turn (or with the read awaited
+    # before the requests) the check would wait for nothing, the barrier would break, and the row would be wrong.
+    server_asked = threading.Event()
+    both_asked = threading.Barrier(2, timeout=5)
+    ask = checks.http_get_json  # FakeNet's
+
+    def asked(url, timeout=0):
+        if url == checks.GC_VERSION_URL:
+            server_asked.set()
+        if url in (checks.GC_VERSION_URL, checks.GC_CLIENT_URL):
+            both_asked.wait()  # BrokenBarrierError when the other request never comes
+        return ask(url, timeout)
+
+    def read(roots=None):
+        assert server_asked.wait(5)  # the read ends only after the first request began
+        return 7000
+
+    monkeypatch.setattr(checks, "http_get_json", asked)
+    monkeypatch.setattr(checks.dota_install, "client_version", read)
+    results = run_checks()
+    assert results["dota_gc"].data == {"client_outdated": True}
+    assert results["dota_gc"].status == Status.WARN
+
+
+# 11 and 12. Everything past the router answers, and the GC runs the version it deployed.
 
 
 @pytest.mark.parametrize("flag", ROUTER_WARNINGS)

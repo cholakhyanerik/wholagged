@@ -18,7 +18,7 @@ or lags: *is it your internet, your provider, or Valve's servers?*
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.10.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **Status:** v0.11.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
 
@@ -28,7 +28,8 @@ src/wholagged/
   checks.py    the seven checks (CHECKS, the router first) + run_checks(); standard library only
   icmp.py      ping: IcmpSendEcho via ctypes on Windows, the `ping` command elsewhere
   gateway.py   default_gateway(): the router's IPv4 address from the routing table; sends nothing
-  dota_install.py  client_version(): the installed Dota's version from Steam's files; reads only, sends nothing
+  dota_install.py  client_version(): the installed Dota's version from Steam's files; reads only, sends nothing;
+                   the GC check runs it in a daemon thread under a deadline (checks.start_client_read)
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)
   report.py    plain-text report
   models.py    CheckResult, Verdict, Status, Side

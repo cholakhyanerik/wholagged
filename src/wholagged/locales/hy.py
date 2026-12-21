@@ -68,8 +68,10 @@ MESSAGES: dict[str, str] = {
     "check.steam_cm.web_ok": "Steam-ի web սերվերները հասանելի են ({ok}/{total}, մեդիան {ms})",
     "check.steam_cm.partial": "Հասանելի է միայն {ok}/{total} սերվեր",
     # Dota 2 Game Coordinator. {version} is Valve's version number; in check.dota_gc.updating, {active} is the GC
-    # version running now and {deploy} the one Valve is switching to (version numbers, not counts). check.dota_gc.note
-    # is the detail line under every GC result. Dota's own messages ("Logging in…", "Reconnect") stay in English.
+    # version running now and {deploy} the one Valve is switching to; in check.dota_gc.client_outdated, {local} is the
+    # Dota version installed on this computer and {minimum} the oldest one the GC accepts (all version numbers, not
+    # counts). check.dota_gc.note is the detail line under every GC result. Dota's own messages ("Logging in…",
+    # "Reconnect") stay in English.
     "check.dota_gc.note": (
         "Ստուգվում է անուղղակի՝ Valve-ի Web API-ի միջոցով. նույնիսկ եթե GC-ն այստեղ պատասխանում է, երբ այն "
         "ծանրաբեռնված է կամ վերագործարկվում է, Dota-ն կարող է անվերջ գրել «Logging in…»։ "
@@ -82,6 +84,10 @@ MESSAGES: dict[str, str] = {
     "check.dota_gc.ok_version": "Dota GC-ն պատասխանում է ({ms}, version {version})",
     "check.dota_gc.updating": (
         "Valve-ը փոխում է GC-ի version-ը ({active} → {deploy}, {ms}). մինչև ավարտը login-ը կարող է կախվել"
+    ),
+    "check.dota_gc.client_outdated": (
+        "Այս համակարգչում տեղադրված Dota-ն (version {local}) ավելի հին է, քան GC-ն ընդունում է (version {minimum}). "
+        "մինչև Steam-ը այն չթարմացնի, login-ը չի հաջողվի"
     ),
     # Valve's game network (relays). {pop} is a relay site's name from Valve ("Frankfurt"); {loss} is a
     # percentage, keep its ":.0f" (no decimals); {avg} and {jitter} are formatted like {ms}, or "—".
@@ -196,6 +202,14 @@ MESSAGES: dict[str, str] = {
         "Dota-ն կարող է անվերջ գրել «Logging in…», իսկ խաղի ընթացքում կարող է հայտնվել «Reconnect» կոճակը. "
         "սովորաբար դա մի քանի րոպեում ինքն իրեն անցնում է։"
     ),
+    # No network rule above matched, but the Dota installed on this computer is older than the GC accepts
+    # (`client_outdated`). It never says the network is fine: the router may warn, the relays may be unmeasured.
+    "verdict.client_outdated.headline": "Քո Dota-ն ավելի հին է, քան Valve-ի սերվերներն ընդունում են",
+    "verdict.client_outdated.explanation": (
+        "Steam-ը և Valve-ի սերվերները պատասխանում են, բայց Game Coordinator-ը ներս է թողնում միայն ավելի նոր "
+        "Dota, քան քո համակարգչում տեղադրվածը։ Այն մերժում է login-ը, ուստի Dota-ն անվերջ գրում է "
+        "«Logging in…», մինչև խաղը չթարմացվի։ Սովորաբար դա պատահում է հենց patch-ից հետո։"
+    ),
     # Everything answers. A GC hang is then most often Valve's GC (overloaded or restarting), which looks fine
     # from outside, so these texts never blame the computer alone.
     "verdict.pc.headline": "Քո ցանցը կարգին է մինչև հենց Valve-ը",
@@ -277,6 +291,10 @@ MESSAGES: dict[str, str] = {
     ),
     "advice.network_hog": "Ստուգիր՝ արդյոք մեկ ուրիշը ցանցը չի ծանրաբեռնում",
     "advice.steam_restart": "Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր",
+    "advice.client_update": (
+        "Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր. Steam-ը ինքնուրույն կթարմացնի Dota-ն։ "
+        "Սպասիր թարմացման ավարտին, հետո սկսիր խաղը"
+    ),
     "advice.verify_files": "Dota 2 → Properties → Installed Files → Verify integrity of game files",
     "advice.clear_launch_options": "Dota 2 → Properties → ջնջիր Launch options-ը",
     "advice.vpn_off": "Անջատիր VPN-ը, եթե միացված է",

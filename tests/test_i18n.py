@@ -1494,6 +1494,7 @@ RUN_EN = {
     "check.dota_gc.ok": "Dota GC answers ({ms})",
     "check.dota_gc.ok_version": "Dota GC answers ({ms}, version {version})",
     "check.dota_gc.updating": "Valve moves the GC to another version ({active} → {deploy}, {ms}); logins may hang",
+    "check.dota_gc.client_outdated": "This PC's Dota ({local}) is older than the GC lets in ({minimum}); logins fail",
     "check.relays.list_failed": "Could not get the relay list ({error})",
     "check.relays.empty": "The relay list is empty",
     "check.relays.routing": "Valve's relays don't answer ping, though the rest of the internet does",
@@ -1540,6 +1541,9 @@ RUN_EN = {
     # Valve is switching the GC to another version (WL-145).
     "verdict.gc_updating.headline": "Valve is updating the Dota GC right now",
     "verdict.gc_updating.explanation": "Steam answers, but the GC is changing versions: logins can hang meanwhile.",
+    # The Dota installed on this PC is older than the GC lets in (WL-155).
+    "verdict.client_outdated.headline": "Your Dota is older than Valve accepts",
+    "verdict.client_outdated.explanation": "The GC lets in only a newer Dota than this PC's: logins hang until it's updated.",
     # Where the trouble starts, from the home network check (WL-52). {problem} is a relay verdict's whole explanation.
     "verdict.not_connected.headline": "Your PC isn't on any network",
     "verdict.not_connected.explanation": "No router to reach the internet through: no cable, no Wi-Fi, or the dial-up is down.",
@@ -1574,6 +1578,7 @@ RUN_EN = {
     "advice.valve_recovers": "Valve usually fixes it within minutes to an hour",
     "advice.after_patch": "This often happens in the first hour after a patch",
     "advice.gc_update_wait": 'Wait 10–15 minutes and start Dota again; in a match, press "Reconnect"',
+    "advice.client_update": "Quit Steam completely and start it again: it updates Dota by itself",
     "advice.steamstat_all_red": "{steamstat}; all red? Then it's Valve",
     "advice.if_green_hotspot": "Green there? {hotspot}",
     "advice.vpn_firewall_off": "Turn off the VPN and, for a moment, the antivirus firewall",
@@ -2443,6 +2448,19 @@ VERDICT_CASES = {
             PC_ADVICE_EN[0],
         ],
     ),
+    "client-outdated": VerdictCase(
+        _set("dota_client", 7000),  # the PC's Dota is older than the 7001 the fake GC lets in
+        Side.PC,
+        "client_outdated",
+        ["advice.client_update", "advice.verify_files", GC_FIRST],  # steamstat.us last: the version is only a hint
+        [
+            "Your Dota is older than Valve accepts",
+            "The GC lets in only a newer Dota than this PC's: logins hang until it's updated.",
+            "Quit Steam completely and start it again: it updates Dota by itself",
+            PC_ADVICE_EN[1],
+            GC_FIRST_EN,
+        ],
+    ),
     "all-ok": VerdictCase(lambda net: None, Side.PC, "pc", [GC_FIRST, *PC_ADVICE], [*PC_EN, GC_FIRST_EN, *PC_ADVICE_EN]),
     "gc-unchecked": VerdictCase(
         _answer(checks.GC_VERSION_URL, 404),
@@ -2645,7 +2663,8 @@ def _verdict_texts(made: models.Verdict) -> list[str]:
 def test_verdict_cases_cover_every_rule_and_every_piece_of_advice():
     hy = _messages("hy")
     rules = {key.split(".")[1] for key in hy if key.startswith("verdict.")}
-    assert len(rules) == 18  # 11, the GC switching versions (WL-145), and the router's six (WL-52)
+    # 11, the GC switching versions (WL-145), an outdated Dota (WL-155), and the router's six (WL-52)
+    assert len(rules) == 19
     assert {case.rule for case in VERDICT_CASES.values()} == rules
     shown = {f"verdict.{case.rule}.{part}" for case in VERDICT_CASES.values() for part in (case.headline, case.explanation)}
     assert shown == {key for key in hy if key.startswith("verdict.")}  # the first hop's own wordings too

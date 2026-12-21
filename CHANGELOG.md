@@ -4,6 +4,30 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.11.0] - 2026-12-21
+
+### Added
+- The Game Coordinator row and the verdict now tell when your Dota is older than the version Valve's Game Coordinator
+  accepts. It refuses an old client, and Dota then hangs on "Logging in…" although your network is fine. The row turns
+  yellow with both version numbers, and the verdict ("Your Dota is older than Valve's servers accept") starts with
+  quitting Steam completely and opening it again, so that it updates Dota. Any network problem the checks find still
+  decides first: the version comes from Steam's files, which anyone using the PC can edit, so it is a hint. In English,
+  Armenian and Russian. (WL-155)
+
+### Changed
+- The app now reads Dota's version from Steam's files on your computer (Steam's folder, its library list, Dota's install
+  record and version file), and the privacy policy says so in all three languages. Nothing from them is sent, saved or
+  shown but the two version numbers, and only when Dota is out of date. On Windows a file on a network drive is never
+  opened, and a read that hangs is given up after 1.5 seconds, so a dead network drive can't slow the checks. (WL-155)
+- The verdict list in the README has a new rule 9 (an outdated Dota); the Game Coordinator's version switch and the
+  last two rules moved down by one. (WL-155)
+
+### Dependencies
+- For contributors: the website's Wrangler 4.176.1 (from 4.176.0); `npm audit` finds no known vulnerabilities, every
+  package's registry signature checks out and a deploy dry run passes. The uv build backend stays at
+  `>=0.13.12,<0.14.0`: CI's `setup-uv` 10.4.2, still its newest release, doesn't know uv 0.14.0 yet. Nothing else was
+  behind. (update-deps)
+
 ## [0.10.5] - 2026-12-20
 
 ### Added
@@ -961,6 +985,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.11.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.5...v0.11.0
 [0.10.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.4...v0.10.5
 [0.10.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.3...v0.10.4
 [0.10.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.10.2...v0.10.3

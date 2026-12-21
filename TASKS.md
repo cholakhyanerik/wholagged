@@ -35,18 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-155 · Tell an outdated Dota client from a GC problem
-`feature` · `P2` · `S` · NET · depends on: WL-154
-Second half of WL-147 (split): restarting Steam so it updates Dota fixes a GC that refuses an old client, the one
-GC-login cause on the PC the app could see.
-- [ ] `GetClientVersion` next to `GetServerVersion` (in parallel), with `client_version()` in a daemon thread of its
-      own under a deadline (about 1.5 s; never in `parallel()`, whose pool waits for a stuck read on a dead network
-      mount), a timeout giving None; local < `min_allowed_version` → a `client_outdated` flag, the row and the
-      verdict's advice "restart Steam so it updates Dota"; only advice: any local user can edit Steam's files, so it
-      never overrides direct network evidence, and no path is shown; three languages; tests with sample answers
-- [ ] the privacy policy (three languages, new date) no longer says the app reads no files: it reads Steam's library
-      list and Dota's version file, on the computer only; the Store listing's privacy lines too; README
-
 ### WL-148 · Ask what Dota shows, to fit the verdict to it
 `ux` · `P3` · `S` · UX · depends on: —
 "Searching for…", "Connecting to…" and "Connected…; logging in…" point to different places (Steam's session, the route,
@@ -58,8 +46,12 @@ the GC itself), but the window can't see Dota's screen, so the all-green verdict
 `ux` · `P3` · `XS` · UX · depends on: —
 Found in the WL-145 review: `Side.PC` lights the route's PC node, while the all-green verdict now says a GC hang is
 most often Valve's and its report side reads "Valve's GC or your computer".
-- [ ] the route lights nothing (or PC and Valve together) for `Side.PC`; `test_gui.py`'s lit-zone tests; new Store
-      screenshots
+- [ ] the route lights nothing (or PC and Valve together) for the all-green verdict, but still the PC
+      for an outdated Dota (`verdict.client_outdated`, WL-155: a real PC-side cause), so the choice follows the
+      verdict's headline key, not `Side.PC` alone; `test_gui.py`'s lit-zone tests; new Store screenshots
+- [ ] the same for the window's chip ("NETWORK IS FINE", `side.pc.chip`) and the report's side line ("Valve's GC or
+      your computer, not the network", `side.pc`): an outdated Dota's verdict says "your Dota", not the network or
+      Valve's GC (found in the WL-155 review; the verdict's own texts never call the network fine there)
 
 ### WL-152 · SessionStart asks to raise `uv_build` only when CI's uv can follow
 `chore` · `P3` · `XS` · QUALITY · depends on: —
@@ -69,6 +61,15 @@ each time kept the floor because the pinned `setup-uv` didn't know that uv yet.
       `known-checksums.json` (`gh api`, raw, size-capped, in the existing parallel round) for the local uv; unknown →
       a plain note "keep the floor until setup-uv knows uv X", not an ACTION; no answer → the ACTION as today
 - [ ] tests with recorded answers; `claude-tooling.md`
+
+### WL-156 · Reword the runFullTrust justification in Partner Center
+`docs` · `P3` · `XS` · STORE · depends on: —
+The justification pasted in Partner Center (DECISIONS' WL-117 entry) ends "it reads no user files and sends no user
+data". Since 0.11.0 the app reads Steam's version records on the PC (WL-155); they are no user files in the usual
+sense, but the sentence is now only loosely true, and the Store carries it into every update.
+- [ ] *Submission options* → the justification (500 characters at most) says the app reads only Steam's local game
+      records, and the entry in DECISIONS follows; done in Partner Center by the session (Edge + CDP, the owner only
+      logs in), together with the next listing edit that is pasted by hand
 
 ### WL-151 · Send the rest of the Store listing with a release
 `ci` · `P3` · `S` · STORE · depends on: —

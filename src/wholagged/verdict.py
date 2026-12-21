@@ -173,7 +173,22 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
         relays_note = [Msg("advice.relays_icmp_blocked") if flag("relays", "icmp_blocked")
                        else Msg("advice.relays_unchecked")]
 
-    # 9. Nothing above matched, but Valve is switching the GC to another version (`gc_updating`): while it restarts,
+    # 9. Nothing above matched, but the Dota installed on this computer is older than the GC accepts
+    # (`client_outdated`): the GC refuses the login and Dota hangs on "Logging in" until Steam updates it. A network
+    # problem found above is direct evidence and wins: this version comes from Steam's files, which any local user
+    # may edit, so it is a hint. It comes before the GC's own switch below: restarting Steam is the sure step, waiting
+    # isn't. The texts never call the network fine (the router may warn, the relays may be unmeasured).
+    if flag("dota_gc", "client_outdated"):
+        # The GC answered (an outdated client needs its answer), so its note is the one for an answering GC: the
+        # version is a hint, and an overloaded GC refuses logins too, so steamstat.us stays the step after the update.
+        advice = [Msg("advice.client_update"), Msg("advice.verify_files"),
+                  Msg("advice.gc_steamstat_first", steamstat=steamstat)]
+        if router_uneven and private:
+            advice.append(Msg("advice.wifi_try_cable"))
+        return Verdict(Side.PC, Msg("verdict.client_outdated.headline"), Msg("verdict.client_outdated.explanation"),
+                       advice + relays_note)
+
+    # 10. Nothing above matched, but Valve is switching the GC to another version (`gc_updating`): while it restarts,
     # Dota can hang on "Logging in" and games drop to "Reconnect". A network problem found above is direct evidence
     # and wins over this one. The texts never call the network fine (the router may warn, the relays may be
     # unmeasured), and the signal isn't confirmed live yet: restarting Steam stays as the step after waiting.
@@ -184,7 +199,7 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
         return Verdict(Side.VALVE, Msg("verdict.gc_updating.headline"), Msg("verdict.gc_updating.explanation"),
                        advice + relays_note)
 
-    # 10 and 11. Everything past the router answers. Valve's GC can still refuse logins (overloaded or restarting)
+    # 11 and 12. Everything past the router answers. Valve's GC can still refuse logins (overloaded or restarting)
     # while it answers the Web API, and that can't be seen from outside: steamstat.us comes first.
     advice = [
         Msg("advice.gc_unchecked", steamstat=steamstat) if status("dota_gc") == Status.SKIP
@@ -197,7 +212,7 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
         *relays_note,
     ]
 
-    # 10. Only the router warns. Routers often answer pings to themselves last, and nothing past it suffered, so
+    # 11. Only the router warns. Routers often answer pings to themselves last, and nothing past it suffered, so
     # the network is still fine, but the verdict mustn't say so under a yellow row without a word about it.
     if router_uneven:
         if private:
@@ -207,7 +222,7 @@ def decide(results: dict[str, CheckResult]) -> Verdict:
         return Verdict(Side.PC, Msg("verdict.router_uneven.headline_first_hop"),
                        Msg("verdict.router_uneven.explanation_first_hop"), advice)
 
-    # 11. Everything answers.
+    # 12. Everything answers.
     return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg("verdict.pc.explanation"), advice)
 
 

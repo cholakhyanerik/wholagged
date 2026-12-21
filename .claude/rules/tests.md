@@ -19,6 +19,13 @@ paths:
 - `net.ping_timeouts` records `(ip, timeout_ms)` of every ping. `net.clock` is installed as
   `icmp._monotonic`: a router ping adds its reply time (its timeout when lost), a sleep its seconds; other
   pings add nothing. Unit tests of `ping_series` script `icmp._monotonic` instead; it is read before the gap.
+- The Dota on the fake PC: `dota_client` (`DOTA_CLIENT` = 7001, what `dota_install.client_version()` would read; None =
+  no Dota or unreadable) replaces that function, so no test reads the real Steam folder. The fake GC accepts 7001
+  (`GC_CLIENT_OK`, `http[checks.GC_CLIENT_URL]`), so the default PC is up to date. `net.requested` lists every URL
+  asked for, for "Valve wasn't asked" asserts. `test_scenarios.py`'s `_client(net, installed, minimum)` sets both.
+  Its `reads` fixture replaces `client_version` by a function that blocks until `release` is set, with a 0.05 s
+  deadline, and joins its threads at teardown: `checks._last_client_read` is module state, and a thread left
+  stuck would make every later test's read give no answer.
 - FakeNet's answers show up in the Store screenshots and their `.txt` files (`packaging/store/make_screenshots.py`):
   a change to its defaults fails `test_store_listing.py` until the script runs again (Windows).
 - FakeNet's router answers cleanly by default, so the verdict uses it (WL-52): slow / jittery relays give

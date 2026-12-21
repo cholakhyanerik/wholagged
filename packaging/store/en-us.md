@@ -17,7 +17,7 @@ Press one button, and seven checks run one after another:
 • DNS: can your computer find Steam's addresses?
 • Steam Web API: does Valve answer, and answer normally?
 • Steam login servers: can the Steam client reach them?
-• Dota 2 Game Coordinator: is it answering? (checked indirectly, through Valve's Web API)
+• Dota 2 Game Coordinator: is it answering, and is your installed Dota new enough for it? (checked indirectly, through Valve's Web API; your Dota's version is read from Steam's files on your PC and never sent anywhere)
 • Valve's game network: ping, packet loss and jitter to Valve's nearest game relays
 
 Then a clear verdict tells you whose side the problem is on (yours, your provider's, Valve's, or your PC and the Steam client), with steps to try: restart the router, change your DNS, allow the game through Windows Firewall, test over a phone hotspot, verify the game files.
@@ -35,7 +35,7 @@ Free for noncommercial use. Dota 2 and Steam are trademarks of Valve Corporation
 ## What's new in this version
 
 ```text
-When every check is green but Dota still hangs on the Game Coordinator, the verdict no longer blames your computer: the Game Coordinator can answer Valve's servers and still not let players in, so the first step is now to look at the Steam Status site. When Valve is switching the Game Coordinator to another version, its row turns yellow and the verdict says so.
+New: wholagged now tells you when your Dota is older than the version Valve's Game Coordinator accepts. The Game Coordinator refuses an old Dota, which then hangs on "Logging in" even though your network is fine. The Game Coordinator row turns yellow, and the verdict tells you to quit Steam completely and open it again, so that it updates Dota. For this, wholagged reads your Dota's version number from Steam's files on your PC. That version number is never sent anywhere, and the privacy policy says exactly what is read.
 ```
 
 ## Short description

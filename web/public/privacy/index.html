@@ -20,7 +20,7 @@
 </header>
 <main>
 <h1>Privacy policy</h1>
-<p class="updated">Last updated: 4 December 2026</p>
+<p class="updated">Last updated: 21 December 2026</p>
 <p class="lead"><strong>wholagged collects no personal data.</strong> It has no accounts, no analytics and no ads,
 and it sends nothing about you to its author or to anyone else.</p>
 
@@ -48,11 +48,16 @@ policies (Valve, Cloudflare, Google, Quad9).</p>
     sent anywhere, and the app keeps no history of earlier checks.</li>
   <li>The report is made only when you click <em>Copy report</em>, which puts it on your clipboard. Where you paste it,
     for example in a message to your provider, is up to you.</li>
-  <li>The report holds the check results (they name the Valve servers nearest to you, so they hint at your region),
-    the date and time with your time zone, your system's name and version (for
-    example, Windows 11) and the app's version. Your router's address is in it only when it is a private one (like
-    192.168.1.1); a public address would point to you, so it is never shown.</li>
+  <li>The report holds the check results (they name the Valve servers nearest to you, so they hint at your region;
+    when your Dota is out of date, they also give its version number), the date and time with your time zone,
+    your system's name and version (for example, Windows 11) and the app's version. Your router's address is in it
+    only when it is a private one (like 192.168.1.1); a public address would point to you, so it is never shown.</li>
   <li>To pick its language, the app reads your computer's language settings. They never leave your computer.</li>
+  <li>To tell whether your Dota is up to date, the app finds Steam's folder (on Windows, in the registry) and reads
+    Steam's list of game libraries, Dota's install record and Dota's version file, on your computer only. On Windows
+    it never opens a file on a network drive; elsewhere it reads only where Steam itself keeps its games. Only the version number is
+    used: it is compared with the oldest version Valve's servers accept and, when Dota is out of date, shown in the
+    window and in the report. The files and where they are are never shown, saved or sent.</li>
 </ul>
 
 <h2>What the app does not do</h2>
@@ -60,7 +65,8 @@ policies (Valve, Cloudflare, Google, Quad9).</p>
   <li>no accounts and no sign-in; it never asks for your Steam login;</li>
   <li>no analytics, telemetry or crash reports;</li>
   <li>no ads and no tracking;</li>
-  <li>it doesn't read your files, your Steam account or other programs;</li>
+  <li>it reads none of your own files except the Steam records named above, and never your Steam account, your login
+    or other programs;</li>
   <li>it doesn't need administrator rights;</li>
   <li>it doesn't check for updates or update itself.</li>
 </ul>

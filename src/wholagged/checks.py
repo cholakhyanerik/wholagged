@@ -14,6 +14,7 @@ import re
 import socket
 import ssl
 import statistics
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -23,7 +24,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any
 
-from . import APP_NAME, __version__, gateway, icmp
+from . import APP_NAME, __version__, dota_install, gateway, icmp
 from .i18n import Msg
 from .models import CheckResult, Status
 
@@ -38,6 +39,7 @@ CM_LIST_URL = (
 )
 SDR_CONFIG_URL = "https://api.steampowered.com/ISteamApps/GetSDRConfig/v1/?appid=570"
 GC_VERSION_URL = "https://api.steampowered.com/IGCVersion_570/GetServerVersion/v1/"
+GC_CLIENT_URL = "https://api.steampowered.com/IGCVersion_570/GetClientVersion/v1/"
 
 # Plain IPs, so the internet check does not depend on DNS.
 INTERNET_PROBES = [
@@ -500,6 +502,10 @@ def check_steam_cm(ctx: Context) -> CheckResult:
 # 5. Dota 2 Game Coordinator (indirect, through the Web API)
 # --------------------------------------------------------------------------- #
 GC_VERSION_MAX_CHARS = 20  # Valve's version is a number; anything longer is not one
+CLIENT_READ_DEADLINE_S = 1.5  # the installed version takes milliseconds to read; longer means a stuck network mount
+# The hint's request starts after that read, so read + request stay within the old single request's HTTP_TIMEOUT_S;
+# the request is only a hint, so it gets half of it.
+CLIENT_REQUEST_TIMEOUT_S = 4.0
 
 
 def _gc_note() -> list[str]:
@@ -528,17 +534,80 @@ def _gc_version(result: dict[str, Any]) -> str | None:
     return None
 
 
-def check_dota_gc(ctx: Context) -> CheckResult:
+_last_client_read: list[threading.Thread] = []  # the newest read of the installed version: at most one thread
+
+
+def start_client_read() -> Callable[[], int | None]:
+    """Starts reading the installed Dota's version and returns the function that waits for it.
+
+    The read runs in a daemon thread of its own, never in `parallel()`: that pool waits for every task, and a library on
+    a dead network mount can block a read for minutes. The wait ends `CLIENT_READ_DEADLINE_S` after the start and gives
+    None when there is no answer then. A thread can't be stopped, so while one is still stuck no second one starts (a
+    window re-run every few seconds would pile them up on the same mount) and that run gets no answer at all.
+    Not locked: a run starts only after the last one ended (the window refuses a second worker, the terminal makes one).
+    """
+    if _last_client_read and _last_client_read[0].is_alive():
+        return lambda: None
+    answer: list[int | None] = []
+    thread = threading.Thread(target=lambda: answer.append(dota_install.client_version()), name="dota-client-read",
+                              daemon=True)
+    deadline = time.monotonic() + CLIENT_READ_DEADLINE_S
     try:
-        data, ms = http_get_json(GC_VERSION_URL)
+        thread.start()
+    except RuntimeError:  # the OS has no thread to give: the hint is lost, the check isn't
+        return lambda: None
+    _last_client_read[:] = [thread]
+
+    def wait() -> int | None:
+        thread.join(max(0.0, deadline - time.monotonic()))
+        return answer[0] if answer else None
+
+    return wait
+
+
+def _ask(url: str, timeout: float = HTTP_TIMEOUT_S) -> tuple[Any, float] | HttpFailure:
+    """`http_get_json()` with its failure returned instead of raised, so two requests can run side by side."""
+    try:
+        return http_get_json(url, timeout=timeout)
     except HttpFailure as exc:
-        if exc.status is not None and exc.status >= 500:
-            return CheckResult("dota_gc", Status.FAIL, Msg("check.dota_gc.down", error=exc.message),
+        return exc
+
+
+def _client_versions(installed: Callable[[], int | None]) -> tuple[int, int] | None:
+    """(the installed Dota's version, the oldest one Valve's GC accepts), or None when either is unknown.
+
+    Valve is asked only once the local version is known: with no Dota to compare, the request would be needless. Any
+    odd answer is None, never an accusation: this only adds a hint to what the network checks found, and a hint must
+    never cost the GC check its own answer, so even a crash here is None."""
+    try:
+        local = installed()
+        if local is None:
+            return None
+        answer = _ask(GC_CLIENT_URL, timeout=CLIENT_REQUEST_TIMEOUT_S)
+        result = answer[0].get("result") if not isinstance(answer, HttpFailure) and isinstance(answer[0], dict) else None
+        if not isinstance(result, dict) or result.get("success") is not True:
+            return None
+        minimum = _gc_number(result.get("min_allowed_version"))
+        # A version has at most as many digits as the local one can: a longer number from Valve isn't one.
+        return (local, minimum) if minimum and minimum < 10**dota_install.VERSION_MAX_DIGITS else None
+    except Exception:  # noqa: BLE001 - the hint must never cost the GC check its answer
+        return None
+
+
+def check_dota_gc(ctx: Context) -> CheckResult:
+    # The two requests and the read of Steam's files run side by side: the run takes as long as the slowest.
+    wait_for_installed = start_client_read()
+    answer, versions = parallel(lambda job: job(), [lambda: _ask(GC_VERSION_URL),
+                                                    lambda: _client_versions(wait_for_installed)])
+    if isinstance(answer, HttpFailure):
+        if answer.status is not None and answer.status >= 500:
+            return CheckResult("dota_gc", Status.FAIL, Msg("check.dota_gc.down", error=answer.message),
                                _gc_note(), data={"gc_down": True})
         # 4xx, bad JSON or a network error: we can't judge.
-        return CheckResult("dota_gc", Status.SKIP, Msg("check.dota_gc.unknown", error=exc.message), _gc_note(),
+        return CheckResult("dota_gc", Status.SKIP, Msg("check.dota_gc.unknown", error=answer.message), _gc_note(),
                            data={"unknown": True})
 
+    data, ms = answer
     result = data.get("result") if isinstance(data, dict) else None
     if not isinstance(result, dict) or "success" not in result:
         return CheckResult("dota_gc", Status.SKIP, Msg("check.dota_gc.bad_answer"),
@@ -547,13 +616,27 @@ def check_dota_gc(ctx: Context) -> CheckResult:
         return CheckResult("dota_gc", Status.FAIL, Msg("check.dota_gc.down", error="success = false"),
                            _gc_note(), data={"gc_down": True})
 
+    # The installed Dota is older than the GC accepts: it refuses the login, and Dota hangs on "Logging in" until Steam
+    # updates the game. A hint only: Steam's files are the user's to edit, so the verdict puts it after every network
+    # rule (the row still shows it). Both flags can hold at once; the row then tells the actionable one.
+    flags: dict[str, bool] = {}
+    outdated = versions is not None and versions[0] < versions[1]
+    if outdated:
+        flags["client_outdated"] = True
     # The deployed version differs from the running one: Valve is switching the GC to another version. While it
     # restarts, Dota can hang on "Logging in" and games drop to "Reconnect", although the GC still answers here.
     active, deploy = _gc_number(result.get("active_version")), _gc_number(result.get("deploy_version"))
-    if active and deploy and active != deploy:
+    updating = bool(active and deploy and active != deploy)
+    if updating:
+        flags["gc_updating"] = True
+    if outdated:
+        local, minimum = versions
+        return CheckResult("dota_gc", Status.WARN, Msg("check.dota_gc.client_outdated", local=local, minimum=minimum),
+                           _gc_note(), latency_ms=ms, data=flags)
+    if updating:
         return CheckResult("dota_gc", Status.WARN,
                            Msg("check.dota_gc.updating", ms=fmt_ms(ms), active=active, deploy=deploy),
-                           _gc_note(), latency_ms=ms, data={"gc_updating": True})
+                           _gc_note(), latency_ms=ms, data=flags)
 
     version = _gc_version(result)
     summary = (Msg("check.dota_gc.ok_version", ms=fmt_ms(ms), version=version) if version

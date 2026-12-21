@@ -63,7 +63,8 @@ paths:
 ## The privacy policy must stay true
 - It names every host the app contacts (the constants in `checks.py`, the URLs in `gui.py`), what the report
   holds (`report.py`) and that nothing is stored or sent. A task that adds a network target, stores
-  something, adds an update check or sends any data updates the policy in all three languages, with a new
+  something, reads a new kind of file or setting (the Steam files for the Dota version, WL-155; the language
+  settings), adds an update check or sends any data updates the policy in all three languages, with a new
   date, in the same task and before the release.
 - `test_the_privacy_policy_names_every_host_the_app_contacts` reads the hosts from the code (`checks.py`
   constants, `gui.py`'s `*_URL` lines) and fails until each page names a new one.
