@@ -35,15 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-158 · Give "only the router warns" its own chip and report line
-`ux` · `P3` · `XS` · UX · depends on: —
-Found in the WL-149 review: rule 11 (`verdict.router_uneven`, `Side.PC`) has its own headline so a yellow row never sits
-under "the network is fine", yet the window's chip ("NETWORK IS FINE", `side.pc.chip`) and the report's side line
-("Valve's GC or your computer, not the network") still say it, and since WL-149 the route is dark under the yellow number 1.
-- [ ] a side of its own (`Side.ROUTER`, like WL-149's `Side.CLIENT`) with a chip and a report line that name the router's
-      warning, not the network as fine; the route lights the home zone (or the first segment) for it; `test_gui.py`'s
-      `LIT`, the three catalogues, the README's rule 11 and new Store screenshots only if a scenario shows it
-
 ### WL-152 · SessionStart asks to raise `uv_build` only when CI's uv can follow
 `chore` · `P3` · `XS` · QUALITY · depends on: —
 Sessions with uv 0.13.13, 0.13.14 and 0.14.0 got "uv is past the build backend range" as an ACTION, and `update-deps`

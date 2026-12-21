@@ -35,7 +35,7 @@ Free for noncommercial use. Dota 2 and Steam are trademarks of Valve Corporation
 ## What's new in this version
 
 ```text
-New: the wholagged-cli command takes --screen searching, --screen logging-in or --screen lag to say what your Dota shows, the same answer the window asks for above "Start check". When every check passes, the verdict then fits that screen. A wrong value is reported and nothing runs.
+Changed: when only your router (or the first hop) answers ping unevenly and everything past it is fine, the verdict's badge now says "Only the router warns" and the report's "Whose side" line says so, instead of "network is fine". "Where the problem is" lights your home network for it.
 ```
 
 ## Short description

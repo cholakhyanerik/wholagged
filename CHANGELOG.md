@@ -4,6 +4,18 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.13.1] - 2026-12-22
+
+### Changed
+- When only your router's ping answers unevenly (or only the first hop's, if it isn't a home router) and everything past
+  it is fine, the verdict's chip no longer says "NETWORK IS FINE" beside a yellow row. It now says "ONLY THE ROUTER
+  WARNS", the report's "Whose side" line says "Only the first hop, usually your router, answered unevenly; nothing past
+  it showed a problem", and *Where the problem is* lights your home network, in the warning colour. The verdict's text and
+  advice are as before. In English, Armenian and Russian. (WL-158)
+- For contributors: `Side` has a new member, `ROUTER` (`"router"`), which is now the side of rule 11 (it was `Side.PC`);
+  it has `side.router` and `side.router.chip`, an amber `SIDE_COLORS` entry and a `HIGHLIGHTS` entry for the home node.
+  (WL-158)
+
 ## [0.13.0] - 2026-12-21
 
 ### Added
@@ -1032,6 +1044,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.13.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.11.0...v0.12.0

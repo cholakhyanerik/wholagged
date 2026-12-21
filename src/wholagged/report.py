@@ -23,6 +23,7 @@ SIDE_KEYS = {
     Side.VALVE: "side.valve",
     Side.PC: "side.pc",
     Side.CLIENT: "side.client",
+    Side.ROUTER: "side.router",
     Side.UNCLEAR: "side.unclear",
 }
 

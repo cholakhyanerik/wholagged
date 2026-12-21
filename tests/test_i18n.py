@@ -1782,6 +1782,7 @@ RUN_EN = {
     "side.valve": "Valve's servers",
     "side.pc": "Valve's GC or the PC, not the network",
     "side.client": "Your Dota, too old for Valve's servers",
+    "side.router": "Only the first hop, usually the router, answered unevenly",
     "side.unclear": "Valve or the provider (see the advice)",
     "report.time": "Time",
     "report.system": "System",
@@ -2856,7 +2857,7 @@ VERDICT_CASES = {
     ),
     "router-uneven": VerdictCase(
         LOSSY_ROUTER,  # and nothing past it suffers
-        Side.PC,
+        Side.ROUTER,
         "router_uneven",
         ["advice.wifi_try_cable", GC_FIRST, *PC_ADVICE],
         [
@@ -2869,7 +2870,7 @@ VERDICT_CASES = {
     ),
     "router-uneven-first-hop": VerdictCase(
         _all(LOSSY_ROUTER, PUBLIC_HOP),
-        Side.PC,
+        Side.ROUTER,
         "router_uneven",
         [GC_FIRST, *PC_ADVICE],  # no Wi-Fi tip: a cable to the provider's own equipment is not the user's Wi-Fi
         [
@@ -3269,6 +3270,7 @@ WINDOW_HY = {
     "side.valve.chip": "VALVE-Ի ԿՈՂՄԻՑ",
     "side.pc.chip": "ՑԱՆՑԸ ԿԱՐԳԻՆ Է",
     "side.client.chip": "ՔՈ DOTA-Ն ՀԻՆ Է",  # new in WL-149, pinned like the old ones
+    "side.router.chip": "ՄԻԱՅՆ ROUTER-Ը ԱՆԿԱՆՈՆ Է",  # new in WL-158
     "side.unclear.chip": "VALVE ԿԱՄ PROVIDER",
     "status.ok": "Կարգին է",
     "status.warn": "Ուշադրություն",

@@ -157,9 +157,9 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   Every rule above, rule 11 too, ignores it, so evidence always wins (`test_scenarios.py` runs every screen against
   each rule). A stuck screen keeps the GC note; a lag drops it; "logging in" drops the firewall and launch-options steps
   (Dota is connected). A new screen needs its text, steps and a case in `test_i18n.py`'s `VERDICT_CASES`.
-- Each verdict has a side, a headline, an explanation and 3–6 advice items the user can do now (the PC
-  verdicts add up to three notes to their five: the Wi-Fi tip, the GC and the relays).
-- The PC verdicts (rules 11 and 12) always start with a GC note after the Wi-Fi tip: `advice.gc_unchecked` when
+- Each verdict has a side, a headline, an explanation and 3–6 advice items the user can do now (the verdicts of
+  rules 11 and 12 add up to three notes to their five: the Wi-Fi tip, the GC and the relays).
+- The verdicts of rules 11 and 12 (`Side.ROUTER`, `Side.PC`) always start with a GC note after the Wi-Fi tip: `advice.gc_unchecked` when
   `dota_gc` is SKIP, else `advice.gc_steamstat_first`. A GC hang with everything green is most often Valve's.
 - `client_outdated` (rule 9) comes after every network rule (direct evidence wins; the row still shows it) and
   before `gc_updating`: restarting Steam is the sure step, waiting isn't. Its side is `Side.CLIENT`, not `Side.PC`
@@ -195,8 +195,10 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - "Home network" is said only for a private next hop, and still names the provider's first hop: a cable
   straight from the provider can have a `10.x` next hop. Telling Wi-Fi from a cable would firm it up (WL-110).
 - The relays' explanation (with its numbers) goes into the new one as the nested `problem` param.
-- Only the router warns → rule 11, still Side.PC (routers often answer ping last), with its own headline so a
-  yellow row never sits under "the network is fine".
+- Only the router warns → rule 11, `Side.ROUTER` (WL-158; routers often answer ping last, and nothing past it showed
+  a problem), with its own headline, chip and report line so a yellow row never sits under "the network is fine";
+  the route lights the home node, in the warning amber. The first-hop variant (a public or CGNAT hop) has the same
+  side: the check's own place on the route is "home" either way, and its headline says which hop answered unevenly.
 - `past_router` advice starts with closing downloads at home (a full line looks like the provider's fault),
   then the cable test (10 clean pings can still hide some Wi-Fi loss), then the hotspot and the report.
 

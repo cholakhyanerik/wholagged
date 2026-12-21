@@ -191,8 +191,8 @@ The rules in [`verdict.py`](src/wholagged/verdict.py) are checked from top to bo
    (the GC refuses the login until Steam updates the game; the advice starts with restarting Steam)
 10. No network rule above matched, but the GC's deployed version differs from the running one → **Valve's side**
     (Valve is switching the GC to another version, and logins can hang while it restarts)
-11. Only the router row warns → **the network is fine** (many routers answer ping last); for a home router the
-    advice starts with the Wi-Fi tip
+11. Only the router row warns → **only the router** (or the first hop) answered unevenly, and nothing past it showed a
+    problem (many routers answer ping last); for a home router the advice starts with the Wi-Fi tip
 12. Everything passes → **the network is fine**. A Game Coordinator that still hangs is most often Valve's
     (overloaded or restarting, which can't be seen from outside), so the advice starts with steamstat.us; if
     it's green there, the PC or the Steam client. If you said what Dota shows, only this verdict's explanation

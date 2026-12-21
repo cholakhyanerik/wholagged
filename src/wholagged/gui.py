@@ -99,6 +99,7 @@ SIDE_COLORS = {
     Side.VALVE: "#b48cff",
     Side.PC: "#3fc56b",
     Side.CLIENT: "#f2b33d",  # like the warning row it comes from
+    Side.ROUTER: "#f2b33d",  # the same: the router's own row is the warning
     Side.UNCLEAR: "#f2b33d",
 }
 # A check's mark on the ring, the route and its row: "" (waiting), "running" or its status.
@@ -809,9 +810,11 @@ ZONES = ("pc", "home", "isp", "valve")  # the nodes, named `gui.zone.<zone>`
 SEGMENTS = (("gateway",), ("internet", "dns"), ("steam_api", "steam_cm", "dota_gc", "relays"))  # the checks between
 # A verdict's side → its first and last node, and the segment in its colour. "isp" ends before Valve's node. `Side.PC` has
 # none: nothing on the route was found at fault, and the verdict says a stuck login is most often Valve's GC, so lighting
-# the PC would blame it (WL-149). `Side.CLIENT` lights the PC: an outdated Dota is a cause on it.
+# the PC would blame it (WL-149). `Side.CLIENT` lights the PC: an outdated Dota is a cause on it. `Side.ROUTER` lights the
+# home node alone, where the first check sits: the warning is there, and nothing past it (WL-158).
 HIGHLIGHTS: dict[Side, tuple[int, int, int | None]] = {
     Side.CLIENT: (0, 0, None),
+    Side.ROUTER: (1, 1, None),
     Side.YOU: (0, 1, 0),
     Side.ISP: (2, 2, 2),
     Side.VALVE: (3, 3, None),

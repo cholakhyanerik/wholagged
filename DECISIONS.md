@@ -3,6 +3,25 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-22
+
+- **Rule 11 (only the router warns) has a side of its own, `Side.ROUTER`, and lights the home node (WL-158).** WL-149 had
+  left it on `Side.PC` with a headline of its own, so the verdict card's chip ("NETWORK IS FINE") and the report's "Whose
+  side" line still contradicted the yellow row, and its route stayed dark. The card allowed "the home zone (or the first
+  segment)": the home node alone is lit, in the warning amber. The PC would blame the computer for a router that answered
+  ping late (WL-149's reason), the first segment alone has no zone to draw (a segment is only coloured inside one), and
+  the whole path would blame the network. "Home" is where check 1 sits and what the row's title says ("Home network
+  (router)"), so the first-hop variant (a public or CGNAT hop) lights it too: one side, and its headline says which hop
+  answered unevenly. This revises the rule 11 half of the 2026-12-21 entry on the lit route; its all-fine half stands.
+- **The chip and the long line say the router's warning, not a verdict about the network.** "Only the router warns" /
+  "Only the first hop, usually your router, answered unevenly; nothing past it showed a problem": "showed" because the
+  relays or the GC may have been unmeasured, and "usually" because the first hop can be the provider's. The colour is the
+  warning amber, like the outdated Dota's (the row it comes from). The first-hop variant shares them: "router" is the
+  common case, "usually" makes the long line true for a provider's hop too, and its headline still says "first hop"
+  (a chip of its own would be a second side for the same row). The verdict placeholder's four "possible answers"
+  chips stay as they were: this is a rare, advice-only outcome. No new Store screenshot: none of the four scenarios is
+  rule 11; the release still has a new "What's new" text, since the window's and the report's words changed (0.13.1).
+
 ## 2026-12-21
 
 - **`--screen` is checked for the window too but changes only `--cli` (WL-157).** The card asked for the option to reach

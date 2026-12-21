@@ -774,15 +774,16 @@ ROUTER_WARNINGS = {
 
 
 @pytest.mark.parametrize(("flag", "knobs"), ROUTER_WARNINGS.items(), ids=ROUTER_WARNINGS.keys())
-def test_router_warning_alone_still_points_to_the_pc(net, flag, knobs):
-    # Rule 11 (WL-52): nothing past the router suffered, so it is still the PC, but the verdict names the yellow row.
+def test_router_warning_alone_is_the_routers_own_side(net, flag, knobs):
+    # Rule 11 (WL-52): nothing past the router suffered, and the verdict names the yellow row, on a side of its own
+    # (WL-158): `Side.PC`'s chip and report line call the network fine.
     for name, value in knobs.items():
         setattr(net, name, value)
     results, verdict = run(net)
     assert results["gateway"].status == Status.WARN
     assert results["gateway"].data[flag] is True
     assert {r.status for k, r in results.items() if k != "gateway"} == {Status.OK}
-    assert verdict.side == Side.PC
+    assert verdict.side == Side.ROUTER
     assert verdict.headline.key == "verdict.router_uneven.headline"
     assert verdict.explanation.key == "verdict.router_uneven.explanation"
     assert verdict.advice[0].key == "advice.wifi_try_cable"
@@ -907,7 +908,7 @@ def test_router_needs_two_lost_replies_to_be_lossy(net, rtts, lost, lossy):
         assert router.status == Status.OK
         assert router.summary.key == "check.gateway.ok"
         assert router.summary.params == {"ms": "2 ms", "loss": 10.0, "jitter": "<1 ms"}  # the loss is still shown
-    assert verdict.side == Side.PC
+    assert verdict.side == (Side.ROUTER if lossy else Side.PC)  # a warning row is named (rule 11), a clean one isn't
 
 
 def test_one_late_reply_is_jitter_not_a_slow_router(net):
@@ -1874,7 +1875,7 @@ def test_the_read_and_the_two_requests_run_beside_each_other_not_one_after_anoth
 
 @pytest.mark.parametrize("flag", ROUTER_WARNINGS)
 @pytest.mark.parametrize("hop", FIRST_HOPS)
-def test_warning_router_with_everything_else_fine_is_named_but_the_pc_is_blamed(net, flag, hop):
+def test_warning_router_with_everything_else_fine_is_named_on_its_own_side(net, flag, hop):
     net.gateway = FIRST_HOPS[hop]
     _turn(net, ROUTER_WARNINGS[flag])
     results, verdict = run(net)
@@ -1882,20 +1883,22 @@ def test_warning_router_with_everything_else_fine_is_named_but_the_pc_is_blamed(
     assert {r.status for k, r in results.items() if k != "gateway"} == {Status.OK}
     if hop == "private":
         assert _keys(verdict) == (
-            Side.PC,
+            Side.ROUTER,
             "verdict.router_uneven.headline",
             "verdict.router_uneven.explanation",
             ["advice.wifi_try_cable", *PC_ADVICE],
         )
     else:
         assert _keys(verdict) == (
-            Side.PC,
+            Side.ROUTER,
             "verdict.router_uneven.headline_first_hop",
             "verdict.router_uneven.explanation_first_hop",
             PC_ADVICE,  # a cable to the provider's own equipment is not the user's Wi-Fi
         )
         _assert_verdict_hides(results, verdict, net.gateway)
-    assert decide(_without_router(results)).headline.key == "verdict.pc.headline"
+    # Without the router row nothing is left to name: the all-fine verdict, on the side that says the network is fine.
+    without = decide(_without_router(results))
+    assert (without.side, without.headline.key) == (Side.PC, "verdict.pc.headline")
 
 
 GC_404 = {checks.GC_VERSION_URL: 404}
@@ -1929,7 +1932,7 @@ def test_warning_router_keeps_the_pc_advice_for_what_wasnt_checked(net, breaks, 
     results, verdict = run(net)
     assert results["gateway"].data["lossy"] is True
     private = hop == "private"
-    assert verdict.side == Side.PC
+    assert verdict.side == Side.ROUTER
     assert verdict.headline.key == ("verdict.router_uneven.headline" if private
                                     else "verdict.router_uneven.headline_first_hop")
     cable = ["advice.wifi_try_cable"] if private else []

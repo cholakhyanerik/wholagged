@@ -343,6 +343,9 @@ MESSAGES: dict[str, str] = {
     "side.valve": "Valve-ի սերվերները",
     "side.pc": "Valve-ի GC-ն կամ քո համակարգիչը, ոչ թե ցանցը (տես խորհուրդները)",
     "side.client": "Քո Dota-ի տարբերակը չափազանց հին է Valve-ի սերվերների համար (տես խորհուրդները)",
+    "side.router": (
+        "Անկանոն պատասխանեց միայն առաջին hop-ը, սովորաբար քո router-ը. դրանից այն կողմ խնդիր չերևաց (տես խորհուրդները)"
+    ),
     "side.unclear": "Valve-ը կամ provider-ը (տես խորհուրդները)",
     # The window's short chip above the verdict, written in capitals as a badge.
     "side.you.chip": "ՔՈ ԿՈՂՄԻՑ",
@@ -350,6 +353,7 @@ MESSAGES: dict[str, str] = {
     "side.valve.chip": "VALVE-Ի ԿՈՂՄԻՑ",
     "side.pc.chip": "ՑԱՆՑԸ ԿԱՐԳԻՆ Է",
     "side.client.chip": "ՔՈ DOTA-Ն ՀԻՆ Է",
+    "side.router.chip": "ՄԻԱՅՆ ROUTER-Ը ԱՆԿԱՆՈՆ Է",
     "side.unclear.chip": "VALVE ԿԱՄ PROVIDER",
     # The window: a check row's state (`models.Status`, and status.running while the check runs).
     "status.ok": "Կարգին է",

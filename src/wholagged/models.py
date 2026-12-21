@@ -32,6 +32,7 @@ class Side(StrEnum):
     VALVE = "valve"  # Valve's servers
     PC = "pc"  # nothing found on the network: the PC / Steam client or Valve's GC; the window lights no zone for it
     CLIENT = "client"  # the Dota installed here is older than Valve's servers accept (WL-155); lights the PC
+    ROUTER = "router"  # only the router (or the first hop) answered unevenly, nothing past it did (WL-158); lights home
     UNCLEAR = "unclear"
 
 

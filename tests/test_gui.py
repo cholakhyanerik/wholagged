@@ -184,6 +184,7 @@ RUNS = {
     "all-ok": lambda net: None,
     "lossy-relays": lambda net: setattr(net, "loss_every", 3),
     "no-internet": lambda net: setattr(net, "internet", False),
+    "router-warns": lambda net: setattr(net, "router_loss_every", 4),  # rule 11: its own side (WL-158)
 }
 
 
@@ -592,6 +593,7 @@ def test_catalogues_name_exactly_the_windows_zones_and_tiles():
 LIT = {
     Side.PC: [],  # nothing was found at fault, and a stuck login is most often Valve's GC: no zone (WL-149)
     Side.CLIENT: ["pc"],  # an outdated Dota is a cause on the PC
+    Side.ROUTER: ["home"],  # only the router warns: where the first check sits, not the PC and not the rest (WL-158)
     Side.YOU: ["pc", "home"],
     Side.ISP: ["isp"],
     Side.VALVE: ["valve"],
@@ -604,6 +606,23 @@ def test_route_has_every_check_once_in_order_and_a_highlight_for_every_side():
     assert len(gui.SEGMENTS) == len(gui.ZONES) - 1
     assert LIT.keys() == gui.SIDE_COLORS.keys() == set(Side)
     assert gui.HIGHLIGHTS.keys() == set(Side) - {Side.PC}  # every side but "network fine" points somewhere
+
+
+@pytest.mark.parametrize("language", MESSAGES)
+def test_only_the_router_warning_is_not_called_a_fine_network_and_lights_the_home_network(window, net, language):
+    # Rule 11 used to give Side.PC: the chip said "network is fine" beside a yellow row, and the route stayed dark (WL-158).
+    net.router_loss_every = 4
+    results = checks.run_checks()
+    made = verdict.decide(results)
+    assert made.side == Side.ROUTER
+    _finish(window, results, made)
+    _switch(window, language)
+    messages = MESSAGES[language]
+    assert window.verdict_card.chip.text() == window.route.chip.text() == messages["side.router.chip"]
+    assert messages["side.router.chip"] != messages["side.pc.chip"]
+    assert window.route.strip.lit_nodes() == ["home"]
+    assert window.route.strip.accessibleName() == f"{messages['gui.route_title']}: {messages['side.router.chip']}"
+    assert gui.SIDE_COLORS[Side.ROUTER] == gui.STATUS_COLORS[Status.WARN]  # the colour of the row that warns
 
 
 @pytest.mark.parametrize("side", Side)
@@ -717,12 +736,20 @@ def _cut_off(win: gui.MainWindow) -> list[tuple]:
     return found
 
 
-@pytest.mark.parametrize("finished", [False, True], ids=["idle", "home-network-problem"])
+FINISHED = {
+    "idle": {},
+    "home-network-problem": {"loss_every": 3, "router_loss_every": 4},  # the longest texts, two rows of details open
+    "only-the-router-warns": {"router_loss_every": 4},  # rule 11: the longest chip, in Armenian (WL-158)
+}
+
+
+@pytest.mark.parametrize("knobs", FINISHED.values(), ids=FINISHED.keys())
 @pytest.mark.parametrize("language", i18n.LANGUAGES)
-def test_nothing_is_cut_off_at_any_size(window, net, language, finished):
+def test_nothing_is_cut_off_at_any_size(window, net, language, knobs):
     _switch(window, language)
-    if finished:
-        net.loss_every, net.router_loss_every = 3, 4  # the longest texts, with two rows of details open
+    if knobs:
+        for name, value in knobs.items():
+            setattr(net, name, value)
         _run(window)
     strip, ring = window.route.strip, window.ring
     bold = QFontMetricsF(gui._font(strip.font(), 9, gui.SEMIBOLD))

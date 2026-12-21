@@ -18,7 +18,7 @@ or lags: *is it your internet, your provider, or Valve's servers?*
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.11.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **Status:** v0.13.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
 
@@ -151,8 +151,7 @@ npm ci --ignore-scripts --prefix web   # the website's Wrangler, exactly as lock
       `.claude/rules/*.md` with `paths:` in the frontmatter. `paths:` is required: a rules file without it
       loads in every session.
     - No `@` imports: an imported file loads at startup and saves nothing.
-    - History ("since version X, task N") goes to CHANGELOG and git.
-    - A new feature or pitfall goes into the matching rules file, not here.
+    - History ("since version X, task N") goes to CHANGELOG and git; a new feature or pitfall, to the matching rules file.
     - `tests/test_claude_md.py` fails when CLAUDE.md is longer than 400 lines.
     - READMEs are short lists too, without long paragraphs.
 

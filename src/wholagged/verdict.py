@@ -218,13 +218,14 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
     ]
 
     # 11. Only the router warns. Routers often answer pings to themselves last, and nothing past it suffered, so
-    # the network is still fine, but the verdict mustn't say so under a yellow row without a word about it.
+    # the network past it is fine, but the verdict mustn't say so under a yellow row without a word about it: its side
+    # is the router's own (`Side.ROUTER`, WL-158), not `Side.PC`, whose chip and report line call the network fine.
     if router_uneven:
         if private:
             advice.insert(0, Msg("advice.wifi_try_cable"))
-            return Verdict(Side.PC, Msg("verdict.router_uneven.headline"), Msg("verdict.router_uneven.explanation"),
-                           advice)
-        return Verdict(Side.PC, Msg("verdict.router_uneven.headline_first_hop"),
+            return Verdict(Side.ROUTER, Msg("verdict.router_uneven.headline"),
+                           Msg("verdict.router_uneven.explanation"), advice)
+        return Verdict(Side.ROUTER, Msg("verdict.router_uneven.headline_first_hop"),
                        Msg("verdict.router_uneven.explanation_first_hop"), advice)
 
     # 12. Everything answers. What Dota shows (`screen`, if the player said) points at different places, so it picks
