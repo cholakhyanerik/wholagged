@@ -35,15 +35,14 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-160 · Publish to PyPI by hand when GitHub loses a release's event
-`ci` · `P2` · `XS` · CI · depends on: —
-GitHub never started the workflows of v0.13.2's release. `store.yml` can be run by hand on the tag and submits;
-`release.yml` only builds then, so PyPI had to wait for the next version.
-- [ ] `gh workflow run release.yml --ref vX.Y.Z` publishes when the ref is the package's own tag and its GitHub release
-      is published; on a branch, another tag or a tag without a release it only builds, as today. PyPI already has the
-      files: nothing happens (`--check-url`)
-- [ ] `test_workflows.py` pins that gate; `ci.md` and finish-task's step 10 follow; `security-auditor` checks who can
-      start it (environment `pypi` takes `v*` tags only, which only the admin role may create)
+### WL-161 · The Store gets a manual run's package only from a published release's tag
+`security` · `P2` · `XS` · CI · depends on: —
+Found in the WL-160 audit: `store.yml` checks that a manual run's ref is the tag `v<version>`, not that the tag has a
+GitHub release, so testing the package of an unreleased task tag would also submit it to the Store.
+- [ ] job `build`'s step `ref` gives `store=true` on a manual run only when GitHub has a published release for the tag,
+      as `release.yml`'s step `ref` does (a 404 is none, any other failure stops the run); without one the run is an install
+      test, like a branch's
+- [ ] `test_workflows.py` pins it; `ci.md` follows
 
 ### WL-153 · Spike: a keyed Web API signal for the Dota GC on our Worker
 `feature` · `P3` · `S` · NET · depends on: —

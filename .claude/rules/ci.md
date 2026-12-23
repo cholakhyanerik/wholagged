@@ -25,9 +25,16 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   `uv publish --trusted-publishing always --check-url …`: wholagged first, then dota-netcheck in its own
   step, never `continue-on-error`: a refused upload of the old name turns the run red. `--check-url`
   skips files already uploaded, so a failed publish job can be re-run ("Re-run failed jobs") while its
-  artifact lasts (3 days); after that, ship a new patch version with its own tag and release: a published
-  release is immutable and can't be made again on its tag. A manual run only builds:
-  `gh workflow run release.yml` is the dry run. A task's tag never publishes; only a published release does.
+  artifact lasts (3 days).
+  - By hand on the release's tag (`gh workflow run release.yml --ref vX.Y.Z`, WL-160) it builds and publishes too: for
+    an event GitHub lost (Pitfalls), and for a failed run whose artifact is gone. Job `build`'s step `ref` decides: only
+    on the tag `v<version>`, and only when GitHub has a published release for it (`releases/tags/…` answers 404 for a
+    draft or none; any other failure turns the run red). It runs the tag's own file, so on tags up to v0.13.3 it only
+    builds.
+  - It is harmless when PyPI has the version: the build is reproducible (0.13.1 rebuilt from its tag on Windows gave
+    PyPI's bytes), so `--check-url` skips every file. PyPI never replaces a file: a different one turns the run red.
+  - On any other ref a manual run only builds, with a notice that says why: `gh workflow run release.yml` is the dry
+    run. A task's tag never publishes without its GitHub release.
 - `.github/workflows/store.yml` (WL-83, WL-115, WL-118): on `release: published` and by hand
   (`gh workflow run store.yml [--ref <branch or vX.Y.Z>]`), two `windows-latest` jobs and one Linux job:
   - job `build`, every run, about 1.5 minutes:
@@ -158,9 +165,9 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   `release.yml` nor `store.yml` ever started (both active and unchanged, Actions on, no incident listed, nothing queued
   three hours later). So look a few minutes after publishing: `gh run list --event release --limit 2` must show two
   runs of vX.Y.Z (when the event is lost, it shows the last release's, both green).
-  - The event doesn't come back, and an immutable release can't be made again on its tag.
-  - The Store: `gh workflow run store.yml --ref vX.Y.Z`, which submits like the release's own run.
-  - PyPI has no such way yet (WL-160; a manual `release.yml` only builds): the next release carries the changes.
+  - The event doesn't come back, and an immutable release can't be made again on its tag. Start both by hand on it,
+    and they do what the release's own runs would have done: `gh workflow run release.yml --ref vX.Y.Z` (PyPI) and
+    `gh workflow run store.yml --ref vX.Y.Z` (the Store). Should the lost runs start after all, nothing goes out twice.
 - Windows PowerShell 5.1 (`shell: powershell`) for the Appx cmdlets and UI Automation: PowerShell 7 reaches
   the Appx module only through a compatibility session. In a function, a native command's output joins the
   return value: pipe it to `Out-Host`.

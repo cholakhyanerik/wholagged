@@ -155,6 +155,8 @@ paths:
   hand-over and gating (`.claude/rules/ci.md`), and that `id-token: write` sits only in the two publishing jobs
   (`OIDC_JOBS`: release.yml's `publish`, store.yml's `submit`). `ALLOWED_ACTIONS` is the repo's allowed-actions setting word
   for word (exact SHAs), which the tests can't read: change both together; an unused pin in it fails.
+  It also runs `release.yml`'s publish gate (job `build`, step `ref`) in bash for every kind of run, with a fake `uv` and
+  `gh` first on PATH (`_run_gate()`; on Windows Git's bash, never WSL's; WL-160).
 - A windowed program is tested by setting `sys.stdout` / `sys.stderr` to None and replacing
   `sys.modules["wholagged.gui"]` with a module whose `show_error` records the message (`_windowed()` in
   `test_i18n.py`).

@@ -1,13 +1,14 @@
 # Publishes wholagged, and dota-netcheck (its old name, alias/dota-netcheck), to PyPI with Trusted Publishing
 # (OIDC: PyPI trusts this file and the `pypi` environment, so no token is stored anywhere) when a GitHub release
-# is published. A manual run only builds, as a dry run.
+# is published. A manual run on that release's tag publishes too (`gh workflow run release.yml --ref vX.Y.Z`): GitHub
+# can lose a release's event, as v0.13.2's (WL-160). On any other ref a manual run only builds, as a dry run.
 # Kept cheap and locked down on purpose: see the ci-workflow skill.
 name: Release
 
 on:
   release:
     types: [published]
-  workflow_dispatch: # build only: the publish job never runs by hand
+  workflow_dispatch: # a dry run, except on the tag of a published release (job build, step ref)
 
 permissions:
   contents: read
@@ -20,6 +21,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.ref.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,14 +32,29 @@ jobs:
           version: latest-known
           require-checksums: true
           enable-cache: false # never a cache in a release job
-      - name: The release tag is the package version
-        if: github.event_name == 'release'
+      # A version goes to PyPI only from its own tag, and only once its GitHub release is published: from the release's
+      # run, or from one started by hand there. GitHub shows no draft under a tag, so a draft counts as no release (404);
+      # any other failed answer stops the run, or a manual one would end green with nothing published.
+      - name: Is the ref the tag of this version's published release
+        id: ref
         env:
-          TAG: ${{ github.event.release.tag_name }} # through env, never pasted into the script
+          GH_TOKEN: ${{ github.token }} # `contents: read`, to look the release up
         run: |
           version="$(uv version --short --frozen)"
-          if [ "$TAG" != "v$version" ]; then
-            echo "::error::release tag $TAG is not the package version v$version"
+          if [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+            if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+              echo "::error::$GITHUB_REF is not the tag of the package version, v$version"
+              exit 1
+            fi
+            echo "::notice::$GITHUB_REF is not the tag of the package version, v$version: built only, nothing goes to PyPI"
+          elif [ "$GITHUB_EVENT_NAME" = "release" ] ||
+            answer="$(gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/v$version" 2>&1)"; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$answer" == *"(HTTP 404)"* ]]; then
+            echo "::notice::GitHub shows no published release v$version: built only, nothing goes to PyPI"
+          else
+            echo "$answer" >&2
+            echo "::error::GitHub didn't say whether release v$version is published: start this run again"
             exit 1
           fi
       - run: uv python install # the version in .python-version, checksum-verified by uv
@@ -71,7 +89,7 @@ jobs:
   # A job of its own, so the OIDC permission never reaches the checkout or the build.
   publish:
     needs: build
-    if: github.event_name == 'release'
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

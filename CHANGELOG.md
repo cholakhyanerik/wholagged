@@ -4,6 +4,17 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.13.4] - 2026-12-23
+
+### Added
+- For contributors: a release can be sent to PyPI by hand when GitHub never starts its workflow, as happened to 0.13.2:
+  `gh workflow run release.yml --ref vX.Y.Z` publishes when the ref is the version's own tag, from v0.13.4 on, and its
+  GitHub release is published. On any other ref a manual run only builds, as before. The app didn't change. (WL-160)
+
+### Changed
+- PyPI goes from 0.13.1 to this version: the changes of 0.13.2, whose release GitHub never ran, and of 0.13.3 arrive
+  there with it. All of them are for contributors only. (WL-160)
+
 ## [0.13.3] - 2026-12-23
 
 ### Changed
@@ -1070,6 +1081,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.13.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.0...v0.13.1

@@ -48,10 +48,10 @@ A fix for a privately reported vulnerability also follows the last section: noth
     Once CI is green, publish the release (the owner's decision, `.claude/rules/packaging.md`):
     `gh release create vX.Y.Z --verify-tag --title "wholagged X.Y.Z" --notes "<a line or two from the
     CHANGELOG entry>"` (commands in the notes only from `ALLOWED` in `tests/test_docs.py`). Watch
-    `release.yml` once and check that PyPI shows the version (no run after a few minutes: GitHub lost the event,
-    `ci.md`, Pitfalls). When two tasks ship in one session, one release of the last tag covers both and saves an
-    Actions run. Releases are immutable (`ci.md`): once a release is published, its tag never moves; a failed
-    `release.yml` is re-run, a wrong release replaced by a new version.
+    `release.yml` once and check that PyPI shows the version (no run after a few minutes: GitHub lost the event, so
+    start both workflows by hand on the tag; `ci.md`, Pitfalls). When two tasks ship in one session, one release of
+    the last tag covers both and saves an Actions run. Releases are immutable (`ci.md`): once a release is published,
+    its tag never moves; a failed `release.yml` is re-run, a wrong release replaced by a new version.
     The release's `store.yml` sends the package to the Microsoft Store by itself (job `submit`, WL-134). So before
     tagging a release that changes the app (`src/`, `packaging/windows/`, a runtime dependency in `uv.lock`), update
     `## What's new in this version` in `packaging/store/*.md` from the CHANGELOG entry (the `translator` subagent),

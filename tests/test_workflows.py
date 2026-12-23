@@ -4,7 +4,10 @@ the rules checked here are about lines (the ci-workflow skill, `.claude/rules/ci
 from __future__ import annotations
 
 import fnmatch
+import os
 import re
+import shutil
+import subprocess
 import textwrap
 from pathlib import Path
 
@@ -392,6 +395,109 @@ def test_the_submit_job_runs_only_the_standard_library_script_on_this_runs_packa
     assert _scripts(SUBMIT) == [SUBMIT_SCRIPT]
     assert not re.search(r"\b(uvx?|pip3?|pipx)\b|setup-uv|setup-python|requirements", _code(SUBMIT))
     assert (ROOT / "packaging" / "store" / "submit.py").is_file()  # inside the sparse checkout
+
+
+# WL-160: PyPI gets a version from its release's own run, or from a manual one on that release's tag (GitHub never
+# started v0.13.2's runs). Job `build` decides, job `publish` follows.
+RELEASE = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+RELEASE_JOBS = _jobs(RELEASE)
+RELEASE_BUILD, PUBLISH = RELEASE_JOBS["build"], RELEASE_JOBS["publish"]
+
+
+def test_pypi_gets_a_version_only_when_the_build_jobs_gate_says_so():
+    """The gate is one step, on every run and before anything is built; its answer is job publish's only condition. That
+    job runs in environment `pypi`, which only tags v* may deploy to, and holds the OIDC token and nothing else."""
+    triggers = _code(RELEASE)[_code(RELEASE).index("\non:\n") : _code(RELEASE).index("\npermissions:")]
+    assert triggers.split() == ["on:", "release:", "types:", "[published]", "workflow_dispatch:"]
+    assert list(RELEASE_JOBS) == ["build", "publish"]
+    assert _settings(RELEASE_BUILD) == [
+        "runs-on: ubuntu-latest", "timeout-minutes: 10", "outputs:", "publish: ${{ steps.ref.outputs.publish }}",
+    ]
+    assert _settings(PUBLISH) == [
+        "needs: build", "if: needs.build.outputs.publish == 'true'", "runs-on: ubuntu-latest", "timeout-minutes: 10",
+        "environment:", "name: pypi", "url: https://pypi.org/project/wholagged/", "permissions:", "id-token: write",
+    ]
+    steps, gate = _steps(RELEASE_BUILD), _step(RELEASE_BUILD, "id: ref")
+    assert not any(re.search(r"^\s+(- )?(if|continue-on-error):", _code(step), re.MULTILINE)
+                   for step in steps + _steps(PUBLISH))
+    assert steps.index(gate) < min(i for i, step in enumerate(steps) if "uv build" in step)
+    # its id is the one the output names (another would leave it empty: every release green, none published), it runs in
+    # the runner's default shell, `bash -e`, as below, and the read-only token reaches it alone, through its env:
+    assert _lines(gate)[:5] == [
+        "- name: Is the ref the tag of this version's published release", "id: ref", "env:",
+        "GH_TOKEN: ${{ github.token }}", "run: |",
+    ]
+    assert _code(RELEASE).count("github.token") == 1
+
+
+def _bash() -> str | None:
+    """The runner's bash; on Windows the one that comes with Git, never WSL's `bash.exe` in System32."""
+    if os.name != "nt":
+        return shutil.which("bash")
+    git = shutil.which("git")
+    candidates = [folder / "bin" / "bash.exe" for folder in Path(git).parents] if git else []
+    return next((str(path) for path in candidates if path.is_file()), None)
+
+
+# What `gh api` does for a published release, for a draft or none, and when GitHub fails or can't be reached
+FOUND, NONE = "exit 0", "echo 'gh: Not Found (HTTP 404)' >&2; exit 1"
+DOWN, OFFLINE = "echo 'gh: HTTP 503' >&2; exit 1", "echo 'error connecting to api.github.com' >&2; exit 1"
+GATE = {  # event, ref, gh's answer about v1.2.3 -> exit code, does it publish, does it ask GitHub
+    "the release's own run": ("release", "refs/tags/v1.2.3", DOWN, 0, True, False),
+    "by hand on the release's tag": ("workflow_dispatch", "refs/tags/v1.2.3", FOUND, 0, True, True),
+    "by hand on a tag without a release": ("workflow_dispatch", "refs/tags/v1.2.3", NONE, 0, False, True),
+    "by hand while GitHub fails": ("workflow_dispatch", "refs/tags/v1.2.3", DOWN, 1, False, True),
+    "by hand while GitHub can't be reached": ("workflow_dispatch", "refs/tags/v1.2.3", OFFLINE, 1, False, True),
+    "by hand on another version's tag": ("workflow_dispatch", "refs/tags/v1.2.4", FOUND, 0, False, False),
+    "by hand on a longer tag": ("workflow_dispatch", "refs/tags/v1.2.3-rc1", FOUND, 0, False, False),
+    "by hand on main": ("workflow_dispatch", "refs/heads/main", FOUND, 0, False, False),
+    "by hand on a branch named like the tag": ("workflow_dispatch", "refs/heads/v1.2.3", FOUND, 0, False, False),
+    "a release of another version": ("release", "refs/tags/v1.2.4", FOUND, 1, False, False),
+}
+
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+@pytest.mark.parametrize("event, ref, answer, code, publishes, asks", GATE.values(), ids=GATE)
+def test_the_pypi_gate_as_the_runner_runs_it(tmp_path, event, ref, answer, code, publishes, asks):
+    """The step's own script in `bash -e`, with a `uv` that says 1.2.3 and a `gh` that gives `answer`. Only a 404 is "no
+    release": a run started by hand because something was lost must not end green without publishing."""
+    done, output, asked = _run_gate(tmp_path, event, ref, uv="echo 1.2.3", gh=answer)
+    assert done.returncode == code, done.stdout + done.stderr
+    assert output == ("publish=true\n" if publishes else "")
+    assert asked == (["api --silent repos/owner/repo/releases/tags/v1.2.3"] if asks else [])
+    lines = done.stdout.splitlines()
+    if publishes:
+        assert lines == []
+    else:  # says in the log why nothing was published
+        [line] = lines
+        assert line.startswith("::error::" if code else "::notice::")
+        assert "v1.2.3" in line and (code or line.endswith("built only, nothing goes to PyPI"))
+
+
+@pytest.mark.skipif(_bash() is None, reason="needs bash")
+def test_the_pypi_gate_stops_when_uv_cant_tell_the_version(tmp_path):
+    done, output, asked = _run_gate(tmp_path, "workflow_dispatch", "refs/tags/v", uv="exit 2", gh=FOUND)
+    assert done.returncode == 2 and output == "" and asked == []
+
+
+def _run_gate(folder: Path, event: str, ref: str, *, uv: str, gh: str) -> tuple[subprocess.CompletedProcess, str, list]:
+    """The gate's exit code and log, what it wrote to GITHUB_OUTPUT, and what it asked gh for."""
+    [script] = _scripts(_step(RELEASE_BUILD, "id: ref"))
+    programs, output, asked = folder / "bin", folder / "output", folder / "asked"
+    programs.mkdir()
+    for path in (output, asked):
+        path.touch()
+    for name, body in {"uv": uv, "gh": f'echo "$*" >> "$ASKED"\n{gh}'}.items():
+        (programs / name).write_bytes(f"#!/bin/sh\n{body}\n".encode())
+        (programs / name).chmod(0o755)
+    (folder / "step.sh").write_bytes(textwrap.dedent(script).encode())
+    env = {**os.environ, "PATH": os.pathsep.join((str(programs), os.environ["PATH"])), "ASKED": asked.as_posix(),
+           "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "GITHUB_REPOSITORY": "owner/repo",
+           "GITHUB_OUTPUT": output.as_posix()}
+    done = subprocess.run(  # noqa: S603 - our own workflow's script, with stand-ins for uv and gh
+        [_bash(), "-e", (folder / "step.sh").as_posix()], env=env, capture_output=True, text=True, encoding="utf-8",
+        timeout=30, check=False)
+    return done, output.read_text(encoding="utf-8"), asked.read_text(encoding="utf-8").splitlines()
 
 
 OIDC_JOBS = {("release.yml", "publish"), ("store.yml", "submit")}  # PyPI's Trusted Publishing; the Store's Entra ID

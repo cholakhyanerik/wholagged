@@ -5,6 +5,24 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-23
 
+- **A manual run of `release.yml` on a published release's tag publishes (WL-160).** Until now the publish job never ran
+  by hand, so a release whose event GitHub lost, or whose failed run outlived its artifact, could reach PyPI only as a
+  new version. "A task's tag never publishes" still holds: the gate asks GitHub for the tag's published release. Who can
+  start it: anyone with write access, but only with the files of a `v*` tag, which only the admin can make, once it has a
+  published release, which write access is enough to create, as it already was for the release's own run (WL-160 audit).
+- **On a tag without a release, another tag or a branch, a manual run stays a green dry run (WL-160).** An error there
+  would break the dry run that `main` uses. A notice says why nothing went out, and the publish job shows as skipped.
+  When GitHub fails to answer whether the release exists, the run is red instead: it is started by hand because something was
+  lost already, and a green run that published nothing would hide it (WL-160 audit).
+- **Uploading the same version twice is harmless because the build is reproducible (WL-160).** Checked, not assumed:
+  0.13.1 built from its tag on this Windows PC with CI's backend version gave all four files byte for byte as PyPI has
+  them, so `--check-url` skips them. Should a later uv change that, PyPI refuses the other file and the run is red.
+- **The gate's script is run in the tests, not only compared word for word like `store.yml`'s (WL-160).** It is bash,
+  which every CI runner and this PC have, and its cases (a branch named like the tag, a draft) are easier to get wrong
+  than to read.
+- **One release, 0.13.4, covers WL-151 and WL-160;** v0.13.3 stays a tag, as finish-task says for two tasks in one
+  session. If GitHub loses this release's event too, v0.13.4 is the first tag that can be published by hand.
+
 - **WL-151 went before WL-156, the top card.** WL-156 is done in Partner Center behind the owner's login, together with
   the next edit made there by hand, and nothing waits for one now (as WL-130 went before WL-117). With WL-151 the
   listing's texts are never pasted again, and the API takes WL-131's images too, so there will be no such edit to join:
