@@ -5,6 +5,40 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-23
 
+- **WL-151 went before WL-156, the top card.** WL-156 is done in Partner Center behind the owner's login, together with
+  the next edit made there by hand, and nothing waits for one now (as WL-130 went before WL-117). With WL-151 the
+  listing's texts are never pasted again, and the API takes WL-131's images too, so there will be no such edit to join:
+  WL-156 now asks for an update of its own, when the owner is there and nothing is pending, and stands last in To Do.
+- **A docs-only release sends no listing text either; its notice names those that wait (WL-151).** The API could send a
+  listing without a new package, but every submission goes through certification and blocks the next one for hours or
+  days (0.13.0 held up 0.13.1), so a reworded description could hold up an app release. The notice costs no request:
+  the published submission is read anyway. It also tries the comparison on the Store's real answer with a release that
+  sends nothing, before one that does. On 2026-12-23 the public page differed from the files in one line of the
+  description in each language (the Game Coordinator's, reworded in 0.11.0): it goes out with the next app release.
+- **Texts are compared line by line, not word by word as "What's new" is for "does this release change the app?"
+  (WL-151).** There a false "changed" would send players an update that changes nothing. Here a false "same" would keep
+  an old layout in the Store, and a false "changed" only sends the same text again.
+- **The repo's files win over Partner Center (WL-151).** Telling a text the owner changed there from one the files
+  changed would need the last text we sent kept somewhere; `packaging/store/` is the listing's source, and its intro
+  now says so.
+- **Accepted: a listing text that the Store refuses now holds back the whole app update until a new patch release
+  (WL-151 audit).** That was WL-134's reason to leave these texts out. "What's new" and the captions have carried the
+  same risk since then without a failure, the tests hold every text to the Store's limits and rules, and a change is a
+  few words in a text that passed certification before. The other way was worse: the description's 0.11.0 wording was
+  never pasted.
+- **The script refuses invisible characters and a repeated heading in a listing file (WL-151 audit).** Nobody pastes
+  and sees these texts any more: a bidi control or a zero-width space would show players something else than the review
+  read, and of two blocks with one heading the last would win silently. Checked in `submit.py`, as `store.yml` runs no
+  tests; the test of the committed files goes through the same code.
+- **The short description is sent although the API's page describes it for Xbox only (WL-151).** Partner Center has the
+  field for every app (WL-117 filled it in), its guide says the text may show at the top of the listing, and
+  Microsoft's own `msstore` CLI has it in the listing model of every packaged app.
+- **No new release only because GitHub lost v0.13.2's release event.** Neither workflow had started three hours after
+  it was published, with nothing wrong on our side. An immutable release can't be published again, 0.13.2 changed
+  nothing for players, and a release for the retry alone would have been empty: its changes reach PyPI with the next
+  release. A way to publish such a release by hand is a card (WL-160), first in To Do: 1.0.0 must not depend on one
+  event.
+
 - **The build backend's check compares CI's uv with the range, not the local uv with the list (WL-152 review).** The card
   asked whether the pinned `setup-uv` knows the local uv. But CI installs the newest uv of that list: with a list up to
   0.14.0 and uv 0.14.1 here, "stays" would have been said while CI's uv was already outside `<0.14.0` and the offline

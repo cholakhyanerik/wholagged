@@ -154,6 +154,13 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   the step, so give each native command its own step or check `$LASTEXITCODE`. The `runner` context isn't available in a job-level `env:`; use `$env:RUNNER_TEMP` in scripts and
   `${{ runner.temp }}` in a step's `with:`.
 - A `workflow_dispatch` workflow can only be run by hand once its file is on `main`.
+- GitHub can lose a release's event: v0.13.2 (2026-12-23) was published and its `ReleaseEvent` recorded, but neither
+  `release.yml` nor `store.yml` ever started (both active and unchanged, Actions on, no incident listed, nothing queued
+  three hours later). So look a few minutes after publishing: `gh run list --event release --limit 2` must show two
+  runs of vX.Y.Z (when the event is lost, it shows the last release's, both green).
+  - The event doesn't come back, and an immutable release can't be made again on its tag.
+  - The Store: `gh workflow run store.yml --ref vX.Y.Z`, which submits like the release's own run.
+  - PyPI has no such way yet (WL-160; a manual `release.yml` only builds): the next release carries the changes.
 - Windows PowerShell 5.1 (`shell: powershell`) for the Appx cmdlets and UI Automation: PowerShell 7 reaches
   the Appx module only through a compatibility session. In a function, a native command's output joins the
   return value: pipe it to `Out-Host`.

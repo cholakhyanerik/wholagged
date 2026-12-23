@@ -1,10 +1,11 @@
 # Microsoft Store listing: Russian (ru-ru)
 
-The listing for Partner Center → wholagged → Store listings → Russian. Paste each block, as it is, into the field
-its heading names. A release sends "What's new in this version" and the screenshots with their captions itself
-(`store.yml`, job `submit`); the other fields are pasted by hand when they change.
-Under *Store logos*, upload `AppTileIcon-300.png` from this folder as the 1:1 app tile icon (`packaging/icon/make_icons.py`
-makes it); box art and poster art are for games, so leave them empty.
+The listing for Partner Center → wholagged → Store listings → Russian: each block is the text of the field its
+heading names. A release that changes the app sends them itself (`store.yml`, job `submit`): every text that differs
+from the Store's, and the screenshots with their captions. Change a text here, never in Partner Center: the next such
+release would put this one back.
+Only the logo is uploaded by hand: under *Store logos*, `AppTileIcon-300.png` from this folder as the 1:1 app tile icon
+(`packaging/icon/make_icons.py` makes it); box art and poster art are for games, so leave them empty.
 
 ## Description
 
@@ -46,7 +47,7 @@ Dota 2 висит на «Searching for Game Coordinator» или лагает? �
 
 ## Product features
 
-One feature per line, each into its own box.
+One feature per line.
 
 ```text
 Семь сетевых проверок за 10–20 секунд: от твоего роутера до игровых релей-серверов Valve
@@ -62,8 +63,8 @@ One feature per line, each into its own box.
 
 ## Screenshot captions
 
-One caption per line, for the images in `screenshots/ru-ru/` in file order (`<n>-<scenario>.png`): upload each image and paste
-its line into its caption box. `packaging/store/make_screenshots.py` makes the images.
+One caption per line, for the images in `screenshots/ru-ru/` in file order (`<n>-<scenario>.png`), which
+`packaging/store/make_screenshots.py` makes.
 
 ```text
 Твой роутер отвечает быстро и без потерь, а пакеты теряются за ним: проблема на стороне провайдера, и вот что стоит попробовать
@@ -74,7 +75,7 @@ its line into its caption box. `packaging/store/make_screenshots.py` makes the i
 
 ## Search terms
 
-One search term per line, each into its own box.
+One search term per line.
 
 ```text
 проверка пинга

@@ -24,7 +24,7 @@ and English (`en`). Read `CLAUDE.md`, `.claude/rules/i18n.md` and `.claude/rules
   Armenian and Russian parts in one file; keep them in step, with identical code blocks.
   CHANGELOG, CLAUDE.md, TASKS.md and DECISIONS.md are English only; never translate them.
 - Store listing: `packaging/store/en-us.md` is the source; `hy-am.md` and `ru-ru.md` mirror it. Translate only
-  the ```` ```text ```` blocks (what is pasted into Partner Center); the title's language name aside, headings
+  the ```` ```text ```` blocks (what the Store shows; a release sends them); the title's language name aside, headings
   and notes stay English. Same description lines and bullets, same number of features; the copy button's label
   as `gui.copy_report` has it. In the license terms, license and library names stay verbatim in Latin script
   ("PolyForm Noncommercial License 1.0.0", "Python", "PSF License", "Qt", "PySide6", "GNU LGPL", "OpenSSL",

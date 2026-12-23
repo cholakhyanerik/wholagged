@@ -112,10 +112,12 @@ paths:
   query)]`; `InTurn` answers in turn, `Http` raises the script's `ApiError`, `Down` a network error worded by
   `error_words()` as `request()` does, which a test keeps equal); an autouse fixture makes `urlopen` fail.
   The `store` fixture writes listings and screenshots to `tmp_path` (`listing` is a partial onto them) and gives
-  `submit` a fake `Clock`, so polling never sleeps. The fake tokens hold `SECRET`: no printed line may. A constant
-  named `ACCESS_TOKEN = "…"` trips the guard's credential pattern: the fake is `STORE_TOKEN`. It also checks the
-  script against Python 3.10 (`ast.parse(feature_version=…)` misses PEP 701 f-strings: `_fstrings_newer_than_3_10()`)
-  and the committed listings against `make_screenshots.file_names()`.
+  `submit` a fake `Clock`, so polling never sleeps. The fake Store holds the fixture's texts in every field but "What's
+  new", so only that one differs by default. A new `## Field` goes into `_fields()` and the test's own `TEXTS` / `LISTS`,
+  which spell out the API's names on purpose (the fake takes any name; WL-151). The fake tokens hold `SECRET`: no
+  printed line may. A constant named `ACCESS_TOKEN = "…"` trips the guard's credential pattern: the fake is
+  `STORE_TOKEN`. It also checks the script against Python 3.10 (`ast.parse(feature_version=…)` misses PEP 701
+  f-strings: `_fstrings_newer_than_3_10()`) and the committed listings against `make_screenshots.file_names()`.
 - `test_msix.py` loads `packaging/windows/make_msix.py` with `importlib` and needs no Windows SDK: it parses the
   filled-in manifest (capabilities, entry point, alias, tiles, languages, MinVersion, escaping), checks the logos
   and `priconfig.xml`, and runs `main()` on a fake build folder with `sdk_tool` / `run` replaced (the layout,

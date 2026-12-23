@@ -135,11 +135,12 @@ jobs:
           retention-days: 3
           compression-level: 0 # an MSIX is a zip already
 
-  # Sends job `store`'s package to the Microsoft Store as a new submission, with "What's new" and the screenshots from
-  # packaging/store/, and commits it for certification (WL-134). No secret exists: this job's OIDC token is exchanged
-  # for an Entra ID token of the app Partner Center trusts with its Developer role, and Entra trusts that token only
-  # for environment `store-submit` of this repository, which only tags v* may deploy to. So it runs nothing but our
-  # own standard-library script on the runner's Python: no uv, no packages, nothing of the build.
+  # Sends job `store`'s package to the Microsoft Store as a new submission, with the screenshots and the listing texts
+  # that changed from packaging/store/, and commits it for certification (WL-134, WL-151). No secret exists: this
+  # job's OIDC token is exchanged for an Entra ID token of the app Partner Center trusts with its Developer role, and
+  # Entra trusts that token only for environment `store-submit` of this repository, which only tags v* may deploy to.
+  # So it runs nothing but our own standard-library script on the runner's Python: no uv, no packages, nothing of the
+  # build.
   submit:
     needs: store
     runs-on: ubuntu-latest # HTTPS calls only: Linux minutes cost half of Windows'

@@ -4,6 +4,16 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.13.3] - 2026-12-23
+
+### Changed
+- For contributors: a release that changes the app now brings all the texts of its Microsoft Store page up to date: the
+  description, the short description, the features, the search terms, the copyright line and the license terms go out
+  with it from `packaging/store/` wherever they differ from the Store's, as "What's new" and the screenshots already
+  did. None of them is pasted in Partner Center any more, and one changed there goes back to the file's text. The job's
+  log names the texts it sends; a release that changes nothing for Store players sends none, and its notice names those
+  that wait. The app and its package didn't change. (WL-151)
+
 ## [0.13.2] - 2026-12-23
 
 ### Changed
@@ -1060,6 +1070,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.13.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.12.1...v0.13.0

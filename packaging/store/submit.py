@@ -10,11 +10,12 @@ names the owner's mailbox.
 What it does, through the Microsoft Store submission API:
 1. stops without a change when the Store already has this version (published or in a pending submission), or when
    the English "What's new" is the text the Store already shows: a docs-only release, which changes nothing for
-   Store players;
+   Store players (its notice names the listing texts that wait for the next one that does);
 2. creates a submission (a copy of the last published one);
 3. replaces its package with this release's MSIX, and in every listing the screenshots with
-   `packaging/store/screenshots/<language>/` and their captions, and "What's new in this version" with the
-   listing's text (`packaging/store/<language>.md`);
+   `packaging/store/screenshots/<language>/` and their captions, and each text that isn't the one in
+   `packaging/store/<language>.md` yet: "What's new in this version", the description, the short description, the
+   features, the search terms, the copyright line and the license terms (WL-151);
 4. uploads the package and images in one zip, updates the submission, commits it, and follows it until certification
    starts. A submission it made and couldn't commit is deleted, so a re-run starts clean.
 
@@ -34,6 +35,7 @@ import re
 import sys
 import tempfile
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -58,6 +60,23 @@ _PART = r"(0|[1-9][0-9]{0,3})"
 PACKAGE = re.compile(rf"wholagged-{_PART}\.{_PART}\.{_PART}\.0-x64\.msix")
 WHATS_NEW, CAPTIONS = "What's new in this version", "Screenshot captions"
 WHATS_NEW_MAX, CAPTION_MAX = 1500, 200  # Partner Center's limits
+# Every text of a listing file, by its heading: the name in the API's base listing (Microsoft Learn, "Base listing
+# resource") and Partner Center's limits.
+TEXTS = {  # one text: its name, the most characters
+    "Description": ("description", 10_000),
+    WHATS_NEW: ("releaseNotes", WHATS_NEW_MAX),
+    "Short description": ("shortDescription", 1000),
+    "Copyright and trademark info": ("copyrightAndTrademarkInfo", 200),
+    "Additional license terms": ("licenseTerms", 10_000),
+}
+LISTS = {  # one item per line: its name, the most items, the most characters of one
+    "Product features": ("features", 20, 200),
+    "Search terms": ("keywords", 7, 40),
+}
+# A language's listing as it goes out: its texts by their API names, and each screenshot with its caption
+Listing = tuple[dict[str, str | list[str]], list[tuple[Path, str]]]
+# Characters nobody would see in a text: control, format (bidi, zero-width), private use, surrogate, separators
+UNSEEN = ("Cc", "Cf", "Co", "Cs", "Zl", "Zp")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 DEAD = ("PendingCommit", "Canceled")  # a pending submission in these never reaches players (nor one ending "Failed")
 
@@ -131,18 +150,28 @@ def listing_fields(language: str, folder: Path = HERE) -> dict[str, str]:
     fields = {}
     for heading, body in zip(parts[1::2], parts[2::2]):
         blocks = re.findall(r"^```text\n(.*?)\n```$", body, flags=re.MULTILINE | re.DOTALL)
-        if len(blocks) != 1:
+        if len(blocks) != 1 or heading in fields:  # of two, the last would win unnoticed
             raise SubmitError(f"{language}.md: '{heading}' needs exactly one text block")
+        if any(c != "\n" and unicodedata.category(c) in UNSEEN for c in blocks[0]):
+            raise SubmitError(f"{language}.md: '{heading}' holds a control or an invisible character")
         fields[heading] = blocks[0]
     return fields
 
 
-def listing(language: str, folder: Path = HERE, screenshots: Path = SCREENSHOTS) -> tuple[str, list[tuple[Path, str]]]:
-    """A language's "What's new" text and its screenshots with their captions, in file order."""
-    fields = listing_fields(language, folder)
-    whats_new = fields.get(WHATS_NEW, "").strip()
-    if not whats_new or len(whats_new) > WHATS_NEW_MAX:
-        raise SubmitError(f"{language}.md: '{WHATS_NEW}' must hold 1 to {WHATS_NEW_MAX} characters")
+def listing(language: str, folder: Path = HERE, screenshots: Path = SCREENSHOTS) -> Listing:
+    """A language's texts by their API names, and its screenshots with their captions, in file order. A field that is
+    missing, empty or over Partner Center's limit stops the run: nothing in the Store is ever blanked."""
+    fields, texts = listing_fields(language, folder), {}
+    for heading, (name, most) in TEXTS.items():
+        text = fields.get(heading, "").strip()
+        if not 0 < len(text) <= most:
+            raise SubmitError(f"{language}.md: '{heading}' must hold 1 to {most} characters")
+        texts[name] = text
+    for heading, (name, most, longest) in LISTS.items():
+        items = [item.strip() for item in fields.get(heading, "").split("\n")]
+        if len(items) > most or not all(0 < len(item) <= longest for item in items):
+            raise SubmitError(f"{language}.md: '{heading}' must hold 1 to {most} lines of 1 to {longest} characters")
+        texts[name] = items
     captions = fields.get(CAPTIONS, "").split("\n")
     images = sorted((screenshots / language).glob("*.png"))
     if not images or len(images) != len(captions):
@@ -152,7 +181,7 @@ def listing(language: str, folder: Path = HERE, screenshots: Path = SCREENSHOTS)
     for image in images:  # uploaded as they are: never a link (it could send any file the runner can read)
         if image.is_symlink() or not image.is_file() or first_bytes(image) != PNG_SIGNATURE:
             raise SubmitError(f"{language}/{image.name} isn't a PNG file")
-    return whats_new, list(zip(images, captions))
+    return texts, list(zip(images, captions))
 
 
 def first_bytes(path: Path, count: int = 8) -> bytes:
@@ -275,11 +304,13 @@ def release_notes(submission: object, language: str) -> str | None:
     return " ".join(notes.split()) if isinstance(notes, str) else None  # Partner Center may change line ends
 
 
-def already_there(token: str, version: tuple[int, int, int], whats_new: str) -> str | None:
+def already_there(token: str, version: tuple[int, int, int], listings: dict[str, Listing]) -> str | None:
     """Why there's nothing to do, or None. The English "What's new" decides whether a release changed the app: a
     session updates it for every release that does (finish-task), so a release whose text is the one the Store
-    already shows (a docs-only release) sends nothing. A pending submission of another version stops the run: it may
-    be the owner's work in Partner Center, which the API must not touch."""
+    already shows (a docs-only release) sends nothing, not even another text of the listing that changed: the reason
+    names those. A pending submission of another version stops the run: it may be the owner's work in Partner Center,
+    which the API must not touch."""
+    whats_new = " ".join(listings[LANGUAGES[0]][0]["releaseNotes"].split())
     app = request("GET", API, token=token)
     if not isinstance(app, dict):
         raise SubmitError("the Store API's answer about the app isn't an object")
@@ -289,9 +320,9 @@ def already_there(token: str, version: tuple[int, int, int], whats_new: str) -> 
         newest = max(packaged_versions(last), default=None)
         if newest and newest >= version:
             return f"the Store already offers {'.'.join(map(str, newest))}"
-        if release_notes(last, LANGUAGES[0]) == " ".join(whats_new.split()):
+        if release_notes(last, LANGUAGES[0]) == whats_new:
             return (f"'{WHATS_NEW}' in {LANGUAGES[0]}.md is what the Store already shows, so this release doesn't "
-                    "change the app; update it for a release that does")
+                    f"change the app; update it for a release that does{left_for_later(last, listings)}")
     if isinstance(pending, dict) and isinstance(pending.get("id"), str):
         holds = request("GET", f"{API}/submissions/{checked_id(pending['id'])}", token=token)
         status = holds.get("status") if isinstance(holds, dict) else None
@@ -301,8 +332,9 @@ def already_there(token: str, version: tuple[int, int, int], whats_new: str) -> 
                               "in Partner Center, then re-run this job")
         if version in packaged_versions(holds):
             return "a pending submission already holds this version"
-        if release_notes(holds, LANGUAGES[0]) == " ".join(whats_new.split()):  # docs only, the last one in certification
-            return f"the pending submission already carries this '{WHATS_NEW}', so this release doesn't change the app"
+        if release_notes(holds, LANGUAGES[0]) == whats_new:  # docs only, the last one in certification
+            return (f"the pending submission already carries this '{WHATS_NEW}', so this release doesn't change the app"
+                    f"{left_for_later(holds, listings)}")
         raise SubmitError(f"a submission is already in progress (id {shown(pending['id'])}): finish or delete it in "
                           "Partner Center, then re-run this job")
     return None
@@ -319,8 +351,46 @@ def listing_of(submission: dict, language: str) -> dict:
     return base
 
 
-def prepare(submission: dict, package: Path, listings: dict[str, tuple[str, list[tuple[Path, str]]]]) -> dict[str, Path]:
-    """Point the submission at this release's files; returns each file's name in the zip and where it is."""
+def lines(text: object) -> list[str] | None:
+    """A text as its lines, without the blanks and line ends the Store may hand back otherwise (a moved line still
+    counts as a change); None for anything that is no text."""
+    return [line.rstrip() for line in text.strip().splitlines()] if isinstance(text, str) else None
+
+
+def same(theirs: object, ours: str | list[str]) -> bool:
+    """Does the Store already hold this text, or this list of them in this order?"""
+    if isinstance(ours, str):
+        return lines(theirs) == lines(ours)
+    return isinstance(theirs, list) and [*map(lines, theirs)] == [*map(lines, ours)]
+
+
+def changed(base: dict, texts: dict[str, str | list[str]]) -> list[str]:
+    """The API names of our texts that a listing of the Store doesn't hold."""
+    return [name for name, ours in texts.items() if not same(base.get(name), ours)]
+
+
+def differences(submission: dict, listings: dict[str, Listing]) -> str:
+    """Our listing texts that a submission doesn't hold, for the log: "en-us (description), ru-ru (keywords)"."""
+    found = []
+    for language, (texts, _) in listings.items():
+        try:
+            names = changed(listing_of(submission, language), texts)
+        except SubmitError:  # no such listing: none of ours is there
+            names = list(texts)
+        if names:
+            found.append(f"{language} ({', '.join(names)})")
+    return ", ".join(found)
+
+
+def left_for_later(submission: dict, listings: dict[str, Listing]) -> str:
+    """The end of a "nothing to submit" reason: the listing texts a docs-only release changed, or ""."""
+    waiting = differences(submission, listings)
+    return f". Listing texts that wait for the next release that changes the app: {waiting}" if waiting else ""
+
+
+def prepare(submission: dict, package: Path, listings: dict[str, Listing]) -> dict[str, Path]:
+    """Point the submission at this release's files and put in our texts where the Store's differ; returns each
+    file's name in the zip and where it is."""
     packages = submission.get("applicationPackages")
     if not isinstance(packages, list):
         raise SubmitError("the submission has no package list")
@@ -329,9 +399,9 @@ def prepare(submission: dict, package: Path, listings: dict[str, tuple[str, list
             old["fileStatus"] = "PendingDelete"
     packages.append({"fileName": package.name, "fileStatus": "PendingUpload"})
     files = {package.name: package}
-    for language, (whats_new, images) in listings.items():
+    for language, (texts, images) in listings.items():
         base = listing_of(submission, language)
-        base["releaseNotes"] = whats_new
+        base.update({name: texts[name] for name in changed(base, texts)})
         shots = base.get("images")
         if not isinstance(shots, list):
             shots = base["images"] = []
@@ -387,7 +457,7 @@ def discard(token: str, submission_id: str) -> None:
         print(f"::warning::Couldn't delete the unfinished submission {submission_id}: {exc}")
 
 
-def submit(token: str, package: Path, listings: dict, sleep=time.sleep, clock=time.monotonic) -> str:
+def submit(token: str, package: Path, listings: dict[str, Listing], sleep=time.sleep, clock=time.monotonic) -> str:
     submission = request("POST", f"{API}/submissions", token=token)
     if not isinstance(submission, dict) or not isinstance(submission.get("id"), str):
         raise SubmitError("the Store API made no submission")
@@ -396,6 +466,7 @@ def submit(token: str, package: Path, listings: dict, sleep=time.sleep, clock=ti
     try:
         if not isinstance(upload_url, str):
             raise SubmitError("the submission has no upload URL")
+        print(f"New listing texts: {differences(submission, listings) or 'none'}.")
         upload(upload_url, prepare(submission, package, listings))
         request("PUT", f"{API}/submissions/{submission_id}", token=token, body=submission)
         request("POST", f"{API}/submissions/{submission_id}/commit", token=token)
@@ -428,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
             raise SubmitError("ENTRA_TENANT_ID and ENTRA_CLIENT_ID must be GUIDs (environment store-submit's secrets)")
         listings = {language: listing(language) for language in LANGUAGES}  # checked before anything is sent
         token = store_token(tenant, client, github_token())
-        reason = already_there(token, version, listings[LANGUAGES[0]][0])
+        reason = already_there(token, version, listings)
         if reason:
             print(f"::notice::Nothing to submit: {reason}.")
             return 0

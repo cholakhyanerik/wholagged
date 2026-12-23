@@ -339,15 +339,19 @@ paths:
 - `packaging/store/<language>.md`: what Partner Center's *Store listings* page takes, one file per
   `<Resource Language>` of the manifest (Partner Center asks for exactly those). `en-us.md` is the source;
   `hy-am.md` and `ru-ru.md` mirror it (the `translator` subagent).
-- Each `## Field` heading names a Partner Center field; its one ```` ```text ```` block is pasted as it is
-  (GitHub's copy button). Headings and notes stay English, like Partner Center's own labels.
+- Each `## Field` heading names a Partner Center field; its one ```` ```text ```` block goes there as it is, sent by
+  `submit.py` (Store updates, below). Headings and notes stay English, like Partner Center's own labels.
 - Plain text: no URL (Partner Center's rule for the description), HTML or Markdown in a block. The privacy
   policy's URL goes into *Properties* (WL-117), never into the listing.
 - Store policy 10.1.3: at most 7 search terms, relevant, no price and no other product's title, so never
   Dota 2, Steam or Valve there (the description may name them, with the trademark line).
 - Limits: description 10,000; short description 270 (the field takes 1,000, some views cut at 270); 20 features
   of 200 (the Store adds the bullets); search terms 30 characters, 21 words in all (the older docs' stricter
-  reading); copyright 200; "What's new in this version" 1,500 (`submit.py` sends it with every release).
+  reading); copyright 200; "What's new in this version" 1,500; license terms 10,000. `submit.py` has Partner Center's
+  own limits (`TEXTS`, `LISTS`: short description 1,000, search terms 40). It stops before any call when a text is over
+  its limit, a field is missing, empty or in the file twice, or a text holds a control or invisible character (bidi,
+  zero-width, soft hyphen; `UNSEEN`), since nobody sees these texts in Partner Center any more. Only the test counts the
+  21 words.
 - Keep it true: the description repeats the privacy policy (no ads, no analytics, nothing sent about you) and
   the LICENSE (noncommercial). Change them together.
 - The license terms are the only license a Store customer sees: the PolyForm grant, LICENSE's "as is" clause,
@@ -377,9 +381,10 @@ paths:
 - Screenshots: each image gets its caption in a small editor (*Add image caption*, 200 characters). Uploading
   onto an existing image replaces it and keeps its caption; new ones go into the empty `+` tile, in order.
 - An update (WL-144): *Start update* makes a draft with everything from the last submission. Packages: upload the new
-  `.msix`; the old one is struck out and goes on *Save*, and the `runFullTrust` warning is expected. Then each listing:
-  "What's new in this version" (1,500 characters), the four images, *Save*. Before *Submit for certification* the overview
-  says Updated for Packages and Store listings, Complete for Age ratings and Unchanged for the rest.
+  `.msix`; the old one is struck out and goes on *Save*, and the `runFullTrust` warning is expected. Then each
+  listing: the texts that changed ("What's new in this version": 1,500 characters), the four images, *Save*. Before
+  *Submit for certification* the overview says Updated for Packages and Store listings, Complete for Age ratings and
+  Unchanged for the rest.
 - *Submission options*: the runFullTrust justification takes at most **500 characters** (the text in DECISIONS'
   WL-117 entry). *Notes for certification* moved to *Supplemental info → Additional Testing Information* (6,000).
 - *Properties*: the privacy URL field appears only after "Yes, my product uses personal information"; support
@@ -392,9 +397,28 @@ paths:
   the owner only logged in. The profile folder is deleted afterwards.
 - Store updates (WL-134): every published release's `store.yml` sends its package to the Store itself (job `submit`,
   `packaging/store/submit.py`, `.claude/rules/ci.md`): a new submission from the last published one, this release's
-  MSIX in place of the old, and in each listing "What's new in this version" and the screenshots with their captions
-  from `packaging/store/`; then it commits and follows it until certification starts. Nothing else of the listing
-  changes: description, features, keywords or license terms that changed are still pasted in Partner Center.
+  MSIX in place of the old, and in each listing the screenshots with their captions and every text of
+  `packaging/store/<language>.md` that differs from the Store's (WL-151); then it commits and follows it until
+  certification starts. Still by hand: the logos, *Properties*, *Pricing*, and *Submission options* (the API has no
+  field for the runFullTrust justification, checked 2026-12-23).
+  - The texts go under their names in the API's "Base listing resource" (Microsoft Learn; `TEXTS`, `LISTS`): Description
+    `description`, What's new `releaseNotes`, Short description `shortDescription`, Copyright and trademark info
+    `copyrightAndTrademarkInfo`, Additional license terms `licenseTerms`; Product features `features` and Search terms
+    `keywords` are arrays, an item per line. A new `## Field` in the files needs its name there (a test says so).
+  - The files win: a text changed in Partner Center goes back to the file's with the next app release.
+  - A new listing language is added in Partner Center first: a submission without it stops the job ("the submission has no
+    … listing").
+  - The job's log names what it sends: "New listing texts: en-us (description, releaseNotes), …". Texts are compared
+    line by line, without line ends and trailing blanks. Captions and images aren't compared: they go out with every
+    submission.
+  - A text named with every release is one the Store hands back altered (harmless, the same text goes out again) or one
+    the API ignores: look at the public page once, and if it still shows the old text, that field needs another way.
+  - What the Store shows now can be read without a login, in the public catalogue's answer (the `displaycatalog` address
+    below, one `languages=` at a time): `LocalizedProperties[0]` holds `ProductDescription` and `ShortDescription`, the
+    other texts are elsewhere in it. Its line ends are bare LF (2026-12-23).
+  - A docs-only release sends no text either; its notice names those that wait ("Listing texts that wait for the next
+    release that changes the app: …"). A text that can't wait (a claim that became wrong) needs a new "What's new" too,
+    which sends the release to the Store.
   - Before a release that changes the app, update each listing's `## What's new in this version` (the translator
     subagent; 1,500 characters; it is what Store players read). That text decides: when the English one is what
     the Store already shows, the release changes nothing for Store players (docs, tooling) and the job sends nothing.
@@ -416,7 +440,7 @@ paths:
     setup: tenant "Default Directory", app "wholagged GitHub Store release" with the Developer role, federated
     credential for environment `store-submit`). If the API ever refuses Developer, Partner Center's docs ask for
     Manager: raise it there, then re-run the job.
-  - Fallback by hand (WL-144's way below) only when the job can't run; it would block the next job until certified.
+  - Fallback by hand (WL-144's way above) only when the job can't run; it would block the next job until certified.
 
 ## Store screenshots (WL-120)
 - `packaging/store/make_screenshots.py` (Windows only) writes `screenshots/<listing language>/<n>-<scenario>.png`:

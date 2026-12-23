@@ -48,16 +48,18 @@ A fix for a privately reported vulnerability also follows the last section: noth
     Once CI is green, publish the release (the owner's decision, `.claude/rules/packaging.md`):
     `gh release create vX.Y.Z --verify-tag --title "wholagged X.Y.Z" --notes "<a line or two from the
     CHANGELOG entry>"` (commands in the notes only from `ALLOWED` in `tests/test_docs.py`). Watch
-    `release.yml` once and check that PyPI shows the version. When two tasks ship in one session, one
-    release of the last tag covers both and saves an Actions run. Releases are immutable (`ci.md`): once a
-    release is published, its tag never moves; a failed `release.yml` is re-run, a wrong release replaced by a new
-    version.
+    `release.yml` once and check that PyPI shows the version (no run after a few minutes: GitHub lost the event,
+    `ci.md`, Pitfalls). When two tasks ship in one session, one release of the last tag covers both and saves an
+    Actions run. Releases are immutable (`ci.md`): once a release is published, its tag never moves; a failed
+    `release.yml` is re-run, a wrong release replaced by a new version.
     The release's `store.yml` sends the package to the Microsoft Store by itself (job `submit`, WL-134). So before
     tagging a release that changes the app (`src/`, `packaging/windows/`, a runtime dependency in `uv.lock`), update
     `## What's new in this version` in `packaging/store/*.md` from the CHANGELOG entry (the `translator` subagent),
-    and run `make_screenshots.py` if the window changed. Check `store.yml`'s run once: job `submit` should end with
-    "Submitted … to the Microsoft Store" for an app release, "Nothing to submit" for a docs-only one. "Nothing to
-    submit: 'What's new' … is what the Store already shows" on an app release means the text was forgotten. The job
+    and run `make_screenshots.py` if the window changed. A listing text the release made untrue (the description, a
+    feature, the license terms) is changed in those files too: the job sends every text that differs from the Store's
+    (WL-151). Check `store.yml`'s run once: job `submit` should end with "Submitted … to the Microsoft Store" for an
+    app release (its log names the new listing texts), "Nothing to submit" for a docs-only one. "Nothing to submit:
+    'What's new' … is what the Store already shows" on an app release means the text was forgotten. The job
     runs the files of the immutable tag: a problem in the repo (the text, a listing, the script) needs a new patch
     release with the fix; only one outside it (a pending submission, the role, the network) is fixed by re-running the
     job while the `msix` artifact lasts (`.claude/rules/packaging.md`, Store updates).

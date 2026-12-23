@@ -1,5 +1,5 @@
 """The Microsoft Store listing (WL-119): `packaging/store/<language>.md`, one per language the MSIX manifest declares,
-pasted into Partner Center field by field. Checked offline against Partner Center's limits and the Store policies."""
+sent to the Store with a release (WL-151). Checked offline against Partner Center's limits and the Store policies."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ SCREENSHOTS = STORE / "screenshots"
 # Partner Center's Store listing fields, in the order of its page; each file has them in this order.
 FIELDS = (
     "Description",
-    "What's new in this version",  # sent by store.yml's job submit with every release (WL-134)
+    "What's new in this version",
     "Short description",
     "Product features",
     "Screenshot captions",
@@ -78,7 +78,7 @@ LANGUAGES = _languages()
 
 
 def _fields(language: str) -> dict[str, str]:
-    """Each `## Field` heading and the one ```text block under it (the text to paste)."""
+    """Each `## Field` heading and the one ```text block under it (the text as the Store gets it)."""
     text = (STORE / f"{language}.md").read_text(encoding="utf-8")
     parts = re.split(r"^## (.+)\n", text, flags=re.MULTILINE)
     fields = {}
@@ -137,7 +137,7 @@ def test_the_texts_fit_partner_centers_limits(language):
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_texts_are_plain_text_without_links(language):
     fields = _fields(language)
-    assert "What's new in this version" in fields  # sent without a person reading it first (WL-134)
+    assert tuple(fields) == FIELDS  # all of them are sent without a person reading them first (WL-134, WL-151)
     for field, text in fields.items():
         assert not NOT_PLAIN.search(text), f"{language}.md, {field}: {NOT_PLAIN.search(text).group()!r}"
         assert text == text.strip() and all(line == line.rstrip() for line in _lines(text)), field

@@ -64,6 +64,24 @@ SUBMISSIONS, NEW = f"{API}/submissions", f"{API}/submissions/{NEW_ID}"
 COMMIT, STATUS = f"{NEW}/commit", f"{NEW}/status"
 OLD_NOTES = "Notes of the release the Store offers now."
 PNGS = ("1-provider.png", "2-valve.png")
+WHATS_NEW, CAPTIONS = "What's new in this version", "Screenshot captions"
+# A listing file's other headings: each one's name in the Store API's base listing (Microsoft Learn, "Base listing
+# resource"; msstore-cli's BaseListing) and Partner Center's limits. Written out, not taken from the script: the fake
+# Store takes any name, so nothing else here would notice a wrong one.
+TEXTS = {  # one text: its name, the most characters
+    "Description": ("description", 10_000),
+    WHATS_NEW: ("releaseNotes", 1500),
+    "Short description": ("shortDescription", 1000),
+    "Copyright and trademark info": ("copyrightAndTrademarkInfo", 200),
+    "Additional license terms": ("licenseTerms", 10_000),
+}
+LISTS = {  # one item per line: its name, the most items, the most characters of one
+    "Product features": ("features", 20, 200),
+    "Search terms": ("keywords", 7, 40),
+}
+API_NAMES = {heading: name for heading, (name, *_) in {**TEXTS, **LISTS}.items()}
+# The log's first line when What's new is the only text the Store hasn't got, as in the fixtures
+ONLY_WHATS_NEW = "New listing texts: en-us (releaseNotes), hy-am (releaseNotes), ru-ru (releaseNotes)."
 
 
 # --------------------------------------------------------------------------------------------------------------- #
@@ -158,18 +176,33 @@ def _caption(language: str, n: int) -> str:
     return f"Caption {n} in {language}"
 
 
-def _write_listing(folder: Path, language: str, whats_new: str | None = None, captions: list[str] | None = None,
-                   extra: str = "") -> None:
-    """A listing file as packaging/store/<language>.md has it: `## Field` headings, one ```text block each.
-    `whats_new="<none>"` leaves the field out."""
-    whats_new = _whats_new(language) if whats_new is None else whats_new
-    captions = [_caption(language, n) for n in range(1, len(PNGS) + 1)] if captions is None else captions
-    fields = {"Description": f"About the app in {language}.", "What's new in this version": whats_new,
-              "Screenshot captions": "\n".join(captions)}
-    if whats_new == "<none>":
-        del fields["What's new in this version"]
-    text = f"# Microsoft Store listing ({language})\n\nNotes for whoever pastes it.\n\n"
-    text += "".join(f"## {name}\n\n```text\n{value}\n```\n\n" for name, value in fields.items()) + extra
+def _fields(language: str) -> dict[str, str | list[str]]:
+    """The test's listing by heading, in the committed files' order: a text, or a list of one item per line."""
+    return {
+        "Description": f"About the app in {language}.\n\n• Home network\n• DNS\n\nFree for noncommercial use.",
+        WHATS_NEW: _whats_new(language),
+        "Short description": f"Whose side is it on? In {language}.",
+        "Product features": [f"Seven checks in {language}", "A clear verdict", "Copy report"],
+        CAPTIONS: [_caption(language, n) for n in range(1, len(PNGS) + 1)],
+        "Search terms": [f"ping test {language}", "packet loss", "lag"],
+        "Copyright and trademark info": f"Copyright line in {language}.",
+        "Additional license terms": f"License terms in {language}.\nIt comes as is.",
+    }
+
+
+def _ours(language: str) -> dict[str, str | list[str]]:
+    """The test listing's texts by their names in the Store API."""
+    return {API_NAMES[heading]: value for heading, value in _fields(language).items() if heading in API_NAMES}
+
+
+def _write_listing(folder: Path, language: str, changes: dict[str, str | list[str] | None] | None = None) -> None:
+    """A listing file as packaging/store/<language>.md has it: every `## Field` heading, a note under some, and one
+    ```text block each. `changes` puts other texts under their headings; None leaves the field out."""
+    text = f"# Microsoft Store listing ({language})\n\nNotes for whoever changes it.\n\n"
+    for heading, value in {**_fields(language), **(changes or {})}.items():
+        if value is not None:
+            note, block = ("One per line.\n\n", "\n".join(value)) if isinstance(value, list) else ("", value)
+            text += f"## {heading}\n\n{note}```text\n{block}\n```\n\n"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{language}.md").write_text(text, encoding="utf-8", newline="\n")
 
@@ -183,15 +216,17 @@ def _app(pending: bool = False) -> dict:
 
 
 def _submission(submission_id: str, version: str = "0.10.1.0", notes: str = OLD_NOTES) -> dict:
-    """A submission as the Store API gives it: a package, and a listing per language with two screenshots and a logo."""
+    """A submission as the Store API gives it: a package, and a listing per language with the listing files' texts but
+    `notes` for What's new, values the files have no text for, two screenshots and a logo."""
     return {
         "id": submission_id,
         "applicationCategory": "UtilitiesAndTools",
         "applicationPackages": [{"fileName": f"wholagged-{version}-x64.msix", "fileStatus": "Uploaded", "id": "7",
                                  "version": version, "architecture": "X64"}],
         "listings": {language: {"baseListing": {
-            "description": f"About the app in {language}.",
+            **_ours(language),
             "releaseNotes": notes,
+            "title": "wholagged", "privacyPolicy": "", "recommendedHardware": [],
             "images": [
                 {"fileName": f"old/{language}-1.png", "fileStatus": "Uploaded", "id": f"{language}-1",
                  "description": "An old caption", "imageType": "Screenshot"},
@@ -209,6 +244,13 @@ def _new_submission() -> dict:
     new = _submission(NEW_ID)
     new["status"], new["fileUploadUrl"] = "PendingCommit", f"{UPLOAD}?{UPLOAD_QUERY}"
     return new
+
+
+def _up_to_date(submission: dict) -> dict:
+    """The submission with this release's What's new too: every text as the listing files have it."""
+    for language in LANGUAGES:
+        submission["listings"][language]["baseListing"]["releaseNotes"] = _whats_new(language)
+    return submission
 
 
 def _answers() -> dict:
@@ -264,6 +306,34 @@ def store(tmp_path, monkeypatch):
 def _printed(capsys) -> str:
     out, err = capsys.readouterr()
     return out + err
+
+
+def _texts(submission: dict) -> dict[str, dict]:
+    """A submission's base listing in every language, without the images."""
+    return {language: {name: value for name, value in listing["baseListing"].items() if name != "images"}
+            for language, listing in submission["listings"].items()}
+
+
+def _sent_texts(store) -> dict[str, dict]:
+    [update] = store.api.to("PUT", NEW)
+    return _texts(update.body)
+
+
+def _expected_texts(store, changes: dict[str, dict]) -> dict[str, dict]:
+    """What should go back to the Store: everything as it gave it, but this release's What's new and `changes`, our
+    texts as {language: {API name: text}}."""
+    given = _texts(store.api.answers[("POST", SUBMISSIONS)])
+    return {language: {**base, "releaseNotes": _whats_new(language), **changes.get(language, {})}
+            for language, base in given.items()}
+
+
+def _expected_line(changes: dict[str, dict]) -> str:
+    """The log's first line for the same `changes`."""
+    order, listings = list(API_NAMES.values()), []
+    for language in LANGUAGES:
+        names = sorted({"releaseNotes", *changes.get(language, {})}, key=order.index)
+        listings.append(f"{language} ({', '.join(names)})")
+    return f"New listing texts: {', '.join(listings)}."
 
 
 # --------------------------------------------------------------------------------------------------------------- #
@@ -334,17 +404,17 @@ def test_the_submission_gets_the_new_package_whats_new_and_screenshots(store):
     for language in LANGUAGES:
         listing, before = body["listings"][language], original["listings"][language]
         assert listing["platformOverrides"] == before["platformOverrides"]
-        base = listing["baseListing"]
-        assert base["releaseNotes"] == _whats_new(language)
-        assert base["description"] == before["baseListing"]["description"]  # pasted by hand, left as it is
-        old_shot_1, tile, old_shot_2 = before["baseListing"]["images"]
-        assert base["images"] == [
+        base, given = listing["baseListing"], before["baseListing"]
+        assert base.pop("releaseNotes") == _whats_new(language) and given.pop("releaseNotes") == OLD_NOTES
+        old_shot_1, tile, old_shot_2 = given.pop("images")
+        assert base.pop("images") == [
             {**old_shot_1, "fileStatus": "PendingDelete"},
             tile,  # not a screenshot: untouched
             {**old_shot_2, "fileStatus": "PendingDelete"},
             *({"fileName": f"{language}/{name}", "fileStatus": "PendingUpload", "imageType": "Screenshot",
                "description": _caption(language, n)} for n, name in enumerate(PNGS, 1)),
         ]
+        assert base == given  # the Store has every other text already: back exactly as it gave them
     # everything else as the Store gave it
     rest = {key: value for key, value in body.items() if key not in ("applicationPackages", "listings")}
     assert rest == {key: value for key, value in original.items()
@@ -356,9 +426,9 @@ def test_the_commit_is_followed_until_it_leaves_commit_started(store, capsys):
     assert len(store.api.to("GET", STATUS)) == 3
     assert store.clock.sleeps == [script.STATUS_EVERY_S] * 2
     lines = _printed(capsys).splitlines()
-    assert lines[0] == f"Committed submission {NEW_ID}."
+    assert lines[:2] == [ONLY_WHATS_NEW, f"Committed submission {NEW_ID}."]
     assert lines[-1].startswith(f"::notice::Submitted {PACKAGE_NAME} to the Microsoft Store; its status is PreProcessing.")
-    assert len(lines) == 2
+    assert len(lines) == 3
 
 
 def test_a_commit_still_running_when_the_time_is_up_is_left_to_partner_center(store, capsys):
@@ -372,13 +442,128 @@ def test_a_commit_still_running_when_the_time_is_up_is_left_to_partner_center(st
 
 
 def test_the_limits_themselves_are_accepted(store):
-    """What's new of exactly 1500 characters and a caption of exactly 200 go out as they are."""
-    whats_new, caption = "w" * script.WHATS_NEW_MAX, "c" * script.CAPTION_MAX
-    _write_listing(store.folder, "hy-am", whats_new=whats_new, captions=[caption, "Second"])
+    """Every text of exactly its most characters, both lists of their most items, each of the most characters, and a
+    caption of exactly 200 go out as they are."""
+    full = {heading: "x" * most for heading, (_, most) in TEXTS.items()}
+    full |= {heading: [f"{n}".ljust(longest, "x") for n in range(most)] for heading, (_, most, longest) in LISTS.items()}
+    caption = "c" * 200
+    _write_listing(store.folder, "hy-am", {**full, CAPTIONS: [caption, "Second"]})
     assert store.run() == 0
+    assert _sent_texts(store) == _expected_texts(store, {"hy-am": {API_NAMES[heading]: full[heading] for heading in full}})
     [update] = store.api.to("PUT", NEW)
-    base = update.body["listings"]["hy-am"]["baseListing"]
-    assert base["releaseNotes"] == whats_new and base["images"][3]["description"] == caption
+    assert update.body["listings"]["hy-am"]["baseListing"]["images"][3]["description"] == caption
+
+
+# --------------------------------------------------------------------------------------------------------------- #
+# The listing's texts: each one sent where the Store's differs, and only there (WL-151)
+# --------------------------------------------------------------------------------------------------------------- #
+@pytest.mark.parametrize("language", LANGUAGES)
+@pytest.mark.parametrize("heading", [heading for heading in API_NAMES if heading != WHATS_NEW])
+def test_a_text_changed_in_one_language_is_sent_there_and_nowhere_else(store, capsys, heading, language):
+    """Under the API's name for it, a list as a list; every other text goes back as the Store gave it. The log says
+    which one it was."""
+    changed = ["A new first item", "lag"] if heading in LISTS else "A new text.\n\n• With a list"
+    _write_listing(store.folder, language, {heading: changed})
+    assert store.run() == 0
+    changes = {language: {API_NAMES[heading]: changed}}
+    assert _sent_texts(store) == _expected_texts(store, changes)
+    assert _printed(capsys).splitlines()[0] == _expected_line(changes)
+
+
+# The same text, as the Store may hand it back
+HANDED_BACK = {
+    "crlf": lambda text: text.replace("\n", "\r\n"),
+    "blanks at line ends": lambda text: text.replace("\n", " \t\n") + "  ",
+    "a line end after it": lambda text: f"{text}\r\n",
+}
+
+
+@pytest.mark.parametrize("hand_back", HANDED_BACK.values(), ids=HANDED_BACK)
+def test_the_same_text_with_other_line_ends_goes_back_byte_for_byte(store, capsys, hand_back):
+    """Every text and list item of every language, and What's new in Armenian, which this Store has already: none is
+    sent anew, none is named."""
+    listings = store.api.answers[("POST", SUBMISSIONS)]["listings"]
+    for language in LANGUAGES:
+        base = listings[language]["baseListing"]
+        for name, ours in _ours(language).items():
+            if name != "releaseNotes" or language == "hy-am":
+                base[name] = [hand_back(item) for item in ours] if isinstance(ours, list) else hand_back(ours)
+    assert store.run() == 0
+    whats_new = listings["hy-am"]["baseListing"]["releaseNotes"]
+    assert _sent_texts(store) == _expected_texts(store, {"hy-am": {"releaseNotes": whats_new}})
+    assert _printed(capsys).splitlines()[0] == "New listing texts: en-us (releaseNotes), ru-ru (releaseNotes)."
+
+
+LAYOUTS = {  # the heading, what the Store has, what the file has now
+    "a line break moved": ("Description", "One two\nthree", "One\ntwo three"),
+    "a blank line added": ("Description", "• One\n• Two", "• One\n\n• Two"),
+    "a blank line removed": ("Additional license terms", "One.\n\nTwo.", "One.\nTwo."),
+    "two lines joined": ("Additional license terms", "One.\nTwo.", "One. Two."),
+    "features in another order": ("Product features", ["One", "Two", "Three"], ["One", "Three", "Two"]),
+    "a feature added": ("Product features", ["One", "Two"], ["One", "Two", "Three"]),
+    "a feature removed": ("Product features", ["One", "Two", "Three"], ["One", "Two"]),
+    "search terms in another order": ("Search terms", ["lag", "ping test"], ["ping test", "lag"]),
+    "a search term split in two": ("Search terms", ["ping test"], ["ping", "test"]),
+}
+
+
+@pytest.mark.parametrize("heading, theirs, changed", LAYOUTS.values(), ids=LAYOUTS)
+def test_the_same_words_in_another_layout_or_order_are_sent(store, capsys, heading, theirs, changed):
+    store.api.answers[("POST", SUBMISSIONS)]["listings"]["ru-ru"]["baseListing"][API_NAMES[heading]] = theirs
+    _write_listing(store.folder, "ru-ru", {heading: changed})
+    assert store.run() == 0
+    changes = {"ru-ru": {API_NAMES[heading]: changed}}
+    assert _sent_texts(store) == _expected_texts(store, changes)
+    assert _printed(capsys).splitlines()[0] == _expected_line(changes)
+
+
+MISSING = object()
+
+
+@pytest.mark.parametrize("theirs", [MISSING, None, "", " \r\n", [], [""], [None], 5, {}],
+                         ids=["missing", "null", "empty", "blank", "empty-list", "empty-item", "null-item", "number",
+                              "object"])
+def test_a_text_the_store_hasnt_got_is_put_in(store, capsys, theirs):
+    """No such value, null, nothing in it, or something that is no text: ours goes in, for a text and a list alike."""
+    base = store.api.answers[("POST", SUBMISSIONS)]["listings"]["hy-am"]["baseListing"]
+    for name in API_NAMES.values():
+        if theirs is MISSING:
+            del base[name]
+        else:
+            base[name] = theirs
+    assert store.run() == 0
+    assert _sent_texts(store) == _expected_texts(store, {"hy-am": _ours("hy-am")})
+    assert _printed(capsys).splitlines()[0] == (
+        "New listing texts: en-us (releaseNotes), hy-am (description, releaseNotes, shortDescription, "
+        "copyrightAndTrademarkInfo, licenseTerms, features, keywords), ru-ru (releaseNotes).")
+
+
+OTHER_TYPES = {  # the headings, and our own words for them as another type
+    "a list for a text": (TEXTS, lambda text: text.split("\n")),
+    "a text for a list": (LISTS, "\n".join),
+    "a list for an item": (LISTS, lambda items: [[item] for item in items]),
+}
+
+
+@pytest.mark.parametrize("headings, retype", OTHER_TYPES.values(), ids=OTHER_TYPES)
+def test_our_own_words_as_another_type_are_replaced(store, headings, retype):
+    """The same words don't make it the same: the API has one type for each name, and ours has it."""
+    ours = {API_NAMES[heading]: _fields("ru-ru")[heading] for heading in headings}
+    base = store.api.answers[("POST", SUBMISSIONS)]["listings"]["ru-ru"]["baseListing"]
+    base.update({name: retype(value) for name, value in ours.items()})
+    assert store.run() == 0
+    assert _sent_texts(store) == _expected_texts(store, {"ru-ru": ours})
+
+
+def test_a_draft_that_holds_every_text_already_gets_none(store, capsys):
+    """Nothing published yet, so What's new decides nothing: the package and the screenshots go out alone."""
+    app = _app()
+    del app["lastPublishedApplicationSubmission"]
+    store.api.answers[("GET", API)] = app
+    draft = store.api.answers[("POST", SUBMISSIONS)] = _up_to_date(_new_submission())
+    assert store.run() == 0
+    assert _sent_texts(store) == _texts(draft)
+    assert _printed(capsys).splitlines()[0] == "New listing texts: none."
 
 
 # --------------------------------------------------------------------------------------------------------------- #
@@ -493,6 +678,67 @@ def test_another_languages_whats_new_alone_doesnt_stop_a_release(store):
     store.api.answers[("GET", PUBLISHED)] = published
     assert store.run() == 0
     assert store.api.to("POST", COMMIT)
+
+
+DOCS_ONLY = {  # the submission that has this English What's new already, and all the run says when no text waits
+    "published": (PUBLISHED, (
+        "::notice::Nothing to submit: 'What's new in this version' in en-us.md is what the Store already shows, so this "
+        "release doesn't change the app; update it for a release that does")),
+    "pending": (PENDING, (
+        "::notice::Nothing to submit: the pending submission already carries this 'What's new in this version', so this "
+        "release doesn't change the app")),
+}
+WAITING = ". Listing texts that wait for the next release that changes the app: "
+
+
+def _docs_only(store, url: str) -> dict:
+    """A docs-only release: the last one that changed the app, published or still in certification, has every text as
+    the listing files have it. Gives its submission, for a test to change."""
+    held = store.api.answers[("GET", url)] = _up_to_date(_submission(url.rsplit("/", 1)[1]))
+    if url == PENDING:
+        held["status"] = "Certification"
+        store.api.answers[("GET", API)] = _app(pending=True)  # what is published has an older What's new
+    return held
+
+
+@pytest.mark.parametrize("url, notice", DOCS_ONLY.values(), ids=DOCS_ONLY)
+def test_a_docs_only_release_that_changed_no_text_names_none(store, capsys, url, notice):
+    _docs_only(store, url)
+    assert store.run() == 0
+    assert store.api.store_methods() == {"GET"} and store.api.sent()[-1] == ("GET", url)
+    assert _printed(capsys) == f"{notice}.\n"
+
+
+@pytest.mark.parametrize("url, notice", DOCS_ONLY.values(), ids=DOCS_ONLY)
+def test_a_docs_only_release_names_the_texts_that_wait_and_sends_none(store, capsys, url, notice):
+    """A better Armenian What's new waits too: only the English one decides whether a release changed the app."""
+    _docs_only(store, url)
+    _write_listing(store.folder, "en-us", {"Description": "A better text."})
+    _write_listing(store.folder, "hy-am", {"Search terms": ["lag"], WHATS_NEW: "A better translation."})
+    _write_listing(store.folder, "ru-ru", {"Product features": ["Another feature"]})
+    assert store.run() == 0
+    assert store.api.store_methods() == {"GET"} and store.api.sent()[-1] == ("GET", url)
+    assert _printed(capsys) == (
+        f"{notice}{WAITING}en-us (description), hy-am (releaseNotes, keywords), ru-ru (features).\n")
+
+
+@pytest.mark.parametrize("url, notice", DOCS_ONLY.values(), ids=DOCS_ONLY)
+def test_a_docs_only_release_names_every_text_of_a_listing_the_store_hasnt_got(store, capsys, url, notice):
+    del _docs_only(store, url)["listings"]["ru-ru"]
+    assert store.run() == 0
+    assert store.api.store_methods() == {"GET"}
+    assert _printed(capsys) == (f"{notice}{WAITING}ru-ru (description, releaseNotes, shortDescription, "
+                                "copyrightAndTrademarkInfo, licenseTerms, features, keywords).\n")
+
+
+@pytest.mark.parametrize("url", [PUBLISHED, PENDING], ids=["published", "pending"])
+def test_a_whats_new_of_several_lines_that_the_store_has_already_sends_nothing(store, url):
+    """Ours is read whole, whatever its lines: taken otherwise, every docs-only release would go to the Store."""
+    notes = "New: one thing.\n\nFixed: another."
+    _docs_only(store, url)["listings"]["en-us"]["baseListing"]["releaseNotes"] = notes.replace("\n", "\r\n")
+    _write_listing(store.folder, "en-us", {WHATS_NEW: notes})
+    assert store.run() == 0
+    assert store.api.store_methods() == {"GET"}
 
 
 def _no_listings(submission):
@@ -611,7 +857,7 @@ def test_a_submission_that_fails_before_its_commit_is_deleted(store, capsys, ste
     assert sent[sent.index((method, url)) + 1 :] == [("DELETE", NEW)]  # nothing after the failed step but that
     assert all(call.token == STORE_TOKEN for call in store.api.to("DELETE", NEW))
     path = urllib.parse.urlsplit(url).path
-    assert _printed(capsys).splitlines() == [f"Deleted the unfinished submission {NEW_ID}.",
+    assert _printed(capsys).splitlines() == [ONLY_WHATS_NEW, f"Deleted the unfinished submission {NEW_ID}.",
                                              f"::error::{method} {path}: HTTP {answer.status} {answer.body}"]
 
 
@@ -644,6 +890,7 @@ def test_a_failed_delete_is_a_warning_and_the_run_still_fails(store, capsys):
     assert store.run() == 1
     delete, upload = urllib.parse.urlsplit(NEW).path, urllib.parse.urlsplit(UPLOAD).path
     assert _printed(capsys).splitlines() == [
+        ONLY_WHATS_NEW,
         f"::warning::Couldn't delete the unfinished submission {NEW_ID}: DELETE {delete}: HTTP 404 gone",
         f"::error::PUT {upload}: HTTP 500 busy",
     ]
@@ -675,6 +922,7 @@ def test_a_failed_commit_shows_microsofts_errors_and_is_deleted(store, capsys, s
     assert store.run() == 1
     assert store.api.sent()[-3:] == [("GET", STATUS), ("GET", STATUS), ("DELETE", NEW)]
     assert _printed(capsys).splitlines() == [
+        ONLY_WHATS_NEW,
         f"Committed submission {NEW_ID}.",
         "::error::InvalidParameterValue: The package is invalid.",
         "::error::Code: :x: line : :warning: :forged : :add-mask: :y : :debug: :z",
@@ -701,8 +949,8 @@ def test_a_network_error_while_polling_deletes_nothing(store, capsys, error):
     assert store.api.sent()[-3:] == [("POST", COMMIT), ("GET", STATUS), ("GET", STATUS)]
     assert not store.api.to("DELETE", NEW)
     lines = _printed(capsys).splitlines()
-    assert lines[0] == f"Committed submission {NEW_ID}."
-    assert lines[-1].startswith(f"::error::GET {urllib.parse.urlsplit(STATUS).path}: ") and len(lines) == 2
+    assert lines[:2] == [ONLY_WHATS_NEW, f"Committed submission {NEW_ID}."]
+    assert lines[-1].startswith(f"::error::GET {urllib.parse.urlsplit(STATUS).path}: ") and len(lines) == 3
 
 
 @pytest.mark.parametrize("answers", [
@@ -815,27 +1063,100 @@ def test_ids_that_arent_guids_stop_before_any_call(store, monkeypatch, capsys, v
     assert "::error::ENTRA_TENANT_ID and ENTRA_CLIENT_ID must be GUIDs" in _printed(capsys)
 
 
-LISTING_PROBLEMS = {
-    "no What's new": {"whats_new": "<none>"},
-    "an empty What's new": {"whats_new": ""},
-    "a What's new of blanks": {"whats_new": "   "},
-    "a What's new over 1500 characters": {"whats_new": "w" * 1501},
-    "fewer captions than screenshots": {"captions": ["One"]},
-    "more captions than screenshots": {"captions": ["One", "Two", "Three"]},
-    "a caption over 200 characters": {"captions": ["One", "c" * 201]},
-    "an empty caption": {"captions": ["One", ""]},
-    "a blank caption": {"captions": ["One", "  "]},
-    "a field with two text blocks": {"extra": "## Search terms\n\n```text\na\n```\n\n```text\nb\n```\n"},
-}
+def _listing_problems() -> dict[str, tuple[dict[str, str | list[str] | None], str]]:
+    """What can be wrong with a listing file: the changes that make it so, and what the error says after the language."""
+    captions = ".md: every caption holds 1 to 200 characters"
+    problems = {
+        "fewer captions than screenshots": ({CAPTIONS: ["One"]}, ": 2 screenshots but 1 captions"),
+        "more captions than screenshots": ({CAPTIONS: ["One", "Two", "Three"]}, ": 2 screenshots but 3 captions"),
+        "a caption over 200 characters": ({CAPTIONS: ["One", "c" * 201]}, captions),
+        "an empty caption": ({CAPTIONS: ["One", ""]}, captions),
+        "a blank caption": ({CAPTIONS: ["One", "  "]}, captions),
+    }
+    one, other = "One\nTwo", "Three\nFour"  # either would do alone, as a text, as a list and as the two captions
+    for heading in ("Description", "Search terms", CAPTIONS):
+        error = f".md: '{heading}' needs exactly one text block"
+        problems |= {
+            f"{heading}: two text blocks": ({heading: f"{one}\n```\n\n```text\n{other}"}, error),
+            f"{heading}: twice in the file": ({heading: f"{one}\n```\n\n## {heading}\n\n```text\n{other}"}, error),
+        }
+    for heading, (_, most) in TEXTS.items():
+        error = f".md: '{heading}' must hold 1 to {most} characters"
+        problems |= {
+            f"{heading}: missing": ({heading: None}, error),
+            f"{heading}: empty": ({heading: ""}, error),
+            f"{heading}: blanks": ({heading: "  \n "}, error),
+            f"{heading}: too long": ({heading: "x" * (most + 1)}, error),
+        }
+    for heading, (_, most, longest) in LISTS.items():
+        error = f".md: '{heading}' must hold 1 to {most} lines of 1 to {longest} characters"
+        problems |= {
+            f"{heading}: missing": ({heading: None}, error),
+            f"{heading}: empty": ({heading: ""}, error),
+            f"{heading}: too many lines": ({heading: ["x"] * (most + 1)}, error),
+            f"{heading}: an empty line between items": ({heading: ["One", "", "Two"]}, error),
+            f"{heading}: a blank line between items": ({heading: ["One", "  ", "Two"]}, error),
+            f"{heading}: an item too long": ({heading: ["One", "x" * (longest + 1)]}, error),
+        }
+    return problems
+
+
+LISTING_PROBLEMS = _listing_problems()
 
 
 @pytest.mark.parametrize("language", ["en-us", "ru-ru"])
 @pytest.mark.parametrize("problem", LISTING_PROBLEMS)
 def test_a_listing_problem_in_any_language_stops_before_any_call(store, capsys, problem, language):
-    _write_listing(store.folder, language, **LISTING_PROBLEMS[problem])
+    """Nothing in the Store is ever blanked, cut or guessed at: a field that is missing, empty, over Partner Center's
+    limit or in the file twice is an error, which names the file and the field."""
+    changes, error = LISTING_PROBLEMS[problem]
+    _write_listing(store.folder, language, changes)
     assert store.run() == 1
     assert store.api.calls == []
-    assert _printed(capsys).startswith("::error::")
+    assert _printed(capsys) == f"::error::{language}{error}\n"
+
+
+# A sample of every kind the script refuses but surrogates, which no UTF-8 file can hold. Written by name or number: none
+# may hide in this file either.
+UNSEEN = {
+    "a tab": "\t",
+    "an escape": chr(0x1B),
+    "a C1 control": chr(0x85),
+    "a bidi control": "\N{RIGHT-TO-LEFT OVERRIDE}",
+    "a zero-width space": "\N{ZERO WIDTH SPACE}",
+    "a soft hyphen": "\N{SOFT HYPHEN}",
+    "a byte order mark": "\N{ZERO WIDTH NO-BREAK SPACE}",
+    "a line separator": "\N{LINE SEPARATOR}",
+    "a paragraph separator": "\N{PARAGRAPH SEPARATOR}",
+    "a private-use character": chr(0xE000),
+}
+PLACES = {  # one field of each kind, and the character somewhere else in each
+    "inside a text": ("Description", lambda character: f"One{character}two"),
+    "after an item": ("Product features", lambda character: ["One", f"Two{character}"]),
+    "before a caption": (CAPTIONS, lambda character: [f"{character}One", "Two"]),
+}
+
+
+@pytest.mark.parametrize("heading, put", PLACES.values(), ids=PLACES)
+@pytest.mark.parametrize("character", UNSEEN.values(), ids=UNSEEN)
+def test_a_control_or_invisible_character_stops_before_any_call(store, capsys, character, heading, put):
+    """No review of the file would show it, and the Store page would carry it. The error doesn't repeat it either."""
+    _write_listing(store.folder, "hy-am", {heading: put(character)})
+    assert store.run() == 1
+    assert store.api.calls == []
+    assert _printed(capsys) == f"::error::hy-am.md: '{heading}' holds a control or an invisible character\n"
+
+
+def test_the_letters_and_signs_of_the_three_languages_go_out_as_they_are(store):
+    """A no-break space too: it is a blank, not a hidden character."""
+    seen = "• 10–20\N{NO-BREAK SPACE}վայրկյան. «Ո՞ւմ կողմից է» — «Чья это сторона?», №1, “lag”…"
+    _write_listing(store.folder, "hy-am", {"Description": f"{seen}\n\n{seen}", "Product features": [seen, "Two"],
+                                           CAPTIONS: ["One", seen]})
+    assert store.run() == 0
+    changes = {"hy-am": {"description": f"{seen}\n\n{seen}", "features": [seen, "Two"]}}
+    assert _sent_texts(store) == _expected_texts(store, changes)
+    [update] = store.api.to("PUT", NEW)
+    assert update.body["listings"]["hy-am"]["baseListing"]["images"][-1]["description"] == seen
 
 
 def test_a_language_without_screenshots_stops_before_any_call(store, capsys):
@@ -910,6 +1231,26 @@ def test_package_version_refuses_anything_else(name):
 ])
 def test_release_notes_reads_a_listings_whats_new_or_nothing(submission, notes):
     assert script.release_notes(submission, "en-us") == notes
+
+
+@pytest.mark.parametrize("theirs, ours, same", [
+    ("One\n\n• Two", "One\n\n• Two", True),
+    ("One\r\n\r\n• Two\r\n", "One\n\n• Two", True), ("One\r\r• Two", "One\n\n• Two", True),  # any line ends
+    ("One \t\nTwo  ", "One\nTwo", True), ("\n One\nTwo\n\n", "One\nTwo", True),  # blanks at them and around the text
+    (["One ", "Two\r\n"], ["One", "Two"], True),
+    ("One\n  Two", "One\nTwo", False), ("One  two", "One two", False), ("one", "One", False),  # all else counts
+    ("One\nTwo", "One Two", False), ("One\n\nTwo", "One\nTwo", False), ("One", "One\nTwo", False),
+    (["Two", "One"], ["One", "Two"], False), (["One"], ["One", "Two"], False), (["One", "Two"], ["One"], False),
+    (["One\nTwo"], ["One", "Two"], False), (["one"], ["One"], False),
+])
+def test_same_overlooks_line_ends_and_the_blanks_at_them_only(theirs, ours, same):
+    assert script.same(theirs, ours) is same
+
+
+def test_blanks_around_a_text_or_an_item_are_not_sent(store):
+    _write_listing(store.folder, "en-us", {"Description": "  One\n  Two \n", "Search terms": ["  ping test ", "lag  "]})
+    texts, _ = script.listing("en-us")
+    assert texts == {**_ours("en-us"), "description": "One\n  Two", "keywords": ["ping test", "lag"]}
 
 
 class Opened:
@@ -1083,14 +1424,28 @@ def test_it_submits_every_language_of_the_package_english_first():
     assert script.WHATS_NEW == "What's new in this version" and script.CAPTIONS == "Screenshot captions"
 
 
+def test_the_texts_have_the_store_apis_names_and_partner_centers_limits():
+    """The script's tables against the ones written out above: a wrong name would lose a text without an error here."""
+    assert script.TEXTS == TEXTS and script.LISTS == LISTS
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_no_field_of_the_committed_listings_is_left_out(language):
+    """A field added to the files needs its name in the script's TEXTS or LISTS, or it would never reach the Store."""
+    text = (STORE_FOLDER / f"{language}.md").read_text(encoding="utf-8")
+    headings = re.findall(r"^## (.+)$", text, flags=re.MULTILINE)
+    assert sorted(headings) == sorted([*script.TEXTS, *script.LISTS, script.CAPTIONS])
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_committed_listings_are_ready_to_submit(language):
-    """What the job will send from packaging/store/: What's new, and each screenshot with its caption, in the order
-    make_screenshots.py names them (a tenth image, `10-…`, would sort before the second)."""
+    """What the job will send from packaging/store/: every text exactly as its file has it, and each screenshot with its
+    caption, in the order make_screenshots.py names them (a tenth image, `10-…`, would sort before the second)."""
     assert script.HERE == STORE_FOLDER.resolve()
-    whats_new, images = LISTING(language)
+    texts, images = LISTING(language)
     fields = script.listing_fields(language)
-    assert whats_new == fields["What's new in this version"]
+    assert texts == {name: fields[heading].split("\n") if heading in LISTS else fields[heading]
+                     for heading, name in API_NAMES.items()}
     assert [path.name for path, _ in images] == shots.file_names()
     assert all(path == script.SCREENSHOTS / language / path.name and path.is_file() for path, _ in images)
     assert [caption for _, caption in images] == fields["Screenshot captions"].split("\n")
@@ -1152,7 +1507,7 @@ def test_the_script_runs_on_the_runners_python_3_10():
     imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
     imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     assert imported == {"__future__", "argparse", "http.client", "json", "os", "re", "sys", "tempfile", "time",
-                        "urllib.error", "urllib.parse", "urllib.request", "zipfile", "pathlib"}
+                        "unicodedata", "urllib.error", "urllib.parse", "urllib.request", "zipfile", "pathlib"}
     names = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
     names |= {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
     names |= {node.arg for node in ast.walk(tree) if isinstance(node, ast.keyword) and node.arg}
@@ -1220,13 +1575,14 @@ def test_a_screenshot_that_isnt_a_png_stops_before_any_call(store):
     assert store.api.sent() == []
 
 
-def test_a_linked_screenshot_or_listing_stops_before_any_call(store, tmp_path):
-    target = tmp_path / "elsewhere.png"
-    target.write_bytes(script.PNG_SIGNATURE + b"any file the runner can read")
-    shot = store.folder / "screenshots" / "en-us" / PNGS[1]
-    shot.unlink()
+@pytest.mark.parametrize("name", [f"screenshots/en-us/{PNGS[1]}", "ru-ru.md"], ids=["screenshot", "listing"])
+def test_a_linked_screenshot_or_listing_stops_before_any_call(store, tmp_path, name):
+    """A link could send any file the runner can read. This one leads to the right file, moved: nothing but the link
+    itself can stop the run."""
+    linked, target = store.folder / name, tmp_path / "elsewhere"
+    linked.rename(target)
     try:
-        shot.symlink_to(target)
+        linked.symlink_to(target)
     except OSError:
         pytest.skip("this account can't create symbolic links")
     assert store.run() == 1

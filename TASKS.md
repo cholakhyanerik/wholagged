@@ -35,22 +35,15 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-156 · Reword the runFullTrust justification in Partner Center
-`docs` · `P3` · `XS` · STORE · depends on: —
-The justification pasted in Partner Center (DECISIONS' WL-117 entry) ends "it reads no user files and sends no user
-data". Since 0.11.0 the app reads Steam's version records on the PC (WL-155); they are no user files in the usual
-sense, but the sentence is now only loosely true, and the Store carries it into every update.
-- [ ] *Submission options* → the justification (500 characters at most) says the app reads only Steam's local game
-      records, and the entry in DECISIONS follows; done in Partner Center by the session (Edge + CDP, the owner only
-      logs in), together with the next listing edit that is pasted by hand
-
-### WL-151 · Send the rest of the Store listing with a release
-`ci` · `P3` · `S` · STORE · depends on: —
-WL-134's job sends the package, "What's new" and the screenshots; a changed description, features, keywords or
-license terms are still pasted in Partner Center.
-- [ ] `submit.py` sends `description`, `shortDescription`, `features`, `keywords`, `copyrightAndTrademarkInfo` and
-      `licenseTerms` from `packaging/store/<language>.md`, only when they differ from the published listing; offline
-      tests against the API's field names; `packaging.md` follows
+### WL-160 · Publish to PyPI by hand when GitHub loses a release's event
+`ci` · `P2` · `XS` · CI · depends on: —
+GitHub never started the workflows of v0.13.2's release. `store.yml` can be run by hand on the tag and submits;
+`release.yml` only builds then, so PyPI had to wait for the next version.
+- [ ] `gh workflow run release.yml --ref vX.Y.Z` publishes when the ref is the package's own tag and its GitHub release
+      is published; on a branch, another tag or a tag without a release it only builds, as today. PyPI already has the
+      files: nothing happens (`--check-url`)
+- [ ] `test_workflows.py` pins that gate; `ci.md` and finish-task's step 10 follow; `security-auditor` checks who can
+      start it (environment `pypi` takes `v*` tags only, which only the admin role may create)
 
 ### WL-153 · Spike: a keyed Web API signal for the Dota GC on our Worker
 `feature` · `P3` · `S` · NET · depends on: —
@@ -64,12 +57,25 @@ sanctioned way in, but its Dota endpoints need a key, which only a server can ke
       name), the session does the rest
 
 ### WL-131 · Store poster art (9:16) and box art (1:1) from the icon source
-`ux` · `P3` · `XS` · STORE · depends on: WL-117
+`ux` · `P3` · `S` · STORE · depends on: —
 Partner Center's listing page calls 9:16 poster art "the main logo for customers on Windows 10/11" and 1:1 box
 art the fallback, although Microsoft Learn calls both games-only; WL-117 shipped only the 300 × 300 tile icon.
 - [ ] `make_icons.py` renders `packaging/store/PosterArt-1440x2160.png` and `BoxArt-2160x2160.png` from
       `wholagged.svg` (no title text, the plate centred), checked by pixels like the tile icon (WL-121)
-- [ ] uploaded in all three listings with the next Store update; the listings' intro and packaging.md say so
+- [ ] `submit.py` sends them in all three listings with every app release, like the screenshots: the API's `imageType` is
+      `StoreLogo9x16` for the poster, `StoreLogoSquare` for the box art and `Icon` for the 300 × 300 tile icon, which
+      then goes the same way, so no logo is uploaded by hand any more; the listings' intro and packaging.md say so
+
+### WL-156 · Reword the runFullTrust justification in Partner Center
+`docs` · `P3` · `XS` · STORE · depends on: —
+The justification pasted in Partner Center (DECISIONS' WL-117 entry) ends "it reads no user files and sends no user
+data". Since 0.11.0 the app reads Steam's version records on the PC (WL-155); they are no user files in the usual
+sense, but the sentence is now only loosely true, and the Store carries it into every update. The Store API has no field
+for it (checked 2026-12-23), and nothing else of an update is made by hand any more, so it needs one of its own.
+- [ ] with the owner at the PC for the login, nothing pending in the Store and no app release due (an update made by hand
+      blocks `store.yml`'s until it is certified): *Start update* → *Submission options* → the justification (500
+      characters at most) says the app reads only Steam's local game records; the session does it (Edge + CDP)
+- [ ] a DECISIONS entry holds the new text
 
 ---
 
