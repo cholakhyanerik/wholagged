@@ -113,6 +113,18 @@ paths:
 - `stop_check.py` runs the tests when code, `CLAUDE.md`, `.claude/rules/`, a README, `SECURITY.md`, `alias/`,
   `packaging/` or `web/` changed.
 - `session_start.py` reports CLAUDE.md growing past ~200 lines.
+- `build_backend_status()` (WL-152): the local uv past the `uv_build` range is an ACTION only when CI's uv isn't held
+  back. The range has to hold CI's uv, the newest in the pinned `setup-uv`'s checksum list, not the local one.
+  - `ci_uv_held_below()` takes the one `setup-uv` pin (SHA and `# vX.Y.Z` comment) from the workflows and reads its
+    `known-checksums.json` at that SHA. Newest uv there still under the range's end → the plain note "Build backend: …
+    stays …"; at or past it → the ACTION, whether or not the list holds the local uv (the offline builds would fail).
+  - A setup-uv release newer than the pin brings the ACTION back even if its list wasn't read: `update-deps` bumps the
+    pin first, and the note returns if CI's uv is still held back. Without it the note would never end, since a pinned
+    list never changes.
+  - No single pin, or no usable answer for the list → the ACTION. No answer for the release → the note.
+- `fetch_json()` reads the hook's public files (that list, the release, Wrangler's newest version) with `urlopen`, no
+  gh login: a byte limit (`run()` can't cap what `gh api` prints) and `FETCH_SECONDS` for the whole call, in a daemon
+  thread left behind when late, as `urlopen`'s timeout counts anew per address and read.
 - `session_start.py`'s `repo_settings_status()` reads GitHub's release settings (WL-135) and Actions settings
   (WL-136) with `gh api repos/cholakhyanerik/wholagged/…` (the repo fixed, so `GH_REPO` or an `upstream` remote
   can't point it elsewhere; every endpoint in one parallel round (22 today), 10 s each, then the ruleset by the id

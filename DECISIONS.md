@@ -3,6 +3,23 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-23
+
+- **The build backend's check compares CI's uv with the range, not the local uv with the list (WL-152 review).** The card
+  asked whether the pinned `setup-uv` knows the local uv. But CI installs the newest uv of that list: with a list up to
+  0.14.0 and uv 0.14.1 here, "stays" would have been said while CI's uv was already outside `<0.14.0` and the offline
+  builds failed. `update-deps` now sets the range from CI's uv as well, in the commit that bumps the pin.
+- **A newer `setup-uv` release brings that ACTION back (WL-152).** A list pinned by SHA never changes, so the note "the
+  range stays" would have hidden the very day CI can follow. The check only compares the newest release's tag with the
+  pin's: `update-deps` bumps the pin either way, and if CI's uv is still held back, the next session gets the note again.
+- **The checksum list and the release are read with `urlopen`, not the card's `gh api` (WL-152).** The hook's `run()`
+  collects all a program prints, so a size cap needs a reader of its own around gh, while `resp.read(limit)` is what the
+  Wrangler check already does (now shared, `fetch_json()`). Both files are public, and it works without a gh login.
+  GitHub's limit for anonymous calls (60 an hour) is far off: one call per session, only while uv is past the range.
+- **No answer for the release gives the note, no answer for the list the ACTION (WL-152).** With the list read, it is
+  certain that CI's uv is below the range's end, so raising it now would break the offline builds; without it nothing is
+  known, and the card keeps the ACTION for that.
+
 ## 2026-12-22
 
 - **Rule 11 (only the router warns) has a side of its own, `Side.ROUTER`, and lights the home node (WL-158).** WL-149 had

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import importlib.util
 import io
 import json
@@ -542,6 +543,133 @@ def test_session_start_asks_for_an_exact_wrangler_pin(tmp_path, monkeypatch):
     assert _web_line(tmp_path, monkeypatch, "^4.10.0", AssertionError("not fetched")) == (
         "ACTION (rule 2): web/package.json should pin wrangler exactly, not '^4.10.0'. Run /update-deps."
     )
+
+
+# The uv build backend's range (WL-152): CI's uv is the newest in the pinned setup-uv's checksum list, and the range
+# has to hold it. Answers as GitHub gave them on 2026-12-23, trimmed; never fetched here.
+SETUP_UV_SHA = "36300bab3f61b84e19f32b6bd26b7897f3c7e951"
+SETUP_UV_LIST = (f"https://raw.githubusercontent.com/astral-sh/setup-uv/{SETUP_UV_SHA}"
+                 "/src/download/checksum/known-checksums.json")
+SETUP_UV_RELEASE = "https://api.github.com/repos/astral-sh/setup-uv/releases/latest"
+SETUP_UV_STEP = f"      - uses: astral-sh/setup-uv@{SETUP_UV_SHA} # v10.4.2\n"
+KNOWN_UV = {f"{platform}-{uv}": "d905e1a64548255c3ed1235fc933e5f7d0d5b7351d2b458c715d47577fe1412c"
+            for uv in ("0.13.12", "0.13.9") for platform in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc")}
+KEEP = ("Build backend: `uv_build>=0.13.12,<0.14.0` stays with uv 0.14.0 here: CI's uv is 0.13.12, the newest its "
+        "setup-uv knows")
+RAISE = "ACTION (rule 2): uv 0.14.0 is past the build backend range `uv_build>=0.13.12,<0.14.0`. Run /update-deps."
+
+
+def _backend_line(tmp_path, monkeypatch, known=KNOWN_UV, latest="v10.4.2", uv="0.14.0", steps=(SETUP_UV_STEP,)):
+    """The status line and the addresses it asked; an answer is JSON data, raw bytes or an exception."""
+    (tmp_path / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["uv_build>=0.13.12,<0.14.0"]\nbuild-backend = "uv_build"\n', encoding="utf-8")
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    for i, step in enumerate(steps):
+        (workflows / f"{i}.yml").write_text("    steps:\n" + step, encoding="utf-8")
+    answers = {SETUP_UV_LIST: known, SETUP_UV_RELEASE: {"tag_name": latest} if isinstance(latest, str) else latest}
+    asked = []
+
+    def run(*args):
+        assert args == ("uv", "--version")
+        return 0, f"uv {uv} (5fa93ac02 2026-12-17 x86_64-pc-windows-msvc)"
+
+    def urlopen(url, timeout):
+        assert timeout <= 10
+        asked.append(url)
+        if isinstance(answers[url], Exception):
+            raise answers[url]
+        return io.BytesIO(answers[url] if isinstance(answers[url], bytes) else json.dumps(answers[url]).encode())
+
+    monkeypatch.setattr(session_start, "ROOT", tmp_path)
+    monkeypatch.setattr(session_start, "run", run)
+    monkeypatch.setattr(session_start.urllib.request, "urlopen", urlopen)
+    return session_start.build_backend_status(), asked
+
+
+@pytest.mark.parametrize("uv", ["0.13.12", "0.13.14"])
+def test_session_start_asks_nobody_while_uv_is_in_the_build_backend_range(tmp_path, monkeypatch, uv):
+    assert _backend_line(tmp_path, monkeypatch, uv=uv) == ("", [])
+
+
+def test_session_start_keeps_the_build_backend_while_cis_uv_is_older(tmp_path, monkeypatch):
+    assert _backend_line(tmp_path, monkeypatch) == (KEEP, [SETUP_UV_LIST, SETUP_UV_RELEASE])
+
+
+@pytest.mark.parametrize("key", ["x86_64-pc-windows-msvc-0.14.0rc1", "x86_64-pc-windows-msvc-0.14.0-rc1", "0.14", ""])
+def test_session_start_counts_only_plain_releases_as_cis_uv(tmp_path, monkeypatch, key):
+    assert _backend_line(tmp_path, monkeypatch, KNOWN_UV | {key: ""})[0] == KEEP
+
+
+@pytest.mark.parametrize(("newest", "uv"), [
+    ("0.14.0", "0.14.0"),
+    ("0.14.0", "0.14.1"),  # CI's uv is past the range already, though its list doesn't hold the local one
+    ("0.14.10", "0.14.2"),
+    ("1.0.0", "0.14.0"),
+])
+def test_session_start_asks_to_raise_the_build_backend_once_cis_uv_is_past_it(tmp_path, monkeypatch, newest, uv):
+    known = KNOWN_UV | {f"x86_64-pc-windows-msvc-{newest}": ""}
+    line = RAISE.replace("uv 0.14.0 is", f"uv {uv} is")
+    assert _backend_line(tmp_path, monkeypatch, known, uv=uv) == (line, [SETUP_UV_LIST])
+
+
+@pytest.mark.parametrize("latest", ["v10.4.3", "v10.10.0", "v11.0.0"])
+def test_session_start_asks_again_when_a_newer_setup_uv_is_out(tmp_path, monkeypatch, latest):
+    """The pin never learns a new uv, so without this the note would hide the day CI can follow."""
+    assert _backend_line(tmp_path, monkeypatch, latest=latest)[0] == RAISE
+
+
+@pytest.mark.parametrize("latest", ["v10.4.1", "v11.0.0-beta.1", "x\n- v11.0.0", "", {"message": "rate limit"}, [],
+                                    OSError("offline")])
+def test_session_start_keeps_the_note_without_a_newer_setup_uv_release(tmp_path, monkeypatch, latest):
+    assert _backend_line(tmp_path, monkeypatch, latest=latest)[0] == KEEP
+
+
+@pytest.mark.parametrize("known", [
+    OSError("offline"), http.client.BadStatusLine("x"), b"<html>", b"\xff", ["x-0.13.12"], None, {}, {"uv": {}},
+])
+def test_session_start_asks_as_before_when_the_checksum_list_gives_no_answer(tmp_path, monkeypatch, known):
+    assert _backend_line(tmp_path, monkeypatch, known) == (RAISE, [SETUP_UV_LIST])
+
+
+def test_session_start_never_reads_a_checksum_list_past_its_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(session_start, "CHECKSUMS_LIMIT", 100)
+    assert _backend_line(tmp_path, monkeypatch) == (RAISE, [SETUP_UV_LIST])
+
+
+def test_session_start_leaves_a_download_that_is_late(monkeypatch):
+    """urlopen's timeout is per address and per read, so a silent host could outlast the hook and lose its status."""
+    release = threading.Event()
+
+    def urlopen(url, timeout):
+        release.wait(10)
+        raise OSError("timed out")
+
+    monkeypatch.setattr(session_start.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(session_start, "FETCH_SECONDS", 0.05)
+    try:
+        assert session_start.fetch_json("https://example.com/") is None and not release.is_set()
+        [late] = [thread for thread in threading.enumerate() if thread.name.endswith("(read)")]
+        assert late.daemon  # or the hook would wait for it on its way out
+    finally:
+        release.set()
+    late.join(10)
+
+
+@pytest.mark.parametrize("steps", [
+    (), ("      - uses: astral-sh/setup-uv@v10\n",), (SETUP_UV_STEP, SETUP_UV_STEP.replace("36300bab", "00000000")),
+])
+def test_session_start_asks_as_before_without_a_single_setup_uv_pin(tmp_path, monkeypatch, steps):
+    assert _backend_line(tmp_path, monkeypatch, steps=steps) == (RAISE, [])
+
+
+def test_session_start_reads_one_setup_uv_pin_from_the_repos_workflows():
+    """The allow-list's pin, in every workflow that installs uv: a comment written another way would hide it."""
+    found = [session_start.SETUP_UV_PIN.findall(path.read_text(encoding="utf-8")) for path in test_workflows.WORKFLOWS]
+    used = [path.read_text(encoding="utf-8").count("astral-sh/setup-uv@") for path in test_workflows.WORKFLOWS]
+    assert [len(pins) for pins in found] == used
+    [(sha, _)] = {pin for pins in found for pin in pins}
+    assert f"astral-sh/setup-uv@{sha}" in test_workflows.ALLOWED_ACTIONS
 
 
 def test_session_start_keeps_its_lines_in_order_and_survives_a_broken_probe(monkeypatch, capsys):

@@ -64,8 +64,9 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
   run `npm install --save-dev --save-exact --ignore-scripts wrangler@<version>`, then `npm audit --prefix web`
   (no known vulnerabilities), `npm audit signatures --prefix web` (valid registry signatures) and, from `web/`,
   `node node_modules/wrangler/bin/wrangler.js deploy --dry-run`.
-- `uv --version`. `[build-system] requires` must be `uv_build>=<uv version>,<next minor>`
-  (for example uv 0.13.9 → `uv_build>=0.13.9,<0.14.0`). This is the one table that is edited by hand, in
+- `[build-system] requires` must be `uv_build>=<CI's uv>,<next minor>` (for example uv 0.13.9 →
+  `uv_build>=0.13.9,<0.14.0`), where CI's uv is the newest one the pinned `setup-uv` knows (below), even when the
+  local uv is newer. This is the one table that is edited by hand, in
   `pyproject.toml` and in `alias/dota-netcheck/pyproject.toml` alike (`tests/test_alias.py`).
 - GitHub Actions (when workflows exist): bump each pinned action to its latest release SHA,
   for example `gh api repos/actions/checkout/releases/latest --jq .tag_name` and then
@@ -73,11 +74,13 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
   The repo runs only the exact SHAs on its allow-list: replace the old pin in `ALLOWED_ACTIONS`
   (`tests/test_workflows.py`) and in the repo setting, as `.claude/rules/ci.md` says, or CI refuses the action.
 - `setup-uv` installs the newest uv in **its own** checksum list (`version: latest-known`), not the newest
-  uv. Its pin must know the uv that set the `uv_build` floor, or CI runs an older uv: the offline builds in
-  `release.yml` and `store.yml` fail and `uv sync` fetches an unpinned `uv_build`. Check before pinning:
-  `gh api -H "Accept: application/vnd.github.raw" "repos/astral-sh/setup-uv/contents/src/download/checksum/known-checksums.json?ref=<tag>" | grep -cF -- '-<uv version>"'`
-  (its keys read `"x86_64-pc-windows-msvc-0.13.12"`; 0 → wait for the next setup-uv release, or keep the
-  `uv_build` floor at the newest uv it knows).
+  uv. That uv must be inside the `uv_build` range, or the offline builds in `release.yml` and `store.yml` fail and
+  `uv sync` fetches an unpinned `uv_build`. So bump the pin to the newest release like the other actions, and set the
+  range from the newest uv in that release's list in the same commit:
+  `gh api -H "Accept: application/vnd.github.raw" "repos/astral-sh/setup-uv/contents/src/download/checksum/known-checksums.json?ref=<tag>" | grep -oE 'windows-msvc-[0-9.]+"' | sort -V | tail -1`
+  - The session check's note "Build backend: … stays with uv X here …" is this same check, already done: nothing to do.
+  - Its ACTION means that CI's uv is past the range, that a newer setup-uv is out, or that the hook couldn't tell: run
+    the command above before touching the range.
 
 ## 4. Verify and ship
 `uv run ruff check`, `uv run pytest -q`, and the headless GUI smoke test from `finish-task`. Record

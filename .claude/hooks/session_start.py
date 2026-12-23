@@ -10,16 +10,19 @@ It never fails the session: every probe has a timeout and degrades to a note.
 from __future__ import annotations
 
 import ast
+import contextlib
 import json
 import os
 import re
 import subprocess
 import sys
+import threading
 import tomllib
 import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,6 +77,27 @@ def deps_status() -> str:
     return "Dependencies: up to date"
 
 
+RELEASE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+FETCH_SECONDS = 10
+
+
+def fetch_json(url: str, limit: int = 1_000_000) -> object:
+    """A public JSON file; None when there is no answer, or none within `limit` bytes and FETCH_SECONDS. urlopen's own
+    timeout counts anew for each address of the host (raw.githubusercontent.com has eight) and each read, which could
+    outlast the hook's 60 s and lose the whole status; so a daemon thread reads, and is left behind when it is late."""
+    answers: list[object] = []
+
+    def read() -> None:
+        with (contextlib.suppress(OSError, ValueError, HTTPException),
+              urllib.request.urlopen(url, timeout=FETCH_SECONDS) as resp):  # noqa: S310 - only the fixed https URLs below
+            answers.append(json.loads(resp.read(limit)))
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    reader.join(FETCH_SECONDS)
+    return answers[0] if answers else None
+
+
 WRANGLER_LATEST_URL = "https://registry.npmjs.org/wrangler/latest"
 
 
@@ -85,14 +109,41 @@ def web_deps_status() -> str:
     pinned = json.loads(package.read_text(encoding="utf-8")).get("devDependencies", {}).get("wrangler", "")
     if not re.fullmatch(r"\d+\.\d+\.\d+", pinned):
         return f"ACTION (rule 2): web/package.json should pin wrangler exactly, not {pinned!r}. Run /update-deps."
-    try:
-        with urllib.request.urlopen(WRANGLER_LATEST_URL, timeout=10) as resp:
-            latest = str(json.loads(resp.read(1_000_000)).get("version", ""))  # a few kB; never read unbounded
-    except (OSError, ValueError, AttributeError):
+    answer = fetch_json(WRANGLER_LATEST_URL)
+    if not isinstance(answer, dict):
         return "Web dependencies: could not check (offline?)"
+    latest = str(answer.get("version", ""))
     if re.fullmatch(r"\d+\.\d+\.\d+", latest) and ver(latest) > ver(pinned):
         return f"ACTION (rule 2): the website's wrangler {pinned} is behind {latest} (web/). Run /update-deps."
     return ""
+
+
+# CI installs the newest uv in the checksum list of its pinned setup-uv (`version: latest-known`), and its offline
+# builds need that uv inside the `uv_build` range: the range follows CI's uv, not the local one (update-deps).
+SETUP_UV_PIN = re.compile(r"uses:[ \t]*astral-sh/setup-uv@([0-9a-f]{40})[ \t]+#[ \t]*(v[0-9]+\.[0-9]+\.[0-9]+)\b")
+SETUP_UV_LATEST_URL = "https://api.github.com/repos/astral-sh/setup-uv/releases/latest"
+CHECKSUMS_URL = "https://raw.githubusercontent.com/astral-sh/setup-uv/{}/src/download/checksum/known-checksums.json"
+CHECKSUMS_LIMIT = 5_000_000  # bytes; about 600 kB with uv 0.13.12, some 3 kB more with each uv
+
+
+def ci_uv_held_below(upper: tuple[int, ...]) -> str:
+    """CI's uv, when it is still below `upper` and no newer setup-uv is out (as far as GitHub answers), so the range
+    has to stay; "" when the range can move, or when the pin or its list can't be read."""
+    pins = {pin for path in (ROOT / ".github" / "workflows").glob("*.yml")
+            for pin in SETUP_UV_PIN.findall(path.read_text(encoding="utf-8"))}
+    if len(pins) != 1:
+        return ""
+    [(sha, tag)] = pins
+    listed = fetch_json(CHECKSUMS_URL.format(sha), CHECKSUMS_LIMIT)
+    names = [key.rpartition("-")[2] for key in listed] if isinstance(listed, dict) else []  # "x86_64-…-msvc-0.13.12"
+    newest = max((ver(name) for name in names if RELEASE.fullmatch(name)), default=None)
+    if newest is None or newest >= upper:
+        return ""
+    release = fetch_json(SETUP_UV_LATEST_URL)
+    latest = str(release.get("tag_name", "")) if isinstance(release, dict) else ""
+    if RELEASE.fullmatch(latest.removeprefix("v")) and ver(latest) > ver(tag):
+        return ""
+    return ".".join(map(str, newest))
 
 
 def build_backend_status() -> str:
@@ -103,9 +154,12 @@ def build_backend_status() -> str:
     if code != 0 or not upper:
         return ""
     uv_v = ver(out)
-    if uv_v >= ver(upper.group(1)):
-        return f"ACTION (rule 2): uv {'.'.join(map(str, uv_v))} is past the build backend range `{req}`. Run /update-deps."
-    return ""
+    if uv_v < ver(upper.group(1)):
+        return ""
+    uv = ".".join(map(str, uv_v))
+    if ci_uv := ci_uv_held_below(ver(upper.group(1))):
+        return f"Build backend: `{req}` stays with uv {uv} here: CI's uv is {ci_uv}, the newest its setup-uv knows"
+    return f"ACTION (rule 2): uv {uv} is past the build backend range `{req}`. Run /update-deps."
 
 
 def git_status() -> str:

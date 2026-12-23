@@ -4,6 +4,22 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.13.2] - 2026-12-23
+
+### Changed
+- For contributors: when Claude Code starts a session in the repo with a uv newer than the build backend's range, it
+  asks to raise the range only if CI can follow: when CI's uv, the newest one the pinned `setup-uv` knows, is past the
+  range too, or a newer `setup-uv` is out. Until then it says in a plain note that the range stays. The app and its
+  package didn't change. (WL-152)
+
+### Fixed
+- For contributors: a download host that never answers can no longer hold that session check past its time limit, which
+  would have lost the whole status: each download has 10 seconds in all, not for each address. (WL-152)
+
+### Dependencies
+- For contributors: the website's Wrangler 4.177.0 (from 4.176.2), which needs 35 packages fewer; `npm audit` finds no
+  known vulnerabilities and every package's registry signature checks out. (update-deps)
+
 ## [0.13.1] - 2026-12-22
 
 ### Changed
@@ -1044,6 +1060,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.13.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.12.0...v0.12.1

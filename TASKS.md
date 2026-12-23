@@ -35,15 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-152 · SessionStart asks to raise `uv_build` only when CI's uv can follow
-`chore` · `P3` · `XS` · QUALITY · depends on: —
-Sessions with uv 0.13.13, 0.13.14 and 0.14.0 got "uv is past the build backend range" as an ACTION, and `update-deps`
-each time kept the floor because the pinned `setup-uv` didn't know that uv yet.
-- [ ] `build_backend_status()` reads the `setup-uv` pin's SHA from the workflows and checks its
-      `known-checksums.json` (`gh api`, raw, size-capped, in the existing parallel round) for the local uv; unknown →
-      a plain note "keep the floor until setup-uv knows uv X", not an ACTION; no answer → the ACTION as today
-- [ ] tests with recorded answers; `claude-tooling.md`
-
 ### WL-156 · Reword the runFullTrust justification in Partner Center
 `docs` · `P3` · `XS` · STORE · depends on: —
 The justification pasted in Partner Center (DECISIONS' WL-117 entry) ends "it reads no user files and sends no user

@@ -25,7 +25,7 @@ paths:
   Move it together with the `setup-uv` pin: `release.yml` and `store.yml` build `--offline`, so they fail once
   CI's uv is outside the range, rather than downloading a `uv_build` into the release or the Store package.
   CI's uv is the newest one in the pinned setup-uv's checksum list, which can lag the newest uv by a release
-  (`update-deps` checks it).
+  (`update-deps` checks it; the SessionStart hook gives a plain note instead of an ACTION while it does).
 - `uv_build` ignores `.gitignore`: `source-exclude` keeps secrets and junk out of the package.
 
 ## Names
