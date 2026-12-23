@@ -44,7 +44,8 @@ paths:
 - After a task's tag, publish its release yourself (the owner's decision, 2026-12-03; the owner added the
   allow rules `Bash(gh release create *)` and `PowerShell(gh release create *)`):
   `gh release create vX.Y.Z --verify-tag --title "wholagged X.Y.Z" --notes "…"`, then watch `release.yml`
-  once and check `https://pypi.org/pypi/wholagged/json` (`info.version`). If it is refused anyway, give the
+  once and check `https://pypi.org/pypi/wholagged/json` (`info.version`; cached, so it can show the old version for
+  some minutes: `/pypi/<name>/X.Y.Z/json` answers at once). If it is refused anyway, give the
   owner the exact command and log it in DECISIONS. Never edit your own permission rules: only the owner does.
 - The READMEs install with `uvx wholagged` / `uv tool install wholagged`; the old name as
   `uvx dota-netcheck`. `tests/test_docs.py` keeps README commands to its reviewed lists

@@ -256,6 +256,14 @@ printed.
 `chore` · `P3` · `S` · QUALITY · depends on: WL-1
 - [ ] `ty check` clean; added to CI and to the Stop hook
 
+### WL-162 · Run the tests in parallel
+`chore` · `P3` · `XS` · QUALITY · depends on: —
+The suite takes 36 to 50 s in one process, and the Stop hook and both CI jobs wait for all of it. Split into 26 pytest
+processes, eight at a time, it took 10 to 16 s here with the same totals (2026-12-23): the tests don't need each other.
+- [ ] `uv run pytest -q` runs in parallel by itself, here and on CI (`pytest-xdist` in the dev group, or less if pytest
+      can do it alone by then): the same number of tests, and faster on both CI systems, measured
+- [ ] the Stop hook still stops at the first failure and shows it; `tests.md` and the test-engineer's brief follow
+
 ### WL-92 · Window tests on the Linux runner too
 `test` · `P2` · `XS` · QUALITY · depends on: —
 `tests/test_gui.py` builds the real window on Qt's offscreen platform, but skips off Windows: on `ubuntu-latest`

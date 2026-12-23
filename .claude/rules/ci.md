@@ -33,6 +33,8 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     builds.
   - It is harmless when PyPI has the version: the build is reproducible (0.13.1 rebuilt from its tag on Windows gave
     PyPI's bytes), so `--check-url` skips every file. PyPI never replaces a file: a different one turns the run red.
+    Tried on v0.13.4 after its own run: green, all four files "already exists, skipping". A real upload by hand hasn't
+    been needed yet.
   - On any other ref a manual run only builds, with a notice that says why: `gh workflow run release.yml` is the dry
     run. A task's tag never publishes without its GitHub release.
 - `.github/workflows/store.yml` (WL-83, WL-115, WL-118): on `release: published` and by hand
