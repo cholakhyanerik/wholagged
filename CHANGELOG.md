@@ -4,6 +4,14 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.13.5] - 2026-12-24
+
+### Security
+- For contributors: a manual run of `store.yml` on a version's tag sends the package to the Microsoft Store only when that
+  version's GitHub release is published. On a tag without a release it now only builds the package and tests its
+  installation, as on a branch, so trying one can't ship it to players. If GitHub doesn't answer whether the release
+  exists, the run stops. The app and its package didn't change. (WL-161)
+
 ## [0.13.4] - 2026-12-23
 
 ### Added
@@ -1081,6 +1089,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.13.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.2...v0.13.3
 [0.13.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.1...v0.13.2

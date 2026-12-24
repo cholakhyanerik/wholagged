@@ -35,15 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-161 · The Store gets a manual run's package only from a published release's tag
-`security` · `P2` · `XS` · CI · depends on: —
-Found in the WL-160 audit: `store.yml` checks that a manual run's ref is the tag `v<version>`, not that the tag has a
-GitHub release, so testing the package of an unreleased task tag would also submit it to the Store.
-- [ ] job `build`'s step `ref` gives `store=true` on a manual run only when GitHub has a published release for the tag,
-      as `release.yml`'s step `ref` does (a 404 is none, any other failure stops the run); without one the run is an install
-      test, like a branch's
-- [ ] `test_workflows.py` pins it; `ci.md` follows
-
 ### WL-153 · Spike: a keyed Web API signal for the Dota GC on our Worker
 `feature` · `P3` · `S` · NET · depends on: —
 A monitor that logs in to the GC as a bot breaks the Steam Subscriber Agreement (WL-146); the Steam Web API is Valve's

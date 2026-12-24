@@ -40,9 +40,14 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
 - `.github/workflows/store.yml` (WL-83, WL-115, WL-118): on `release: published` and by hand
   (`gh workflow run store.yml [--ref <branch or vX.Y.Z>]`), two `windows-latest` jobs and one Linux job:
   - job `build`, every run, about 1.5 minutes:
-    - step `ref` sets `store=true` only when the ref is the tag `v<version>` (`GITHUB_REF_TYPE` /
-      `GITHUB_REF_NAME`, `-ceq`); any other tag, or a release that isn't the version's, stops the run. The job
-      passes it on as output `store`, so no Store package of unreleased code exists;
+    - step `ref` (bash, the same check as `release.yml`'s) sets `store=true` only when the ref is the tag `v<version>`
+      and, in a manual run, GitHub has a published release for it (WL-161). A 404 (a draft or none) makes the run an
+      install test with a notice, like a branch's: the way to try a task tag's package without sending it to the Store.
+      Any other failed answer stops the run, and so does any other tag or a release that isn't the version's. The job
+      passes it on as output `store`, so no Store package of unreleased code exists. A run takes the tag's own file: on
+      tags up to v0.13.4 a manual run asks nothing and runs the Store jobs. Never move a tag that was tried this way,
+      even before its release: "Re-run all jobs" keeps the old commit, and the gates compare the tag's name only, so
+      once the release is out they would take the old code for it. The fix gets a new version (WL-161 audit);
     - `uv sync --locked --managed-python --no-default-groups --group build --no-install-project` (the app's
       locked wheels, PySide6, PyInstaller; no dev tools; uv's own Python even once the image has a 3.15), then
       the same with `--offline` for the project: only uv's bundled `uv_build` may build it, as in `release.yml`;
@@ -159,9 +164,10 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
 
 ## Pitfalls
 - Local `actionlint` via `uvx` is refused by the auto-mode classifier; the first CI run validates a workflow.
-- Windows steps run in `pwsh`: write `$env:NAME`, not `$NAME`. Only the last native command's exit code fails
-  the step, so give each native command its own step or check `$LASTEXITCODE`. The `runner` context isn't available in a job-level `env:`; use `$env:RUNNER_TEMP` in scripts and
-  `${{ runner.temp }}` in a step's `with:`.
+- Windows steps run in `pwsh` unless they name a `shell:` (`store.yml`'s step `ref` is bash, its install test 5.1).
+  In `pwsh` write `$env:NAME`, not `$NAME`, and only the last native command's exit code fails the step, so give each
+  native command its own step or check `$LASTEXITCODE`. The `runner` context isn't available in a job-level `env:`; use
+  `$env:RUNNER_TEMP` in scripts and `${{ runner.temp }}` in a step's `with:`.
 - A `workflow_dispatch` workflow can only be run by hand once its file is on `main`.
 - GitHub can lose a release's event: v0.13.2 (2026-12-23) was published and its `ReleaseEvent` recorded, but neither
   `release.yml` nor `store.yml` ever started (both active and unchanged, Actions on, no incident listed, nothing queued

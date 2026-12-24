@@ -6,7 +6,8 @@
 #   never uploaded.
 # - A published release, or a manual run on its tag (`gh workflow run store.yml --ref vX.Y.Z`): job `build` hands the
 #   same build to job `store` (artifact `app`), which packs it with the Store identity as run artifact `msix`. Never
-#   from any other ref. The identity is in environment `store`'s secrets, which only tags v* may deploy to (WL-118).
+#   from any other ref, nor from a tag whose release isn't published: a manual run there is an install test (WL-161).
+#   The identity is in environment `store`'s secrets, which only tags v* may deploy to (WL-118).
 #   Job `submit` then sends that package to Partner Center as a new submission and commits it; Partner Center signs
 #   and publishes it after certification (WL-134). A version the Store already has is skipped, so a manual re-run on
 #   the tag submits nothing twice.
@@ -40,21 +41,33 @@ jobs:
           version: latest-known
           require-checksums: true
           enable-cache: false # never a cache in a release job
-      # The Store's package only on the release tag of the package version, so none is ever made from unreleased
-      # code under the next version number. Any other tag stops the run; a branch gets the install test only.
-      - name: Is the ref the release tag of the package version
+      # The Store's package only on the tag of this version's published release, so none is ever made from unreleased code:
+      # in the release's own run, or in one started by hand there. GitHub shows no draft under a tag, so a draft counts as
+      # no release (404) and the run is an install test, as on a branch; any other failed answer stops it, or a run
+      # started for the Store would end green with nothing sent. A tag that isn't the version's always stops the run.
+      - name: Is the ref the tag of this version's published release
         id: ref
+        shell: bash # Git's on Windows: the same check as release.yml's, run by the tests on any system
+        env:
+          GH_TOKEN: ${{ github.token }} # `contents: read`, to look the release up
         run: |
-          $version = uv version --short --frozen
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if ($env:GITHUB_REF_TYPE -ceq "tag" -and $env:GITHUB_REF_NAME -ceq "v$version") {
-            "store=true" >> $env:GITHUB_OUTPUT
-          } elseif ($env:GITHUB_REF_TYPE -ceq "tag" -or $env:GITHUB_EVENT_NAME -cne "workflow_dispatch") {
-            Write-Output "::error::$env:GITHUB_REF_TYPE $env:GITHUB_REF_NAME is not the release tag v$version"
+          version="$(uv version --short --frozen)"
+          if [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+            if [ "$GITHUB_REF_TYPE" = "tag" ] || [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+              echo "::error::$GITHUB_REF is not the tag of the package version, v$version"
+              exit 1
+            fi
+            echo "::notice::$GITHUB_REF is not the tag of the package version, v$version: install test only, no Store package"
+          elif [ "$GITHUB_EVENT_NAME" = "release" ] ||
+            answer="$(gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/v$version" 2>&1)"; then
+            echo "store=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$answer" == *"(HTTP 404)"* ]]; then
+            echo "::notice::GitHub shows no published release v$version: install test only, no Store package"
+          else
+            echo "$answer" >&2
+            echo "::error::GitHub didn't say whether release v$version is published: start this run again"
             exit 1
-          } else {
-            Write-Output "::notice::$env:GITHUB_REF_NAME is not the release tag v${version}: install test only, no Store package"
-          }
+          fi
       # The app, PySide6 and PyInstaller as locked (hashes), not the dev tools. --managed-python: uv's own Python
       # from .python-version, checksum-verified, even once the runner image has a 3.15 of its own.
       - run: uv sync --locked --managed-python --no-default-groups --group build --no-install-project

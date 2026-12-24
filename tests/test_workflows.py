@@ -214,7 +214,7 @@ def test_the_step_reader_splits_the_store_workflow_into_its_jobs():
     assert list(JOBS) == ["build", "store", "submit"]
     names = {key: [re.search(r"(name|uses|run): (.+)", step)[2] for step in _steps(job)] for key, job in JOBS.items()}
     setup_uv = "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2"
-    assert names["build"][:3] == [CHECKOUT, setup_uv, "Is the ref the release tag of the package version"]
+    assert names["build"][:3] == [CHECKOUT, setup_uv, "Is the ref the tag of this version's published release"]
     assert names["store"][:2] == [CHECKOUT, setup_uv]
     assert names["submit"] == [CHECKOUT, DOWNLOAD, "Submit it to the Microsoft Store"]
     assert [len(steps) for steps in names.values()] == [9, 7, 3]
@@ -243,26 +243,19 @@ STORE_ONLY = "if: steps.ref.outputs.store == 'true'"
 
 
 def test_the_store_package_is_made_only_on_the_release_tag_of_its_version():
-    """A release, or a manual run on its tag: a Store package of unreleased code must never exist (WL-83 audit)."""
+    """A release, or a manual run on its tag: a Store package of unreleased code must never exist (WL-83 audit). What the
+    step answers for each kind of run: `test_the_release_gates_as_the_runner_runs_them`."""
     steps = _steps(BUILD)
     step = _step(BUILD, "id: ref")
     assert "if:" not in step  # every run
-    [script] = _scripts(step)
-    # The whole script, word for word: store=true is written in one place only, for the version's tag. -ceq / -cne:
-    # PowerShell's -eq and -ne ignore case, and V0.9.5 is not the tag v0.9.5. Any other tag, or a release (always a
-    # tag) that isn't the version's, stops the run; a branch gets a notice. A failed `uv version` isn't the last
-    # command, so its exit code is checked by hand.
-    assert textwrap.dedent(script) == textwrap.dedent("""\
-        $version = uv version --short --frozen
-        if ($LASTEXITCODE) { exit $LASTEXITCODE }
-        if ($env:GITHUB_REF_TYPE -ceq "tag" -and $env:GITHUB_REF_NAME -ceq "v$version") {
-          "store=true" >> $env:GITHUB_OUTPUT
-        } elseif ($env:GITHUB_REF_TYPE -ceq "tag" -or $env:GITHUB_EVENT_NAME -cne "workflow_dispatch") {
-          Write-Output "::error::$env:GITHUB_REF_TYPE $env:GITHUB_REF_NAME is not the release tag v$version"
-          exit 1
-        } else {
-          Write-Output "::notice::$env:GITHUB_REF_NAME is not the release tag v${version}: install test only, no Store package"
-        }""")
+    # its id is the one the output names, it runs in bash, as those tests run it, and the read-only token reaches it
+    # alone, through its env:
+    assert _lines(step)[:6] == [
+        "- name: Is the ref the tag of this version's published release", "id: ref", "shell: bash", "env:",
+        "GH_TOKEN: ${{ github.token }}", "run: |",
+    ]
+    assert _code(STORE).count("github.token") == 1 and _code(STORE).count("store=true") == 1
+    assert "continue-on-error" not in _code(STORE)  # a gate that stopped the run stops it
     # before anything is installed or built
     assert steps.index(step) < min(i for i, other in enumerate(steps) if "uv sync" in other)
     # job build runs on every ref (a branch run keeps its install test), hands its answer on, and ships the build
@@ -453,17 +446,32 @@ GATE = {  # event, ref, gh's answer about v1.2.3 -> exit code, does it publish, 
     "by hand on main": ("workflow_dispatch", "refs/heads/main", FOUND, 0, False, False),
     "by hand on a branch named like the tag": ("workflow_dispatch", "refs/heads/v1.2.3", FOUND, 0, False, False),
     "a release of another version": ("release", "refs/tags/v1.2.4", FOUND, 1, False, False),
+    "another event on a branch": ("push", "refs/heads/main", FOUND, 1, False, False),  # should a trigger ever be added
 }
+# The Store's gate (WL-161) answers the same, but a tag that isn't the version's stops its run: PyPI's dry run is a short
+# Linux job, the Store's would spend Windows minutes on a tag nobody meant.
+STORE_GATE = GATE | {
+    "by hand on another version's tag": ("workflow_dispatch", "refs/tags/v1.2.4", FOUND, 1, False, False),
+    "by hand on a longer tag": ("workflow_dispatch", "refs/tags/v1.2.3-rc1", FOUND, 1, False, False),
+    "by hand on the tag in capitals": ("workflow_dispatch", "refs/tags/V1.2.3", FOUND, 1, False, False),
+}
+# Each gate: its job, the output it writes, the end of a green run's notice, and the runner's bash options (GitHub's docs:
+# `bash -e` where a step names no shell, these where it names bash)
+PYPI = (RELEASE_BUILD, "publish", "built only, nothing goes to PyPI", ["-e"])
+MS_STORE = (BUILD, "store", "install test only, no Store package", ["--noprofile", "--norc", "-eo", "pipefail"])
+GATES = {f"{name}: {case}": (gate, *run) for name, gate, runs in (("PyPI", PYPI, GATE), ("Store", MS_STORE, STORE_GATE))
+         for case, run in runs.items()}
 
 
 @pytest.mark.skipif(_bash() is None, reason="needs bash")
-@pytest.mark.parametrize("event, ref, answer, code, publishes, asks", GATE.values(), ids=GATE)
-def test_the_pypi_gate_as_the_runner_runs_it(tmp_path, event, ref, answer, code, publishes, asks):
-    """The step's own script in `bash -e`, with a `uv` that says 1.2.3 and a `gh` that gives `answer`. Only a 404 is "no
-    release": a run started by hand because something was lost must not end green without publishing."""
-    done, output, asked = _run_gate(tmp_path, event, ref, uv="echo 1.2.3", gh=answer)
+@pytest.mark.parametrize("gate, event, ref, answer, code, publishes, asks", GATES.values(), ids=GATES)
+def test_the_release_gates_as_the_runner_runs_them(tmp_path, gate, event, ref, answer, code, publishes, asks):
+    """The step's own script in the runner's bash, with a `uv` that says 1.2.3 and a `gh` that gives `answer`. Only a 404
+    is "no release": a run started by hand because something was lost must not end green without publishing."""
+    _, name, nothing, _ = gate
+    done, output, asked = _run_gate(tmp_path, gate, event, ref, uv="echo 1.2.3", gh=answer)
     assert done.returncode == code, done.stdout + done.stderr
-    assert output == ("publish=true\n" if publishes else "")
+    assert output == (f"{name}=true\n" if publishes else "")
     assert asked == (["api --silent repos/owner/repo/releases/tags/v1.2.3"] if asks else [])
     lines = done.stdout.splitlines()
     if publishes:
@@ -471,18 +479,21 @@ def test_the_pypi_gate_as_the_runner_runs_it(tmp_path, event, ref, answer, code,
     else:  # says in the log why nothing was published
         [line] = lines
         assert line.startswith("::error::" if code else "::notice::")
-        assert "v1.2.3" in line and (code or line.endswith("built only, nothing goes to PyPI"))
+        assert "v1.2.3" in line and (code or line.endswith(nothing))
 
 
 @pytest.mark.skipif(_bash() is None, reason="needs bash")
-def test_the_pypi_gate_stops_when_uv_cant_tell_the_version(tmp_path):
-    done, output, asked = _run_gate(tmp_path, "workflow_dispatch", "refs/tags/v", uv="exit 2", gh=FOUND)
+@pytest.mark.parametrize("gate", [PYPI, MS_STORE], ids=["PyPI", "Store"])
+def test_the_release_gates_stop_when_uv_cant_tell_the_version(tmp_path, gate):
+    done, output, asked = _run_gate(tmp_path, gate, "workflow_dispatch", "refs/tags/v", uv="exit 2", gh=FOUND)
     assert done.returncode == 2 and output == "" and asked == []
 
 
-def _run_gate(folder: Path, event: str, ref: str, *, uv: str, gh: str) -> tuple[subprocess.CompletedProcess, str, list]:
+def _run_gate(folder: Path, gate: tuple, event: str, ref: str, *, uv: str,
+              gh: str) -> tuple[subprocess.CompletedProcess, str, list]:
     """The gate's exit code and log, what it wrote to GITHUB_OUTPUT, and what it asked gh for."""
-    [script] = _scripts(_step(RELEASE_BUILD, "id: ref"))
+    job, _, _, options = gate
+    [script] = _scripts(_step(job, "id: ref"))
     programs, output, asked = folder / "bin", folder / "output", folder / "asked"
     programs.mkdir()
     for path in (output, asked):
@@ -493,9 +504,9 @@ def _run_gate(folder: Path, event: str, ref: str, *, uv: str, gh: str) -> tuple[
     (folder / "step.sh").write_bytes(textwrap.dedent(script).encode())
     env = {**os.environ, "PATH": os.pathsep.join((str(programs), os.environ["PATH"])), "ASKED": asked.as_posix(),
            "GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "GITHUB_REPOSITORY": "owner/repo",
-           "GITHUB_OUTPUT": output.as_posix()}
+           "GITHUB_REF_TYPE": "tag" if ref.startswith("refs/tags/") else "branch", "GITHUB_OUTPUT": output.as_posix()}
     done = subprocess.run(  # noqa: S603 - our own workflow's script, with stand-ins for uv and gh
-        [_bash(), "-e", (folder / "step.sh").as_posix()], env=env, capture_output=True, text=True, encoding="utf-8",
+        [_bash(), *options, (folder / "step.sh").as_posix()], env=env, capture_output=True, text=True, encoding="utf-8",
         timeout=30, check=False)
     return done, output.read_text(encoding="utf-8"), asked.read_text(encoding="utf-8").splitlines()
 

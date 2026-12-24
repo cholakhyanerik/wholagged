@@ -3,6 +3,21 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-24
+
+- **`store.yml`'s gate is `release.yml`'s bash script on the Windows runner (`shell: bash`), no longer PowerShell
+  (WL-161).** With the question to GitHub it has as many cases as PyPI's, and the tests can run bash on every system
+  (`pwsh` isn't on this PC), so both gates go through one table of runs instead of a word-for-word comparison. Git's bash
+  and `gh` are part of the Windows runner image.
+- **Another version's tag still stops a manual Store run, while PyPI's dry run goes on there (WL-161).** It did before, and
+  a run there can only be a mistake: it would spend Windows minutes on testing a package nobody asked for.
+- **An unanswered question about the release stops the Store run, although it could still be an install test (WL-161).**
+  Whoever starts it on a tag usually wants the Store, and a green run that sent nothing would hide that, as for PyPI
+  (WL-160).
+- **A `v*` tag never moves, even before its release, instead of the gates comparing commits (WL-161 audit).** An old run
+  started again after the tag moved would pass the gate with the old code. Only the admin can move a tag, versions are
+  free, and a check in both gates would cost another request and more cases for something the rule already rules out.
+
 ## 2026-12-23
 
 - **A manual run of `release.yml` on a published release's tag publishes (WL-160).** Until now the publish job never ran
