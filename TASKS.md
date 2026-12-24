@@ -29,7 +29,10 @@ Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STOR
 
 ## In Progress
 
-_Nothing in progress._
+### WL-3 · macOS job on pull requests and manual runs only
+`ci` · `P2` · `XS` · CI · depends on: WL-1
+macOS minutes are the most expensive, so not on every push.
+- [ ] a `macos-latest` job on `pull_request` / `workflow_dispatch` only, green
 
 ---
 
@@ -49,11 +52,6 @@ for it (checked 2026-12-23), and nothing else of an update is made by hand any m
 ---
 
 ## Backlog (v1.0)
-
-### WL-3 · macOS job on pull requests and manual runs only
-`ci` · `P2` · `XS` · CI · depends on: WL-1
-macOS minutes are the most expensive, so not on every push.
-- [ ] a `macos-latest` job on `pull_request` / `workflow_dispatch` only, green
 
 ### WL-4 · Dependabot for GitHub Actions versions (monthly, grouped)
 `security` · `P2` · `XS` · CI · depends on: WL-1

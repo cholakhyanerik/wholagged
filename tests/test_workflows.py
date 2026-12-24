@@ -15,6 +15,7 @@ import pytest
 
 ROOT = Path(__file__).parents[1]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 STORE = (ROOT / ".github" / "workflows" / "store.yml").read_text(encoding="utf-8")
 SECRETS = ("STORE_IDENTITY_NAME", "STORE_PUBLISHER", "STORE_PUBLISHER_DISPLAY_NAME")  # WL-116
 ENTRA = ("ENTRA_TENANT_ID", "ENTRA_CLIENT_ID")  # WL-134: environment `store-submit`'s, not secret but private
@@ -155,6 +156,22 @@ def test_every_job_is_cheap_and_locked_down(path):
     assert setup_uv == _count(text, "enable-cache: false") == _count(text, "require-checksums: true")
     assert text.count("actions/upload-artifact@") == _count(text, "retention-days: 3")
     assert "pull_request_target" not in text and "schedule:" not in text
+
+
+def test_macos_minutes_are_spent_on_pull_requests_and_manual_runs_only():
+    """A macOS minute costs ten Linux ones (WL-3): no push spends one, and nothing does before the cheaper runners
+    passed. The steps are job `test`'s own, by a YAML anchor, so both test the same way."""
+    triggers = CI[CI.index("\non:\n") : CI.index("\npermissions:")]
+    assert re.findall(r"^  ([\w-]+):", triggers, re.MULTILINE) == ["push", "pull_request", "workflow_dispatch"]
+    jobs = _jobs(CI)
+    assert list(jobs) == ["test", "macos"]
+    assert _count(jobs["test"], "steps: &test-steps") == 1
+    assert _lines(jobs["macos"]) == [
+        "needs: test", "if: github.event_name != 'push'", "runs-on: macos-latest", "timeout-minutes: 10",
+        "steps: *test-steps",
+    ]
+    # no other job of any workflow runs on it: the name and the runner above are all there is
+    assert sum(_code(path.read_text(encoding="utf-8")).lower().count("macos") for path in WORKFLOWS) == 2
 
 
 def test_the_store_package_is_built_for_a_published_release_or_by_hand_only():
