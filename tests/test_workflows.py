@@ -167,7 +167,7 @@ def test_macos_minutes_are_spent_on_pull_requests_and_manual_runs_only():
     assert list(jobs) == ["test", "macos"]
     assert _count(jobs["test"], "steps: &test-steps") == 1
     assert _lines(jobs["macos"]) == [
-        "needs: test", "if: github.event_name != 'push'", "runs-on: macos-latest", "timeout-minutes: 10",
+        "needs: test", "if: github.event_name != 'push'", "runs-on: macos-26-intel", "timeout-minutes: 10",
         "steps: *test-steps",
     ]
     # no other job of any workflow runs on it: the name and the runner above are all there is

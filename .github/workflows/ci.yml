@@ -58,6 +58,6 @@ jobs:
   macos:
     needs: test
     if: github.event_name != 'push'
-    runs-on: macos-latest
+    runs-on: macos-26-intel # GitHub ran out of Arm machines (macos-latest) when this was tried
     timeout-minutes: 10
     steps: *test-steps
