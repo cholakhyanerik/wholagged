@@ -133,8 +133,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   right under each, so it never describes a green row.
 - steamstat.us is only ever opened by the user: its data endpoint is not public and its owners ask apps not to use it.
   Never log in to Steam or the GC as a bot for a login-level signal: Steam's Subscriber Agreement forbids it (§4.C
-  Automation, §2.G protocol emulation without Valve's written consent; WL-146). A keyed Web API signal kept on our
-  Worker is WL-153.
+  Automation, §2.G protocol emulation without Valve's written consent; WL-146). A keyed Web API signal is a no-go too:
+  match data shows some GC restarts, not refused logins (WL-153).
 
 ## Blame carefully
 - Only evidence that points one way may decide the side.

@@ -5,6 +5,29 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-24
 
+- **No-go: no keyed Web API signal for the Dota GC on a Worker of ours (WL-153).** What such a key can read shows some GC
+  restarts, not refused logins, which is the hang the GC row can't see (WL-145). A green light from it would clear Valve
+  wrongly again, and the price is the first server of ours that the app would talk to.
+  - **How it was measured, without a key:** OpenDota's public table holds the matches that `GetMatchHistoryBySequenceNum`
+    gives. Valve numbers them as it records them, so when the numbers of matches that ended together spread out, they
+    were recorded late. Five outages that Instatus dates from players' reports (2026-12-15 to 23), and the evening of
+    WL-145's hang.
+  - **Four of the five show it:** late recording for 10 to 20 minutes on 15, 22 and 23 December, longer and in two waves in
+    the night to the 17th, while new matches stopped for 2 to 8 minutes at a time.
+  - **The other two don't:** nothing on 18 December, and on WL-145's evening (17:00 to 22:56 UTC on the 19th) one
+    4-minute blip just above the threshold. Matches kept starting and ending all that evening.
+  - Matches went on ending in all six, and a match's start is known only once it has ended, so the pause in new matches
+    reaches the API a match's length later. The table doesn't say at what time a match was recorded, so how soon a live
+    check would have seen a restart is unknown.
+- **`GetTopLiveGame` and `GetLiveLeagueGames` were not tried (WL-153).** They answer 403 without a key, and a key is an
+  agreement in the owner's name, not worth asking for on this evidence: both list matches under way, which went on during
+  the hang. No Valve page or report found says how they behave in an outage. That half is an inference, not a measurement.
+- **The Web API Terms would allow it, with strings (read 2026-12-24, "Last updated July 2010") (WL-153):** 100,000 calls a day
+  (one a minute is 1,440), the key confidential and personal, the data never shown as endorsed by Valve or "available from a
+  third party", "as is" disclaimers passed on to players, and Valve may end access without notice.
+- **What would reopen it (WL-153):** a Valve endpoint that reports GC logins, or Valve's written consent to a monitor (WL-146).
+  WL-153 ships as a `docs:` commit without a version or release, as WL-146 did.
+
 - **`store.yml`'s gate is `release.yml`'s bash script on the Windows runner (`shell: bash`), no longer PowerShell
   (WL-161).** With the question to GitHub it has as many cases as PyPI's, and the tests can run bash on every system
   (`pwsh` isn't on this PC), so both gates go through one table of runs instead of a word-for-word comparison. Git's bash

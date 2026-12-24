@@ -35,17 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-153 · Spike: a keyed Web API signal for the Dota GC on our Worker
-`feature` · `P3` · `S` · NET · depends on: —
-A monitor that logs in to the GC as a bot breaks the Steam Subscriber Agreement (WL-146); the Steam Web API is Valve's
-sanctioned way in, but its Dota endpoints need a key, which only a server can keep secret.
-- [ ] find out from Valve's docs and reports of past GC outages whether a keyed endpoint (`IDOTA2Match_570/GetTopLiveGame`,
-      `GetLiveLeagueGames`, the newest match sequence number) fails or goes stale while the GC refuses logins; the Web
-      API Terms' limits (100,000 calls a day, the key kept confidential, nothing that looks endorsed by Valve)
-- [ ] a DECISIONS entry with the design (a Worker on a one-minute cron, the key as a Worker secret, a small `gc.json`;
-      the privacy policy and SECURITY.md's scope grow) or a no-go; the owner registers the key (an agreement in their
-      name), the session does the rest
-
 ### WL-131 · Store poster art (9:16) and box art (1:1) from the icon source
 `ux` · `P3` · `S` · STORE · depends on: —
 Partner Center's listing page calls 9:16 poster art "the main logo for customers on Windows 10/11" and 1:1 box
