@@ -22,8 +22,8 @@ Windows minutes count 2× and macOS minutes 10×; write every workflow as if it 
 3. **Cancel superseded runs:** `concurrency: { group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }`.
 4. **Hard time limit** on every job: `timeout-minutes: 10` (tests take about a second; installing takes the rest).
 5. **Cheapest runner by default:** `ubuntu-latest` for lint and tests. Add `windows-latest` (the main platform)
-   only to the test job. Add `macos-latest` only where macOS behaviour is under test, ideally on
-   `pull_request` or `workflow_dispatch` only.
+   only to the test job. macOS is for the tests alone, on `pull_request` and `workflow_dispatch` only, after
+   the cheaper jobs passed (`ci.yml`'s job `macos`; `tests/test_workflows.py` counts it).
 6. **No uv cache** (`enable-cache: false`); install with `uv sync --locked`. Measured in WL-1 on Linux: a cold
    `uv sync` took 2 s and saving the cache 4 s, and setup-uv keys the cache on `pyproject.toml` + `uv.lock`,
    which every task's version bump changes. Turn it on only when timings show it saves time (e.g. packages
@@ -80,7 +80,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@<sha> # vX.Y.Z
         with:
           persist-credentials: false
@@ -93,6 +93,12 @@ jobs:
       - run: uv run ruff check
         if: runner.os == 'Linux'
       - run: uv run pytest -q
+  macos:
+    needs: test
+    if: github.event_name != 'push'
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps: *test-steps
 ```
 On Linux the PySide6 import may need `QT_QPA_PLATFORM=offscreen` and the `libegl1` / `libxkbcommon0` system
 packages; the current tests don't import Qt.

@@ -5,6 +5,19 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-24
 
+- **WL-3 went before WL-156, the only card in To Do.** WL-156 needs the owner's login in Partner Center (as on 2026-12-23),
+  so the first ready card of the Backlog was next.
+- **macOS is a job of its own that waits for the others, not a third system in the matrix (WL-3).** In the matrix it would
+  start together with them, and `fail-fast` would stop it only after it had spent minutes on a broken commit. The price
+  is that a macOS-only failure shows a minute and a half later.
+- **Its steps are job `test`'s, by a YAML anchor (WL-3),** as the file already does for `paths`: a copy could drift.
+- **It runs on an Intel Mac (`macos-26-intel`), not on the card's `macos-latest` (WL-3).** GitHub cancelled the job on
+  `macos-latest` twice after 15 minutes in the queue, for want of Arm machines; a red pull request that tested nothing
+  is worse than the other processor. The macOS version is the same, and the tests are Python on a fake network. What
+  only an Arm Mac would show stays untested.
+- **It was tried on `main`, not on a branch (WL-3).** Pushes don't run the job, so `main`'s own checks stay as they were, and
+  a trial branch would have stayed on GitHub: the guard refuses to delete one.
+
 - **The Store gets poster and box art although Microsoft Learn says both "do not apply to apps" (WL-131).** Partner
   Center's own page for this app offers them and calls the poster the main logo on Windows 10/11. The worst case is
   that the Store ignores them. Should it refuse a submission for them instead, their lines come out of `LOGOS` in

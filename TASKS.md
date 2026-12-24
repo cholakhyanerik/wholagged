@@ -29,10 +29,7 @@ Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STOR
 
 ## In Progress
 
-### WL-3 · macOS job on pull requests and manual runs only
-`ci` · `P2` · `XS` · CI · depends on: WL-1
-macOS minutes are the most expensive, so not on every push.
-- [ ] a `macos-latest` job on `pull_request` / `workflow_dispatch` only, green
+_Nothing in progress._
 
 ---
 

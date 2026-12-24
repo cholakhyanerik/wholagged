@@ -243,8 +243,8 @@ The goal is for the tool to run on Windows, macOS and Linux. For now, only Windo
   network check measures the VPN's tunnel instead of your router. WireGuard-type VPNs are handled.
 - **Advice is Windows-specific.** Tips about Windows Firewall, `ipconfig /flushdns`, network adapter settings
   and `steam.exe` / `dota2.exe` don't apply on macOS or Linux.
-- **No CI on macOS yet.** Code changes are tested on Windows and Linux; a macOS run is planned. The tests
-  use a fake network, so they don't cover the issues above.
+- **Fewer test runs on macOS.** Every code change is tested on Windows and Linux; on macOS only pull requests and
+  runs started by hand. The tests use a fake network, so they don't cover the issues above.
 
 ### Minimum system versions
 
@@ -318,8 +318,7 @@ The checker is free for personal use, and all of its source code, including the 
 
 Planned:
 
-- **Cross-platform:** fix the [known issues](#known-issues-fixes-planned) and run the tests on macOS in CI too
-  (Windows and Linux already run).
+- **Cross-platform:** fix the [known issues](#known-issues-fixes-planned) on macOS and Linux.
 - **More Valve games:** CS2 and Deadlock use the same Valve relay network, so the same checks can cover them.
   The name wholagged isn't tied to any game, so it stays the same.
 - **Background monitoring (paid Pro version):** record ping and packet loss for the whole day, show graphs,

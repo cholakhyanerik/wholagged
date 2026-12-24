@@ -4,6 +4,12 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.13.7] - 2026-12-24
+
+### Added
+- For contributors: the tests run on macOS too, for every pull request and when CI is started by hand, once they passed on
+  Windows and Linux. A push to `main` doesn't run them there, since macOS minutes are the most expensive. (WL-3)
+
 ## [0.13.6] - 2026-12-24
 
 ### Added
@@ -1100,6 +1106,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.13.7]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.6...v0.13.7
 [0.13.6]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.5...v0.13.6
 [0.13.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.3...v0.13.4

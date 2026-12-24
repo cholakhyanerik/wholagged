@@ -52,9 +52,9 @@ packaging/store/      the Store listing: en-us.md (source), hy-am.md, ru-ru.md; 
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json,
                package.json + package-lock.json (Wrangler, pinned)
 .claude/       agents/, skills/, hooks/, rules/, settings.json (Claude Code tooling, see below)
-.github/       workflows/ci.yml (lint + tests), release.yml (PyPI, Trusted Publishing, on release: published),
-               store.yml (the Store's MSIX, on release: published; the identity from environment `store`, v* tags only;
-               job submit sends it to the Store through Entra ID OIDC, environment `store-submit`, no secret)
+.github/       workflows/ci.yml (lint + tests; macOS on PRs and by hand only), release.yml (PyPI, Trusted Publishing) and
+               store.yml (the Store's MSIX; the identity from environment `store`, v* tags only; job submit sends it
+               to the Store through Entra ID OIDC, environment `store-submit`, no secret), both on release: published
 TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md + README.hy.md + README.ru.md
 ```
 

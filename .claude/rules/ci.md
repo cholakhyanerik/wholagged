@@ -10,6 +10,17 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
 ## What runs
 - `.github/workflows/ci.yml`: `uv sync --locked` and pytest on `ubuntu-latest` + `windows-latest`;
   ruff on Linux only.
+  - Job `macos` (WL-3): the same steps (`steps: *test-steps`, a YAML anchor) on `macos-26-intel`, never on a push (a
+    macOS minute costs ten Linux ones) and only after job `test` passed. Pull requests run it by themselves. 1 min 50 s.
+  - Start it by hand (`gh workflow run ci.yml --ref main`) after a change to code that behaves differently on macOS:
+    `icmp.py`, `gateway.py`, `dota_install.py`, `i18n.system_language()`, the fonts in `gui.py`, or a test that uses paths,
+    links, processes or bash. Right after a push it replaces the push's run (one `concurrency` group), so it costs one
+    run, not two.
+  - An Intel Mac, not `macos-latest` (Arm): GitHub had no Arm machine twice in a row on 2026-12-24 ("Due to capacity
+    constraints …"), and an Intel one within seconds. A job without a machine waits as `queued`; after 15 minutes GitHub
+    cancels it ("The job was not acquired by Runner of type hosted"), and the run is red with no test having run.
+    `gh run rerun <id> --failed` repeats that job alone. The label names its macOS version: move it on when GitHub
+    retires the image, to `macos-latest` if no Intel one is left.
 - Triggers: code pushes to `main` and PRs. The `paths` list: `src`, `tests`, `.claude/hooks`,
   `pyproject.toml`, `uv.lock`, `.python-version`, workflows, `README*.md` and `SECURITY.md`
   (`tests/test_docs.py` checks the install commands players copy and the private report link, so a PR that changes
