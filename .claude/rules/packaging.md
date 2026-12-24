@@ -365,11 +365,19 @@ paths:
 - `tests/test_store_listing.py` checks the fields and their order, the limits, the layout across languages, a
   description bullet per check in `CHECKS`, `APP_NAME`, the alias and `gui.copy_report`'s label, and the legal
   lines against `LICENSE`. A new check, a renamed button or a new UI language updates the listings too.
-- The Store's logo is the 300 × 300 app tile icon, `packaging/store/AppTileIcon-300.png` from `make_icons.py`
-  (below), uploaded under *Store logos → Store display images* in each language's listing (the listings' intro
-  says so). The Store shows it in place of the package's `StoreLogo`, so it fills the image the same way (share
-  1.0). PNG under 5 MB; no rule on transparency or margins (checked 2026-12-13). The page also offers 9:16 poster
-  art and 1:1 box art, which Microsoft Learn calls games-only but the page calls the Windows main logo (WL-131).
+- The Store's logos are three PNGs in `packaging/store/` from `make_icons.py` (App icon, below). `submit.py` sends
+  them in every listing with each release that changes the app (`LOGOS`: file name → the API's `imageType`; WL-131), so
+  nothing under *Store logos → Store display images* is uploaded by hand.
+  - `AppTileIcon-300.png` (`Icon`): shown in place of the package's `StoreLogo`, so it fills the image the same way
+    (share 1.0, transparent around the plate).
+  - `PosterArt-1440x2160.png` (`StoreLogo9x16`; 2:3 in truth) and `BoxArt-2160x2160.png` (`StoreLogoSquare`): Partner
+    Center calls the poster the main logo on Windows 10/11 and the box art its fallback; Microsoft Learn says both
+    are for games. The icon on the window's background, no text. The Store may lay text over the bottom third, so
+    the "w" ends above it.
+  - Microsoft Learn (2026-12-24): PNG up to 50 MB, nothing on transparency or margins. Logos have no `description`
+    (Microsoft's StoreBroker sends none).
+  - A new logo or promotional image: its file from `make_icons.py`, and a line in `LOGOS` with its `imageType`; an
+    image of a kind that isn't there stays in the Store as it is.
 
 ## Partner Center as it is (WL-117, 2026-12-13)
 - The listing's field names differ from Microsoft Learn: search terms are *Additional information → Keywords*
@@ -383,7 +391,8 @@ paths:
   onto an existing image replaces it and keeps its caption; new ones go into the empty `+` tile, in order.
 - An update (WL-144): *Start update* makes a draft with everything from the last submission. Packages: upload the new
   `.msix`; the old one is struck out and goes on *Save*, and the `runFullTrust` warning is expected. Then each
-  listing: the texts that changed ("What's new in this version": 1,500 characters), the four images, *Save*. Before
+  listing: the texts that changed ("What's new in this version": 1,500 characters), the four images, the logos if
+  they changed (*Store logos*), *Save*. Before
   *Submit for certification* the overview says Updated for Packages and Store listings, Complete for Age ratings and
   Unchanged for the rest.
 - *Submission options*: the runFullTrust justification takes at most **500 characters** (the text in DECISIONS'
@@ -398,9 +407,9 @@ paths:
   the owner only logged in. The profile folder is deleted afterwards.
 - Store updates (WL-134): every published release's `store.yml` sends its package to the Store itself (job `submit`,
   `packaging/store/submit.py`, `.claude/rules/ci.md`): a new submission from the last published one, this release's
-  MSIX in place of the old, and in each listing the screenshots with their captions and every text of
+  MSIX in place of the old, and in each listing the screenshots with their captions, the logos and every text of
   `packaging/store/<language>.md` that differs from the Store's (WL-151); then it commits and follows it until
-  certification starts. Still by hand: the logos, *Properties*, *Pricing*, and *Submission options* (the API has no
+  certification starts. Still by hand: *Properties*, *Pricing*, and *Submission options* (the API has no
   field for the runFullTrust justification, checked 2026-12-23).
   - The texts go under their names in the API's "Base listing resource" (Microsoft Learn; `TEXTS`, `LISTS`): Description
     `description`, What's new `releaseNotes`, Short description `shortDescription`, Copyright and trademark info
@@ -492,7 +501,8 @@ paths:
   - `packaging/windows/wholagged.ico`: 8 sizes, 32-bit bitmaps with an AND mask below 256 px, PNG at 256.
     Qt's own ICO writer saves one image per file, so `ico()` / `dib()` write the container.
   - `packaging/windows/msix/Assets/`: the MSIX logos, named with MRT qualifiers (WL-82 needs `makepri`).
-  - `packaging/store/AppTileIcon-300.png`: the Store listing's app tile icon, never packed (WL-121).
+  - `packaging/store/`: the Store listing's logos, never packed: the app tile icon (WL-121), poster art and box art
+    (`STORE_ART`, WL-131), whose `ART_BACKGROUND` is `gui.BG`: a new window background needs a new run (a test says so).
   - `web/public/favicon.svg` (a byte copy of the source) and `favicon-32.png` (the same bytes as the window's
     32 px PNG): the website's icon (`.claude/rules/web.md`).
 - It deletes PNGs of sizes it no longer makes. The same SVG gives the same bytes (git stays clean); a Qt
@@ -505,7 +515,8 @@ paths:
     compares every pixel with the SVG's geometry (`viewBox`, the `<rect>` with its `rx`, the polyline's `points`
     and `stroke-width`): distances to the rounded square and to the line say stroke colour, accent or transparent;
     pixels within one image pixel of an edge are skipped. It also covers the window PNGs, so the byte chain to
-    the `.ico` and the MSIX logos starts at the current SVG.
+    the `.ico` and the MSIX logos starts at the current SVG, and the poster and box art (one pixel in 7 both ways:
+    all 7.8 million would take too long).
   - It models exactly today's shapes: one rounded `<rect>` and one polyline with round caps and joins. A new
     element, a path or another cap or join makes it fail until `_shape_check()` models it too.
 

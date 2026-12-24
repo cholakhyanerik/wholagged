@@ -5,6 +5,23 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-24
 
+- **The Store gets poster and box art although Microsoft Learn says both "do not apply to apps" (WL-131).** Partner
+  Center's own page for this app offers them and calls the poster the main logo on Windows 10/11. The worst case is
+  that the Store ignores them. Should it refuse a submission for them instead, their lines come out of `LOGOS` in
+  `submit.py` and a patch release follows; that risk is the one WL-151 took for the texts.
+- **Both show the icon on the window's dark background, not on nothing (WL-131).** A poster is shown as a full card, so
+  a transparent one would leave the icon floating on a colour the Store picks. The plate is centred, as the card
+  asks, so its lower edge reaches the bottom third that the Store may lay text over; the "w" ends above it. The tile
+  icon stays transparent, like the package's own logo.
+- **The logos go out with every app release, not compared first (WL-131),** like the screenshots. One file per language
+  in the upload although they are the same: Microsoft's docs don't say whether two listings may name one file, and
+  the copies are 250 kB.
+- **They reach the Store with the next release that changes the app (WL-131).** This one changes nothing for players, and
+  a submission for the pictures alone could hold up an app release behind it (as WL-151 decided for the texts).
+- **The test looks at one pixel in 7 both ways (WL-131).** All 7.8 million in Python would add about 20 s to every run.
+  The review tried the sample on both images: the icon moved by 1 px, enlarged by 2 px, or a background one shade off
+  each fail it. Only a stray mark of up to 6 px could slip through, and the generator draws none.
+
 - **No-go: no keyed Web API signal for the Dota GC on a Worker of ours (WL-153).** What such a key can read shows some GC
   restarts, not refused logins, which is the hang the GC row can't see (WL-145). A green light from it would clear Valve
   wrongly again, and the price is the first server of ours that the app would talk to.

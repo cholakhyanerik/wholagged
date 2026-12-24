@@ -21,7 +21,10 @@ ICO = (ROOT / "packaging" / "windows" / "wholagged.ico").read_bytes()
 WINDOW_ICONS = ROOT / "src" / "wholagged" / "icons"
 STORE = ROOT / "packaging" / "windows" / "msix" / "Assets"
 WEB = ROOT / "web" / "public"  # the website's favicons (WL-84)
-TILE = ROOT / "packaging" / "store" / "AppTileIcon-300.png"  # the Store listing's app tile icon (WL-121)
+LISTING = ROOT / "packaging" / "store"
+TILE = LISTING / "AppTileIcon-300.png"  # the Store listing's app tile icon (WL-121)
+# The listing's poster and box art (WL-131): width, height, and the pixels the icon's own square takes in the middle
+ART = {"PosterArt-1440x2160.png": (1440, 2160, 1080), "BoxArt-2160x2160.png": (2160, 2160, 1440)}
 ACCENT = "#c8402e"  # the icon's own accent; the window's is lighter since the Dark Glass design (WL-142)
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -130,7 +133,7 @@ def png_chunks(data: bytes) -> list[bytes]:
 
 
 def all_pngs() -> list[tuple[str, bytes]]:
-    files = [*WINDOW_ICONS.glob("*.png"), *STORE.glob("*.png"), WEB / "favicon-32.png", TILE]
+    files = [*WINDOW_ICONS.glob("*.png"), *STORE.glob("*.png"), WEB / "favicon-32.png", *LISTING.glob("*.png")]
     return [(path.name, path.read_bytes()) for path in files] + [("wholagged.ico 256 px", ico_images()[256])]
 
 
@@ -177,6 +180,7 @@ def png_rgba(data: bytes) -> list[bytes]:
             idat += data[at + 8 : at + 8 + length]
         at += 12 + length
     stride, rows = width * 4, []
+    low, high = (int.from_bytes(bytes([bits]) * stride) for bits in (0x7F, 0x80))
     expected = height * (stride + 1)  # each row: its filter byte, then the pixels
     inflate = zlib.decompressobj()
     raw = inflate.decompress(idat, expected)  # never more than the image can hold
@@ -186,15 +190,17 @@ def png_rgba(data: bytes) -> list[bytes]:
         start = y * (stride + 1)
         kind, line = raw[start], bytearray(raw[start + 1 : start + 1 + stride])
         assert kind <= 4, f"row {y}: filter {kind}"
-        for i in range(stride if kind else 0):
+        if kind == 1:  # each byte plus the one a pixel to its left: a running sum per channel
+            for channel in range(4):
+                line[channel::4] = bytes(total & 0xFF for total in itertools.accumulate(line[channel::4]))
+        elif kind == 2:  # each byte plus the one above it: the whole row in one addition, no carry between bytes
+            ours, above = int.from_bytes(line), int.from_bytes(previous)
+            line = bytearray((((ours & low) + (above & low)) ^ ((ours ^ above) & high)).to_bytes(stride))
+        for i in range(stride if kind >= 3 else 0):
             left = line[i - 4] if i >= 4 else 0
             up = previous[i]
             corner = previous[i - 4] if i >= 4 else 0
-            if kind == 1:
-                line[i] = (line[i] + left) & 0xFF
-            elif kind == 2:
-                line[i] = (line[i] + up) & 0xFF
-            elif kind == 3:
+            if kind == 3:
                 line[i] = (line[i] + (left + up) // 2) & 0xFF
             else:  # 4: Paeth; ties go to left, then up, then the corner
                 guess = left + up - corner
@@ -206,7 +212,7 @@ def png_rgba(data: bytes) -> list[bytes]:
 
 
 def test_the_store_tile_icon_is_300_px():
-    # Partner Center's 1:1 app tile icon for an app: 300 x 300 (box art and poster art are for games)
+    # Partner Center's 1:1 app tile icon: 300 x 300
     assert png_size(TILE.read_bytes()) == (300, 300)
 
 
@@ -218,29 +224,34 @@ def _opaque(colour: str) -> tuple[int, ...]:
     return (*(int(colour[i : i + 2], 16) for i in (1, 3, 5)), 255)
 
 
-def _shape_check(rows: list[bytes]) -> Counter[str]:
-    """Every pixel of an icon rendered over the whole image, against the SVG's own geometry.
+def _shape_check(rows: list[bytes], inner: int | None = None, background: str | None = None,
+                 step: int = 1) -> Counter[str]:
+    """An icon's pixels against the SVG's own geometry: rendered over the whole image, or over a square of `inner`
+    pixels in its middle, on nothing or on a `background` colour. Every pixel, or one in `step` both ways.
 
     The plate is a rounded square and the "w" a polyline with round caps and joins, so the distance from a pixel's
     centre to each is plain geometry: a pixel well inside the stroke must be the stroke colour, one well inside the
-    plate the accent, and one outside both fully transparent. Pixels within one image pixel of an edge are skipped
-    (anti-aliasing). Returns how many pixels of each kind were checked; fails at the first wrong one.
+    plate the accent, and one outside both the background or fully transparent. Pixels within one image pixel of an
+    edge are skipped (anti-aliasing). Returns how many pixels of each kind were checked; fails at the first wrong one.
     """
     view = float(re.search(r'viewBox="0 0 (\d+) \1"', SVG)[1])
     left, top, width, height, radius = (_number("rect", name) for name in ("x", "y", "width", "height", "rx"))
     points = [tuple(map(float, pair.split(","))) for pair in re.search(r'points="([^"]+)"', SVG)[1].split()]
     half_stroke = _number("polyline", "stroke-width") / 2
     stroke = _opaque(re.search(r'stroke="(#[0-9a-f]{6})"', SVG)[1])
-    accent = _opaque(ACCENT)
+    wanted = {"stroke": stroke, "plate": _opaque(ACCENT), "outside": background and _opaque(background)}
     centre_x, centre_y = left + width / 2, top + height / 2
     segments = [(x1, y1, x2 - x1, y2 - y1, (x2 - x1) ** 2 + (y2 - y1) ** 2) for (x1, y1), (x2, y2) in itertools.pairwise(points)]
-    scale = len(rows) / view
+    columns = len(rows[0]) // 4
+    inner = inner or len(rows)
+    margin_x, margin_y = (columns - inner) / 2, (len(rows) - inner) / 2
+    scale = inner / view
     edge = 1 / scale  # one image pixel, in the view box's units
     checked = Counter()
-    for row, line in enumerate(rows):
-        y = (row + 0.5) / scale
-        for column in range(len(rows)):
-            x = (column + 0.5) / scale
+    for row in range(step // 2, len(rows), step):
+        line, y = rows[row], (row - margin_y + 0.5) / scale
+        for column in range(step // 2, columns, step):
+            x = (column - margin_x + 0.5) / scale
             # signed distance to the rounded square: negative inside
             dx, dy = abs(x - centre_x) - (width / 2 - radius), abs(y - centre_y) - (height / 2 - radius)
             plate = math.hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0) - radius
@@ -253,7 +264,7 @@ def _shape_check(rows: list[bytes]) -> Counter[str]:
                 continue
             kind = "stroke" if to_line < half_stroke else "plate" if plate < 0 else "outside"
             pixel = tuple(line[column * 4 : column * 4 + 4])
-            want = {"stroke": stroke, "plate": accent}.get(kind)
+            want = wanted[kind]
             assert (pixel[3] == 0) if want is None else (pixel == want), f"({column}, {row}) is {pixel}: {kind}"
             checked[kind] += 1
     return checked
@@ -264,6 +275,30 @@ def test_the_store_tile_icon_is_the_svg_as_it_is_now():
     geometry: a changed colour, corner radius, stroke width or point without a new generator run fails here."""
     checked = _shape_check(png_rgba(TILE.read_bytes()))
     assert min(checked["stroke"], checked["plate"], checked["outside"]) > 1000  # every part of the icon is seen
+
+
+@pytest.mark.parametrize("name", ART)
+def test_the_store_art_is_the_svg_on_the_windows_background(name):
+    """Poster and box art: the size Partner Center takes, the icon in the middle, nothing else on the window's own
+    background (the Store adds the name). One pixel in 7 both ways, as all of them would take about 20 s: still
+    enough to see the icon move by a pixel."""
+    width, height, inner = ART[name]
+    data = (LISTING / name).read_bytes()
+    assert png_size(data) == (width, height)
+    gui = (ROOT / "src" / "wholagged" / "gui.py").read_text(encoding="utf-8")
+    background = re.search(r'^BG = "(#[0-9a-f]{6})"', gui, flags=re.MULTILINE)[1]
+    checked = _shape_check(png_rgba(data), inner, background, step=7)
+    assert min(checked["stroke"], checked["plate"], checked["outside"]) > 1000
+
+
+@pytest.mark.parametrize("name", ART)
+def test_the_store_arts_w_ends_above_the_bottom_third(name):
+    # Microsoft Learn: the Store may lay text over the bottom third, so no key imagery there
+    _, height, inner = ART[name]
+    view = float(re.search(r'viewBox="0 0 (\d+) \1"', SVG)[1])
+    lowest = max(float(pair.split(",")[1]) for pair in re.search(r'points="([^"]+)"', SVG)[1].split())
+    bottom = (height - inner) / 2 + (lowest + _number("polyline", "stroke-width") / 2) * inner / view
+    assert bottom < height * 2 / 3
 
 
 @pytest.mark.parametrize("px", [16, 20, 24, 32, 40, 48, 64, 128, 256])

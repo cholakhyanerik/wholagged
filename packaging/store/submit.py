@@ -13,9 +13,10 @@ What it does, through the Microsoft Store submission API:
    Store players (its notice names the listing texts that wait for the next one that does);
 2. creates a submission (a copy of the last published one);
 3. replaces its package with this release's MSIX, and in every listing the screenshots with
-   `packaging/store/screenshots/<language>/` and their captions, and each text that isn't the one in
-   `packaging/store/<language>.md` yet: "What's new in this version", the description, the short description, the
-   features, the search terms, the copyright line and the license terms (WL-151);
+   `packaging/store/screenshots/<language>/` and their captions, the logos with `LOGOS` from `packaging/store/`
+   (WL-131), and each text that isn't the one in `packaging/store/<language>.md` yet: "What's new in this
+   version", the description, the short description, the features, the search terms, the copyright line and the
+   license terms (WL-151);
 4. uploads the package and images in one zip, updates the submission, commits it, and follows it until certification
    starts. A submission it made and couldn't commit is deleted, so a re-run starts clean.
 
@@ -73,8 +74,17 @@ LISTS = {  # one item per line: its name, the most items, the most characters of
     "Product features": ("features", 20, 200),
     "Search terms": ("keywords", 7, 40),
 }
-# A language's listing as it goes out: its texts by their API names, and each screenshot with its caption
-Listing = tuple[dict[str, str | list[str]], list[tuple[Path, str]]]
+SCREENSHOT = "Screenshot"  # the `imageType` of a desktop screenshot (Microsoft Learn, "Image resource")
+# The Store's logos, the same files in every language (packaging/icon/make_icons.py makes them): each one's
+# `imageType`. They have no caption.
+LOGOS = {
+    "PosterArt-1440x2160.png": "StoreLogo9x16",  # 2:3, whatever the API calls it
+    "BoxArt-2160x2160.png": "StoreLogoSquare",
+    "AppTileIcon-300.png": "Icon",
+}
+Image = tuple[Path, str, str | None]  # a PNG, its imageType, and its caption if it has one
+# A language's listing as it goes out: its texts by their API names, and its images
+Listing = tuple[dict[str, str | list[str]], list[Image]]
 # Characters nobody would see in a text: control, format (bidi, zero-width), private use, surrogate, separators
 UNSEEN = ("Cc", "Cf", "Co", "Cs", "Zl", "Zp")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -138,7 +148,7 @@ def checked_id(value: object) -> str:
 
 
 # --------------------------------------------------------------------------------------------------------------- #
-# What to send: the listing files and the screenshots in this folder
+# What to send: the listing files, the screenshots and the logos in this folder
 # --------------------------------------------------------------------------------------------------------------- #
 def listing_fields(language: str, folder: Path = HERE) -> dict[str, str]:
     """Each `## Field` heading of `<language>.md` and the one ```text block under it (tests/test_store_listing.py)."""
@@ -159,8 +169,9 @@ def listing_fields(language: str, folder: Path = HERE) -> dict[str, str]:
 
 
 def listing(language: str, folder: Path = HERE, screenshots: Path = SCREENSHOTS) -> Listing:
-    """A language's texts by their API names, and its screenshots with their captions, in file order. A field that is
-    missing, empty or over Partner Center's limit stops the run: nothing in the Store is ever blanked."""
+    """A language's texts by their API names, and its images: the screenshots with their captions, in file order, then
+    the logos. A field that is missing, empty or over Partner Center's limit stops the run, and so does an image that
+    is missing or no PNG: nothing in the Store is ever blanked."""
     fields, texts = listing_fields(language, folder), {}
     for heading, (name, most) in TEXTS.items():
         text = fields.get(heading, "").strip()
@@ -173,15 +184,18 @@ def listing(language: str, folder: Path = HERE, screenshots: Path = SCREENSHOTS)
             raise SubmitError(f"{language}.md: '{heading}' must hold 1 to {most} lines of 1 to {longest} characters")
         texts[name] = items
     captions = fields.get(CAPTIONS, "").split("\n")
-    images = sorted((screenshots / language).glob("*.png"))
-    if not images or len(images) != len(captions):
-        raise SubmitError(f"{language}: {len(images)} screenshots but {len(captions)} captions")
+    shots = sorted((screenshots / language).glob("*.png"))
+    if not shots or len(shots) != len(captions):
+        raise SubmitError(f"{language}: {len(shots)} screenshots but {len(captions)} captions")
     if any(not caption.strip() or len(caption) > CAPTION_MAX for caption in captions):
         raise SubmitError(f"{language}.md: every caption holds 1 to {CAPTION_MAX} characters")
-    for image in images:  # uploaded as they are: never a link (it could send any file the runner can read)
-        if image.is_symlink() or not image.is_file() or first_bytes(image) != PNG_SIGNATURE:
-            raise SubmitError(f"{language}/{image.name} isn't a PNG file")
-    return texts, list(zip(images, captions))
+    images: list[Image] = [(shot, SCREENSHOT, caption) for shot, caption in zip(shots, captions)]
+    images += [(folder / name, kind, None) for name, kind in LOGOS.items()]
+    for path, kind, _ in images:  # uploaded as they are: never a link (it could send any file the runner can read)
+        if path.is_symlink() or not path.is_file() or first_bytes(path) != PNG_SIGNATURE:
+            where = path.name if kind != SCREENSHOT else f"screenshots/{language}/{path.name}"
+            raise SubmitError(f"{where} is missing, a link or no PNG file")
+    return texts, images
 
 
 def first_bytes(path: Path, count: int = 8) -> bytes:
@@ -402,16 +416,19 @@ def prepare(submission: dict, package: Path, listings: dict[str, Listing]) -> di
     for language, (texts, images) in listings.items():
         base = listing_of(submission, language)
         base.update({name: texts[name] for name in changed(base, texts)})
-        shots = base.get("images")
-        if not isinstance(shots, list):
-            shots = base["images"] = []
-        for old in shots:
-            if isinstance(old, dict) and old.get("imageType") == "Screenshot":
+        theirs = base.get("images")
+        if not isinstance(theirs, list):
+            theirs = base["images"] = []
+        kinds = [kind for _, kind, _ in images]
+        for old in theirs:  # an image of a kind we don't send stays
+            if isinstance(old, dict) and old.get("imageType") in kinds:
                 old["fileStatus"] = "PendingDelete"
-        for path, caption in images:
+        for path, kind, caption in images:
             name = f"{language}/{path.name}"
-            shots.append({"fileName": name, "fileStatus": "PendingUpload", "imageType": "Screenshot",
-                          "description": caption})
+            image = {"fileName": name, "fileStatus": "PendingUpload", "imageType": kind}
+            if caption is not None:
+                image["description"] = caption
+            theirs.append(image)
             files[name] = path
     return files
 

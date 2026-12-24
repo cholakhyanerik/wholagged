@@ -305,7 +305,7 @@ packaging/windows/    сборка для Windows (PyInstaller): wholagged.exe �
                       (msix/: манифест и логотипы; licenses/: тексты лицензий, которые входят в пакет);
                       install_test.ps1 устанавливает пакет на машину CI и запускает его
 packaging/store/      описание приложения в Microsoft Store на английском, армянском и русском, а также
-                      скриншоты к нему (make_screenshots.py), иконка плитки приложения (её создаёт make_icons.py) и
+                      скриншоты к нему (make_screenshots.py), логотипы (их создаёт make_icons.py) и
                       submit.py, который отправляет каждый релиз в Store
 web/                  сайт на Cloudflare: политика конфиденциальности на трёх языках
 ```

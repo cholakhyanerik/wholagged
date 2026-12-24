@@ -301,7 +301,7 @@ packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagg
                       manifest and the logos; licenses/: the license texts the package carries);
                       install_test.ps1 installs the package on a CI machine and runs it
 packaging/store/      the Microsoft Store listing in English, Armenian and Russian, its screenshots
-                      (make_screenshots.py), its app tile icon (made by make_icons.py) and submit.py, which sends
+                      (make_screenshots.py), its logos (made by make_icons.py) and submit.py, which sends
                       each release to the Store
 web/                  the website on Cloudflare: the privacy policy in three languages
 ```

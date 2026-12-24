@@ -4,6 +4,17 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.13.6] - 2026-12-24
+
+### Added
+- For contributors: poster art (1440 × 2160) and box art (2160 × 2160) for the Microsoft Store page, made by
+  `make_icons.py` from the app icon like every other size. (WL-131)
+
+### Changed
+- For contributors: a release that changes the app now sends the Store's logos too (the poster, the box art and the
+  app tile icon), in all three languages, so no picture is uploaded in Partner Center by hand any more. Players see
+  the new pictures on the Store page after the next such release; the app and its package didn't change. (WL-131)
+
 ## [0.13.5] - 2026-12-24
 
 ### Security
@@ -1089,6 +1100,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.13.6]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.5...v0.13.6
 [0.13.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.4...v0.13.5
 [0.13.4]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.3...v0.13.4
 [0.13.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.2...v0.13.3

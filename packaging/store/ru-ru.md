@@ -2,10 +2,10 @@
 
 The listing for Partner Center → wholagged → Store listings → Russian: each block is the text of the field its
 heading names. A release that changes the app sends them itself (`store.yml`, job `submit`): every text that differs
-from the Store's, and the screenshots with their captions. Change a text here, never in Partner Center: the next such
-release would put this one back.
-Only the logo is uploaded by hand: under *Store logos*, `AppTileIcon-300.png` from this folder as the 1:1 app tile icon
-(`packaging/icon/make_icons.py` makes it); box art and poster art are for games, so leave them empty.
+from the Store's, the screenshots with their captions, and the Store logos from this folder: `PosterArt-1440x2160.png`
+(poster art), `BoxArt-2160x2160.png` (1:1 box art) and `AppTileIcon-300.png` (1:1 app tile icon), which
+`packaging/icon/make_icons.py` makes. Change a text or an image here, never in Partner Center: the next such release
+would put this one back.
 
 ## Description
 

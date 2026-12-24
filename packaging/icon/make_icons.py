@@ -6,7 +6,8 @@ It writes, and commits nothing itself:
 - `src/wholagged/icons/wholagged-<px>.png`: the window's and the taskbar's icon (`gui.app_icon()`);
 - `packaging/windows/wholagged.ico`: the icon of both programs of the Windows build (`wholagged.spec`);
 - `packaging/windows/msix/Assets/`: the MSIX logos for the Start menu, the taskbar and the Store (WL-82);
-- `packaging/store/AppTileIcon-300.png`: the Store listing's app tile icon, uploaded in Partner Center (WL-121);
+- `packaging/store/`: the Store listing's logos, `AppTileIcon-300.png` (WL-121), `PosterArt-1440x2160.png` and
+  `BoxArt-2160x2160.png` (WL-131), which `submit.py` sends with a release;
 - `web/public/favicon.svg` (a copy of the source) and `favicon-32.png`: the website's icon (WL-84).
 
 The same SVG always gives the same bytes, so running it again without a change leaves git clean.
@@ -19,7 +20,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, Qt
-from PySide6.QtGui import QGuiApplication, QImage, QPainter
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,9 +50,18 @@ STORE_ASSETS = {
 }
 
 # The Store listing's 1:1 app tile icon (WL-121): Partner Center shows it on Store pages in place of the package's
-# StoreLogo, so it fills the image the same way (the plate has its own margin). Uploaded by hand, not packed.
-STORE_TILE = ROOT / "packaging" / "store" / "AppTileIcon-300.png"
+# StoreLogo, so it fills the image the same way (the plate has its own margin). Not packed: submit.py sends it.
+LISTING = ROOT / "packaging" / "store"
+STORE_TILE = LISTING / "AppTileIcon-300.png"
 STORE_TILE_SIZE = 300
+# The listing's poster and box art (WL-131), the icon in the middle of the window's background (`gui.BG`), no text.
+# Each name: (width, height, the share of the width the icon fills). The Store may lay text over the bottom third,
+# so the "w" ends above it.
+STORE_ART = {
+    "PosterArt-1440x2160.png": (1440, 2160, 3 / 4),
+    "BoxArt-2160x2160.png": (2160, 2160, 2 / 3),
+}
+ART_BACKGROUND = QColor("#0b0c10")
 
 WEB = ROOT / "web" / "public"
 # The website's favicon: the SVG itself, and a PNG for browsers without SVG icons.
@@ -59,14 +69,17 @@ WEB_SVG = WEB / "favicon.svg"
 WEB_PNG = WEB / "favicon-32.png"
 
 
-def render(svg: QSvgRenderer, size: int, share: float = 1.0) -> QImage:
-    image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
-    image.fill(Qt.GlobalColor.transparent)
-    inner = round(size * share)
-    offset = (size - inner) // 2  # whole pixels: a half-pixel offset blurs every edge
+def render(svg: QSvgRenderer, width: int, share: float = 1.0, height: int | None = None,
+           background: QColor | Qt.GlobalColor = Qt.GlobalColor.transparent) -> QImage:
+    """The icon in the middle of an image (a square without `height`), over `share` of its width."""
+    height = height or width
+    image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(background)
+    inner = round(width * share)
+    left, top = (width - inner) // 2, (height - inner) // 2  # whole pixels: a half-pixel offset blurs every edge
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    svg.render(painter, QRectF(offset, offset, inner, inner))
+    svg.render(painter, QRectF(left, top, inner, inner))
     painter.end()
     return image
 
@@ -136,6 +149,8 @@ def main() -> int:
     for name, (px, share) in STORE_ASSETS.items():
         write(STORE / name, png(render(svg, px, share)))
     write(STORE_TILE, png(render(svg, STORE_TILE_SIZE)))
+    for name, (width, height, share) in STORE_ART.items():
+        write(LISTING / name, png(render(svg, width, share, height, ART_BACKGROUND)))
     write(WEB_SVG, SOURCE.read_bytes())
     write(WEB_PNG, png(render(svg, 32)))
     return 0

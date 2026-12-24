@@ -35,16 +35,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-131 · Store poster art (9:16) and box art (1:1) from the icon source
-`ux` · `P3` · `S` · STORE · depends on: —
-Partner Center's listing page calls 9:16 poster art "the main logo for customers on Windows 10/11" and 1:1 box
-art the fallback, although Microsoft Learn calls both games-only; WL-117 shipped only the 300 × 300 tile icon.
-- [ ] `make_icons.py` renders `packaging/store/PosterArt-1440x2160.png` and `BoxArt-2160x2160.png` from
-      `wholagged.svg` (no title text, the plate centred), checked by pixels like the tile icon (WL-121)
-- [ ] `submit.py` sends them in all three listings with every app release, like the screenshots: the API's `imageType` is
-      `StoreLogo9x16` for the poster, `StoreLogoSquare` for the box art and `Icon` for the 300 × 300 tile icon, which
-      then goes the same way, so no logo is uploaded by hand any more; the listings' intro and packaging.md say so
-
 ### WL-156 · Reword the runFullTrust justification in Partner Center
 `docs` · `P3` · `XS` · STORE · depends on: —
 The justification pasted in Partner Center (DECISIONS' WL-117 entry) ends "it reads no user files and sends no user
@@ -200,7 +190,7 @@ The ring and the route have theirs (WL-142).
 The design draws the icon's plate as the gradient `#ff7a4d` → `#e5482f`; the icon is still the older `#c8402e`, beside it
 in the top bar. It is one source for the window, the `.ico`, the Store's logos and the tile, so it changes everywhere at once.
 - [ ] `wholagged.svg` with the gradient, `make_icons.py` run, `test_icons.py`'s colour and pixel checks for a gradient
-- [ ] new Store screenshots; the new logos go to Partner Center with that release's package
+- [ ] new Store screenshots; `submit.py` sends them and the new logos with that release
 
 ### WL-74 · "Save report" to a text file
 `ux` · `P2` · `XS` · UX · depends on: —
@@ -215,8 +205,9 @@ in the top bar. It is one source for the window, the `.ico`, the Store's logos a
 `ux` · `P3` · `XS` · STORE · depends on: —
 Partner Center recommends a 16:9 "super hero art" (1920 × 1080 PNG) for every app: the main image at the top of
 the listing on Windows 10. It must not hold the product's name or other text (Microsoft Learn, WL-119).
-- [ ] `make_icons.py` renders it from `packaging/icon/wholagged.svg` on the accent colour (no text), into
-      `packaging/store/`; `test_icons.py` pins its size
+- [ ] `make_icons.py` renders it from `packaging/icon/wholagged.svg` (one more line in `STORE_ART`, no text), into
+      `packaging/store/`; `test_icons.py`'s `ART` checks it
+- [ ] `submit.py` sends it: a line in `LOGOS` with the API's `PromotionalArt16x9`
 
 ### WL-112 · Keep the terminal program's window open when it was double-clicked
 `ux` · `P3` · `XS` · STORE · depends on: —

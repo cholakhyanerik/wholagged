@@ -114,7 +114,8 @@ paths:
   The `store` fixture writes listings and screenshots to `tmp_path` (`listing` is a partial onto them) and gives
   `submit` a fake `Clock`, so polling never sleeps. The fake Store holds the fixture's texts in every field but "What's
   new", so only that one differs by default. A new `## Field` goes into `_fields()` and the test's own `TEXTS` / `LISTS`,
-  which spell out the API's names on purpose (the fake takes any name; WL-151). The fake tokens hold `SECRET`: no
+  which spell out the API's names on purpose (the fake takes any name; WL-151), and a new logo into its `LOGOS`. Look an
+  image up by its name (`_sent_image()`), not its place in the list. The fake tokens hold `SECRET`: no
   printed line may. A constant named `ACCESS_TOKEN = "…"` trips the guard's credential pattern: the fake is
   `STORE_TOKEN`. It also checks the script against Python 3.10 (`ast.parse(feature_version=…)` misses PEP 701
   f-strings: `_fstrings_newer_than_3_10()`) and the committed listings against `make_screenshots.file_names()`.
@@ -146,8 +147,8 @@ paths:
   formats (bitmaps with a real AND mask below 256 px, PNG at 256), the window PNGs named by their size, the
   MSIX logos' sizes, that the plate is `gui.ACCENT` (read from the source text), that the PNGs hold image
   chunks only, and that every file comes from one generator run (equal sizes are equal bytes). The Store's app
-  tile icon has no twin, so `png_rgba()` decodes it and `_shape_check()` compares every pixel with the SVG's
-  geometry, for the window PNGs too (`packaging.md`, App icon). Its lists change together with
+  tile icon, poster and box art have no twin, so `png_rgba()` decodes them and `_shape_check()` compares their pixels
+  with the SVG's geometry, for the window PNGs too (`packaging.md`, App icon). Its lists change together with
   `packaging/icon/make_icons.py`.
 - `test_workflows.py` reads `.github/workflows/*.yml` as text (no YAML parser in the standard library):
   `_scripts()` collects each `run:` script, inline or block, so a `${{ }}` pasted into one fails. It checks

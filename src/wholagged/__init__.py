@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:  # models.py is imported only where it is used: the entry point stays light
     from .models import Screen
 
-__version__ = "0.13.5"
+__version__ = "0.13.6"
 APP_NAME = "wholagged"  # the product name shown in the window, the CLI and the report
 
 

@@ -64,6 +64,10 @@ SUBMISSIONS, NEW = f"{API}/submissions", f"{API}/submissions/{NEW_ID}"
 COMMIT, STATUS = f"{NEW}/commit", f"{NEW}/status"
 OLD_NOTES = "Notes of the release the Store offers now."
 PNGS = ("1-provider.png", "2-valve.png")
+# The logos (WL-131): each one's `imageType` in the API (Microsoft Learn, "Image resource"; msstore-cli's
+# SubmissionImageType). Written out like the texts' names below, and for the same reason.
+LOGOS = {"PosterArt-1440x2160.png": "StoreLogo9x16", "BoxArt-2160x2160.png": "StoreLogoSquare",
+         "AppTileIcon-300.png": "Icon"}
 WHATS_NEW, CAPTIONS = "What's new in this version", "Screenshot captions"
 # A listing file's other headings: each one's name in the Store API's base listing (Microsoft Learn, "Base listing
 # resource"; msstore-cli's BaseListing) and Partner Center's limits. Written out, not taken from the script: the fake
@@ -217,7 +221,7 @@ def _app(pending: bool = False) -> dict:
 
 def _submission(submission_id: str, version: str = "0.10.1.0", notes: str = OLD_NOTES) -> dict:
     """A submission as the Store API gives it: a package, and a listing per language with the listing files' texts but
-    `notes` for What's new, values the files have no text for, two screenshots and a logo."""
+    `notes` for What's new, values the files have no text for, two screenshots, a logo and a hero image."""
     return {
         "id": submission_id,
         "applicationCategory": "UtilitiesAndTools",
@@ -231,7 +235,9 @@ def _submission(submission_id: str, version: str = "0.10.1.0", notes: str = OLD_
                 {"fileName": f"old/{language}-1.png", "fileStatus": "Uploaded", "id": f"{language}-1",
                  "description": "An old caption", "imageType": "Screenshot"},
                 {"fileName": "tile.png", "fileStatus": "Uploaded", "id": f"{language}-tile",
-                 "imageType": "StoreLogoSquare"},
+                 "imageType": "Icon"},
+                {"fileName": "hero.png", "fileStatus": "Uploaded", "id": f"{language}-hero",
+                 "imageType": "PromotionalArt16x9"},
                 {"fileName": f"old/{language}-2.png", "fileStatus": "Uploaded", "id": f"{language}-2",
                  "description": "Another old caption", "imageType": "Screenshot"},
             ],
@@ -289,6 +295,8 @@ def store(tmp_path, monkeypatch):
         for name in reversed(PNGS):  # the script sorts them
             (images / name).write_bytes(script.PNG_SIGNATURE + f"PNG {language}/{name}".encode())
             (images / name.replace(".png", ".txt")).write_text("texts: never sent", encoding="utf-8")
+    for name in LOGOS:
+        (folder / name).write_bytes(script.PNG_SIGNATURE + f"PNG {name}".encode())
     package = tmp_path / "msix" / PACKAGE_NAME
     package.parent.mkdir()
     package.write_bytes(b"MSIX: the release's package")
@@ -301,6 +309,14 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setattr(script, "submit", functools.partial(SUBMIT, sleep=clock.sleep, clock=clock.now))
     return SimpleNamespace(api=api, clock=clock, folder=folder, package=package,
                            run=lambda path=package: script.main(["--package", str(path)]))
+
+
+def _sent_image(store, language: str, name: str) -> dict:
+    """The one image of a listing that goes out as `<language>/<name>`."""
+    [update] = store.api.to("PUT", NEW)
+    [image] = [image for image in update.body["listings"][language]["baseListing"]["images"]
+               if image["fileName"] == f"{language}/{name}"]
+    return image
 
 
 def _printed(capsys) -> str:
@@ -374,7 +390,7 @@ def test_each_token_goes_only_where_it_belongs(store):
     assert upload.token is None and "Authorization" not in upload.headers
 
 
-def test_the_upload_is_one_zip_of_the_package_and_every_screenshot(store):
+def test_the_upload_is_one_zip_of_the_package_and_every_image(store):
     assert store.run() == 0
     [upload] = store.api.to("PUT", UPLOAD)
     assert upload.query == UPLOAD_QUERY  # the grant goes to the blob, and only there
@@ -382,15 +398,17 @@ def test_the_upload_is_one_zip_of_the_package_and_every_screenshot(store):
     assert upload.timeout == script.UPLOAD_TIMEOUT_S and upload.body is None and upload.form is None
     with zipfile.ZipFile(io.BytesIO(upload.data)) as archive:
         names = archive.namelist()
-        expected = [PACKAGE_NAME, *(f"{language}/{name}" for language in LANGUAGES for name in PNGS)]
+        expected = [PACKAGE_NAME, *(f"{language}/{name}" for language in LANGUAGES for name in (*PNGS, *LOGOS))]
         assert sorted(names) == sorted(expected) and len(names) == len(set(names))  # no .txt, nothing twice
         assert archive.read(PACKAGE_NAME) == store.package.read_bytes()
         for language in LANGUAGES:
             for name in PNGS:
                 assert archive.read(f"{language}/{name}") == script.PNG_SIGNATURE + f"PNG {language}/{name}".encode()
+            for name in LOGOS:
+                assert archive.read(f"{language}/{name}") == script.PNG_SIGNATURE + f"PNG {name}".encode()
 
 
-def test_the_submission_gets_the_new_package_whats_new_and_screenshots(store):
+def test_the_submission_gets_the_new_package_whats_new_and_images(store):
     assert store.run() == 0
     [update] = store.api.to("PUT", NEW)
     body = update.body
@@ -406,13 +424,17 @@ def test_the_submission_gets_the_new_package_whats_new_and_screenshots(store):
         assert listing["platformOverrides"] == before["platformOverrides"]
         base, given = listing["baseListing"], before["baseListing"]
         assert base.pop("releaseNotes") == _whats_new(language) and given.pop("releaseNotes") == OLD_NOTES
-        old_shot_1, tile, old_shot_2 = given.pop("images")
+        old_shot_1, tile, hero, old_shot_2 = given.pop("images")
         assert base.pop("images") == [
             {**old_shot_1, "fileStatus": "PendingDelete"},
-            tile,  # not a screenshot: untouched
+            {**tile, "fileStatus": "PendingDelete"},  # a logo we send, uploaded by hand once
+            hero,  # a kind we don't send: untouched
             {**old_shot_2, "fileStatus": "PendingDelete"},
             *({"fileName": f"{language}/{name}", "fileStatus": "PendingUpload", "imageType": "Screenshot",
                "description": _caption(language, n)} for n, name in enumerate(PNGS, 1)),
+            # the logos have no caption, as in Microsoft's own StoreBroker
+            *({"fileName": f"{language}/{name}", "fileStatus": "PendingUpload", "imageType": kind}
+              for name, kind in LOGOS.items()),
         ]
         assert base == given  # the Store has every other text already: back exactly as it gave them
     # everything else as the Store gave it
@@ -450,8 +472,21 @@ def test_the_limits_themselves_are_accepted(store):
     _write_listing(store.folder, "hy-am", {**full, CAPTIONS: [caption, "Second"]})
     assert store.run() == 0
     assert _sent_texts(store) == _expected_texts(store, {"hy-am": {API_NAMES[heading]: full[heading] for heading in full}})
+    assert _sent_image(store, "hy-am", PNGS[0])["description"] == caption
+
+
+def test_a_listing_with_odd_images_still_gets_ours(store):
+    """No image list at all, or entries that aren't images, or an `imageType` that is no text: ours go in after
+    whatever is there, which goes back as it came."""
+    odd = [None, "tile.png", {"fileName": "x.png", "fileStatus": "Uploaded", "imageType": ["Icon"]}, {}]
+    listings = store.api.answers[("POST", SUBMISSIONS)]["listings"]
+    listings["en-us"]["baseListing"]["images"] = None
+    listings["ru-ru"]["baseListing"]["images"] = list(odd)
+    assert store.run() == 0
     [update] = store.api.to("PUT", NEW)
-    assert update.body["listings"]["hy-am"]["baseListing"]["images"][3]["description"] == caption
+    sent = {language: update.body["listings"][language]["baseListing"]["images"] for language in LANGUAGES}
+    assert len(sent["en-us"]) == len(PNGS) + len(LOGOS)
+    assert sent["ru-ru"][:len(odd)] == odd and len(sent["ru-ru"]) == len(odd) + len(PNGS) + len(LOGOS)
 
 
 # --------------------------------------------------------------------------------------------------------------- #
@@ -1155,8 +1190,7 @@ def test_the_letters_and_signs_of_the_three_languages_go_out_as_they_are(store):
     assert store.run() == 0
     changes = {"hy-am": {"description": f"{seen}\n\n{seen}", "features": [seen, "Two"]}}
     assert _sent_texts(store) == _expected_texts(store, changes)
-    [update] = store.api.to("PUT", NEW)
-    assert update.body["listings"]["hy-am"]["baseListing"]["images"][-1]["description"] == seen
+    assert _sent_image(store, "hy-am", PNGS[-1])["description"] == seen
 
 
 def test_a_language_without_screenshots_stops_before_any_call(store, capsys):
@@ -1439,16 +1473,22 @@ def test_no_field_of_the_committed_listings_is_left_out(language):
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_committed_listings_are_ready_to_submit(language):
-    """What the job will send from packaging/store/: every text exactly as its file has it, and each screenshot with its
-    caption, in the order make_screenshots.py names them (a tenth image, `10-…`, would sort before the second)."""
+    """What the job will send from packaging/store/: every text exactly as its file has it, each screenshot with its
+    caption, in the order make_screenshots.py names them (a tenth image, `10-…`, would sort before the second), and
+    the logos make_icons.py makes (test_icons.py checks what they show)."""
     assert script.HERE == STORE_FOLDER.resolve()
     texts, images = LISTING(language)
     fields = script.listing_fields(language)
     assert texts == {name: fields[heading].split("\n") if heading in LISTS else fields[heading]
                      for heading, name in API_NAMES.items()}
-    assert [path.name for path, _ in images] == shots.file_names()
-    assert all(path == script.SCREENSHOTS / language / path.name and path.is_file() for path, _ in images)
-    assert [caption for _, caption in images] == fields["Screenshot captions"].split("\n")
+    captions = fields["Screenshot captions"].split("\n")
+    assert images == [
+        *((script.SCREENSHOTS / language / name, "Screenshot", caption)
+          for name, caption in zip(shots.file_names(), captions, strict=True)),
+        *((script.HERE / name, kind, None) for name, kind in LOGOS.items()),
+    ]
+    # every logo in the folder goes out: a new one needs its imageType in the script
+    assert sorted(path.name for path in STORE_FOLDER.glob("*.png")) == sorted(LOGOS)
 
 
 def test_the_user_agent_names_the_app():
@@ -1569,14 +1609,27 @@ def test_request_refuses_an_answer_bigger_than_its_cap(monkeypatch):
         script.request("GET", "https://manage.devcenter.microsoft.com/v1.0/my")
 
 
-def test_a_screenshot_that_isnt_a_png_stops_before_any_call(store):
-    (store.folder / "screenshots" / "ru-ru" / PNGS[0]).write_bytes(b"GIF89a")
+@pytest.mark.parametrize("name", [f"screenshots/ru-ru/{PNGS[0]}", *LOGOS])
+@pytest.mark.parametrize("content", [b"GIF89a", b""], ids=["gif", "empty"])
+def test_an_image_that_isnt_a_png_stops_before_any_call(store, capsys, name, content):
+    """The log names the file as it lies in packaging/store/."""
+    (store.folder / name).write_bytes(content)
     assert store.run() == 1
     assert store.api.sent() == []
+    assert _printed(capsys).strip() == f"::error::{name} is missing, a link or no PNG file"
 
 
-@pytest.mark.parametrize("name", [f"screenshots/en-us/{PNGS[1]}", "ru-ru.md"], ids=["screenshot", "listing"])
-def test_a_linked_screenshot_or_listing_stops_before_any_call(store, tmp_path, name):
+@pytest.mark.parametrize("name", LOGOS)
+def test_a_missing_logo_stops_before_any_call(store, capsys, name):
+    (store.folder / name).unlink()
+    assert store.run() == 1
+    assert store.api.sent() == []
+    assert _printed(capsys).strip() == f"::error::{name} is missing, a link or no PNG file"
+
+
+@pytest.mark.parametrize("name", [f"screenshots/en-us/{PNGS[1]}", "BoxArt-2160x2160.png", "ru-ru.md"],
+                         ids=["screenshot", "logo", "listing"])
+def test_a_linked_image_or_listing_stops_before_any_call(store, tmp_path, name):
     """A link could send any file the runner can read. This one leads to the right file, moved: nothing but the link
     itself can stop the run."""
     linked, target = store.folder / name, tmp_path / "elsewhere"
