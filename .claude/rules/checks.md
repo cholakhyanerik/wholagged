@@ -7,6 +7,8 @@ paths:
   - "src/wholagged/verdict.py"
   - "src/wholagged/models.py"
   - "src/wholagged/report.py"
+trigger: model_decision
+description: "The check contract, who gets the blame, stable ids, network security. Read before changing src/wholagged/checks.py, icmp.py, gateway.py, dota_install.py, verdict.py, models.py or report.py."
 ---
 
 # Checks, verdict and report

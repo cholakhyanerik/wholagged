@@ -270,6 +270,15 @@ to a global, cached or `C:\node_modules` copy; npm install scripts run by defaul
 - [ ] `guard.py` blocks `npx` (the rules use `node node_modules/wrangler/bin/wrangler.js`) and
       `npm i|install|ci|add|update` without `--ignore-scripts`, also nested in `bash -c` / `powershell`; tests
 
+### WL-164 · The guard stops repo text written through PowerShell
+`chore` · `P2` · `S` · QUALITY · depends on: —
+Windows PowerShell 5.1 is Gemini's only shell here (WL-163). It reads a UTF-8 file as the ANSI code page, so
+`Get-Content … | Set-Content -Encoding utf8` or `>` makes two wrong letters of each Armenian or Russian one (measured,
+`python.md`). Today the rules forbid it, and only the tests notice it afterwards.
+- [ ] `guard.py` blocks `Set-Content`, `Add-Content`, `Out-File`, `Tee-Object` (their aliases too), `[IO.File]::Write…` and
+      `>` / `>>` in a PowerShell command whose target is a text file in the repo; files outside it, `$null` and `2>&1` pass
+- [ ] tests for both agents' formats; a replay of past PowerShell commands shows no false block
+
 ### WL-94 · CONTRIBUTING.md with a CLA
 `docs` · `P2` · `S` · QUALITY · depends on: —
 External contributions need a CLA so commercial licences can still be sold.

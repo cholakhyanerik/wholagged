@@ -1,9 +1,9 @@
 """SessionStart hook: what needs attention before work starts (CLAUDE.md rules 1, 2, 5, 8, 9, 11, 17).
 
-Prints a short plain-text status that Claude Code adds to the session context:
+Prints a short plain-text status that Claude Code adds to the session context (antigravity.py does it for Gemini):
 system Python vs the project pin, outdated dependencies (the website's Wrangler too), the uv build backend
 range, leftovers from the last session, the last CI run, GitHub's release and Actions settings, waiting private
-vulnerability reports, the size of CLAUDE.md and the next tasks.
+vulnerability reports, the size of CLAUDE.md and whether AGENTS.md and GEMINI.md still say the same, and the next tasks.
 It never fails the session: every probe has a timeout and degrades to a note.
 """
 
@@ -26,7 +26,8 @@ from http.client import HTTPException
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CLAUDE_MD_TARGET_LINES = 200  # rule 17's soft target; tests/test_claude_md.py enforces the hard limit
+CLAUDE_MD_TARGET_LINES = 200  # rule 17's soft target; tests/test_claude_md.py enforces the hard limits
+RULE_FILES = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")  # one text for both agents; post_edit_lint.py copies an edited one
 
 
 def run(*args: str, timeout: float = 20) -> tuple[int, str]:
@@ -538,11 +539,19 @@ def private_guard_status() -> str:
 
 
 def claude_md_status() -> str:
-    lines = len((ROOT / "CLAUDE.md").read_text(encoding="utf-8").splitlines())
+    """The three rule files as text, so line ends (git writes CRLF here) don't count; a missing one differs too."""
+    texts = {name: path.read_text(encoding="utf-8", errors="replace") if (path := ROOT / name).is_file() else ""
+             for name in RULE_FILES}
+    notes: list[str] = []
+    if len(set(texts.values())) > 1:
+        notes.append("ACTION (rule 17): CLAUDE.md, AGENTS.md and GEMINI.md differ, but they are one text: the other agent "
+                     "works by other rules. Look at `git diff`, then copy the right one over the others: "
+                     "`uv run --no-project python .claude/hooks/post_edit_lint.py --sync <file>`.")
+    lines = max(len(text.splitlines()) for text in texts.values())
     if lines > CLAUDE_MD_TARGET_LINES:
-        return (f"ACTION (rule 17): CLAUDE.md has {lines} lines (aim for ~{CLAUDE_MD_TARGET_LINES}; "
-                "tests/test_claude_md.py enforces the hard limit). Move details to path-scoped .claude/rules/ files.")
-    return ""
+        notes.append(f"ACTION (rule 17): CLAUDE.md has {lines} lines (aim for ~{CLAUDE_MD_TARGET_LINES}; "
+                     "tests/test_claude_md.py enforces the hard limit). Move details to path-scoped .claude/rules/ files.")
+    return "\n".join(notes)
 
 
 def tasks_status() -> str:

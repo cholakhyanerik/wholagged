@@ -6,7 +6,7 @@ argument-hint: "[WL-id]"
 
 # Start a task
 
-1. Read `TASKS.md`. Take the task `$ARGUMENTS` if given; otherwise the first card in **To Do** whose
+1. Read `TASKS.md`. Take the task the user named (`/start-task WL-12`), if any; otherwise the first card in **To Do** whose
    `Depends` are all done (no longer on the board). If To Do is empty, pull the top card from **Backlog**.
    An `ACTION (rule 9)` line from the session check about waiting private vulnerability reports comes before
    any card: follow finish-task's "A privately reported vulnerability".

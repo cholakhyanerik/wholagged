@@ -37,7 +37,7 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
 5. `uv audit` must report no known vulnerabilities (it covers the `build` group too).
 6. New ruff version? Run `uv run ruff check` and fix new findings rather than silencing them.
 7. New Python, PySide6 or PyInstaller (a new Qt minor often needs new PyInstaller hooks)? Rebuild the
-   Windows app once (`.claude/rules/packaging.md`) and run both programs. Once the Store package ships
+   Windows app once (`.claude/rules/windows-build.md`) and run both programs. Once the Store package ships
    (WL-82), Python's, OpenSSL's and Qt's security fixes reach players only through a rebuild and a release.
    Pack it too (`make_msix.py`): a file the new version adds that no part in `COMPONENTS` claims stops it, and
    `NOTICES.txt` shows the new versions. A new Qt module or plugin stops it too, since Qt claims only `QT_FILES`:

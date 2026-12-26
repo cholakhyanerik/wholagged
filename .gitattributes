@@ -1,0 +1,7 @@
+# What Claude Code and Gemini read keeps LF on every system, as it was checked with both (.claude/rules/antigravity.md):
+# with core.autocrlf git would write it with CRLF on Windows.
+/CLAUDE.md text eol=lf
+/AGENTS.md text eol=lf
+/GEMINI.md text eol=lf
+/.claude/** text eol=lf
+/.agents/** text eol=lf

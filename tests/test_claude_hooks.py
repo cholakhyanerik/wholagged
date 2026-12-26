@@ -1,4 +1,6 @@
-"""The Claude Code guard hook (.claude/hooks/guard.py) blocks what CLAUDE.md forbids."""
+"""The hooks in .claude/hooks/: the guard blocks what CLAUDE.md forbids, the session check, the copy of a rule file.
+
+Gemini gets the same hooks through antigravity.py (test_antigravity.py)."""
 
 from __future__ import annotations
 
@@ -17,6 +19,10 @@ ROOT = Path(__file__).parents[1]
 _spec = importlib.util.spec_from_file_location("guard", ROOT / ".claude" / "hooks" / "guard.py")
 guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guard)
+
+_lint_spec = importlib.util.spec_from_file_location("post_edit_lint", ROOT / ".claude" / "hooks" / "post_edit_lint.py")
+post_edit_lint = importlib.util.module_from_spec(_lint_spec)
+_lint_spec.loader.exec_module(post_edit_lint)
 
 FAKE_GH_TOKEN = "ghp" + "_" + "A1b2C3d4" * 5  # assembled, so this file holds no token-shaped literal
 CANARY = "PRIVATE-CANARY-4242"
@@ -154,6 +160,8 @@ def test_blocks(command):
         "[int]$n += git push -f",
         "@{ a = git push --force }",
         "$h = @{ a = 1; b = git push -f }",
+        "git status\rgit push --force",  # PowerShell ends a line at a lone carriage return (WL-163 audit)
+        "# fine\rgit push --force",
         "# don't worry\ngit push --force",
         'cmd /c "echo #x & rd /s /q C:\\"',
     ],
@@ -247,6 +255,118 @@ def test_web_tool_credentials_are_caught(text):
 )
 def test_web_tool_words_alone_are_fine(text):
     guard.scan_text(text, "x")
+
+
+# One setup for Claude Code and Gemini (WL-163, CLAUDE.md "Two agents, one setup").
+@pytest.mark.parametrize("name", [
+    ".agents/rules/new.md", ".agents/skills/deploy/SKILL.md", ".agent/rules/x.md", "_agents/skills/x/SKILL.md",
+    ".agents/AGENTS.md", ".agents/GEMINI.md", "docs/../.agents/rules/x.md",
+])
+def test_a_rule_or_skill_for_gemini_alone_is_blocked(name):
+    with pytest.raises(guard.Blocked, match="Gemini only"):
+        guard.check_write({"file_path": str(ROOT / name), "content": "x"})
+
+
+def test_the_pointers_and_twins_for_gemini_are_written_as_usual(tmp_path):
+    for name in (".agents/rules.json", ".agents/skills.json", ".agents/agents/new.md", ".claude/rules/new.md",
+                 "src/agents/rules/x.py"):
+        guard.check_write({"file_path": str(ROOT / name), "content": "x"})
+    guard.check_write({"file_path": str(tmp_path / ".agents" / "rules" / "x.md"), "content": "x"})  # another project
+
+
+RULE_FILES = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
+
+
+def _rule_files(folder: Path, *texts: str) -> None:
+    for name, text in zip(RULE_FILES, texts, strict=True):
+        (folder / name).write_bytes(text.encode())
+
+
+@pytest.mark.parametrize("name", RULE_FILES)
+def test_a_rule_file_is_edited_only_while_the_three_are_one_text(tmp_path, monkeypatch, name):
+    """The copy after the edit would overwrite what the owner changed by hand in another one."""
+    monkeypatch.setattr(guard, "ROOT", tmp_path)
+    edit = {"file_path": str(tmp_path / name), "old_string": "a", "new_string": "b"}
+    _rule_files(tmp_path, "a\r\n", "a\n", "a\n")  # git's line ends are no difference
+    guard.check_write(edit)
+    _rule_files(tmp_path, "a\n", "a\nby hand\n", "a\n")
+    with pytest.raises(guard.Blocked, match="--sync"):
+        guard.check_write(edit)
+    guard.check_write({"file_path": str(tmp_path / "README.md"), "content": "x"})  # any other file is free
+    (tmp_path / "AGENTS.md").unlink()  # not made yet: nothing to lose
+    guard.check_write(edit)
+
+
+def test_a_rule_file_in_another_encoding_costs_nobody_the_secret_scan(tmp_path, monkeypatch):
+    """Read as UTF-8 it crashed the guard, and a crash lets Claude Code's call run (WL-163 review)."""
+    monkeypatch.setattr(guard, "ROOT", tmp_path)
+    _rule_files(tmp_path, "a\n", "a\n", "")
+    (tmp_path / "GEMINI.md").write_bytes("a\n".encode("utf-16"))  # as PowerShell 5.1's `>` saves it
+    edit = {"file_path": str(tmp_path / "CLAUDE.md"), "old_string": "a", "new_string": "b"}
+    with pytest.raises(guard.Blocked, match="--sync"):
+        guard.check_write(edit)
+    with pytest.raises(guard.Blocked, match="GitHub token"):
+        guard.check_write(edit | {"new_string": FAKE_GH_TOKEN})
+
+
+def _after_edit(monkeypatch, folder: Path, name: str) -> int:
+    monkeypatch.setattr(post_edit_lint, "ROOT", folder)
+    event = {"tool_name": "Edit", "tool_input": {"file_path": str(folder / name)}}
+    monkeypatch.setattr("sys.argv", ["post_edit_lint.py"])
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(json.dumps(event).encode())))
+    return post_edit_lint.main()
+
+
+@pytest.mark.parametrize("name", RULE_FILES)
+def test_an_edited_rule_file_is_copied_to_the_other_two(tmp_path, monkeypatch, capsys, name):
+    texts = {file: "old\n" for file in RULE_FILES} | {name: "new: Հայերեն\n"}
+    _rule_files(tmp_path, *texts.values())
+    assert _after_edit(monkeypatch, tmp_path, name) == 0
+    assert {(tmp_path / file).read_bytes() for file in RULE_FILES} == {"new: Հայերեն\n".encode()}
+    said = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    others = [file for file in RULE_FILES if file != name]
+    assert said["hookEventName"] == "PostToolUse" and " and ".join(others) in said["additionalContext"]
+    assert _after_edit(monkeypatch, tmp_path, name) == 0 and capsys.readouterr().out == ""  # nothing left to say
+
+
+def test_two_rule_files_that_differ_are_never_overwritten(tmp_path, monkeypatch, capsys):
+    _rule_files(tmp_path, "edited\n", "old\n", "old\nby hand\n")
+    assert _after_edit(monkeypatch, tmp_path, "CLAUDE.md") == 2
+    assert "was not copied" in capsys.readouterr().err
+    assert (tmp_path / "GEMINI.md").read_bytes() == b"old\nby hand\n"
+    (tmp_path / "GEMINI.md").write_bytes("old\n".encode("utf-16"))
+    assert _after_edit(monkeypatch, tmp_path, "CLAUDE.md") == 2 and "was not copied" in capsys.readouterr().err
+    assert _after_edit(monkeypatch, tmp_path, "web") == 0  # a folder, a missing file, another project's rules
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x" / "CLAUDE.md").write_bytes(b"theirs\n")
+    assert _after_edit(monkeypatch, tmp_path, "x/CLAUDE.md") == 0
+    assert (tmp_path / "AGENTS.md").read_bytes() == b"old\n"
+
+
+def test_the_copy_can_be_made_by_hand(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "1")
+    monkeypatch.setattr(post_edit_lint, "ROOT", tmp_path)
+    _rule_files(tmp_path, "a\n", "b\n", "c\n")
+    for argv, code in ((["--sync"], 1), (["--sync", "README.md"], 1), (["--sync", "AGENTS.md"], 0)):
+        monkeypatch.setattr("sys.argv", ["post_edit_lint.py", *argv])
+        assert post_edit_lint.main() == code
+        assert (tmp_path / "CLAUDE.md").read_bytes() == (b"a\n" if code else b"b\n")
+    assert "CLAUDE.md and GEMINI.md now hold AGENTS.md's text" in capsys.readouterr().out
+
+
+def test_the_session_check_tells_when_the_rule_files_differ_or_grow(tmp_path, monkeypatch):
+    monkeypatch.setattr(session_start, "ROOT", tmp_path)
+    _rule_files(tmp_path, "a\r\n", "a\n", "a\n")
+    assert session_start.claude_md_status() == ""
+    _rule_files(tmp_path, "a\n", "a\n", "a\n" * 201)
+    differ, long = session_start.claude_md_status().split("\n")
+    assert differ.startswith("ACTION (rule 17): CLAUDE.md, AGENTS.md and GEMINI.md differ") and "--sync" in differ
+    assert long.startswith("ACTION (rule 17): CLAUDE.md has 201 lines")
+    _rule_files(tmp_path, "a\n", "a\n", "a\n")
+    (tmp_path / "GEMINI.md").write_bytes("a\n".encode("utf-16"))
+    assert "differ" in session_start.claude_md_status()
+    (tmp_path / "GEMINI.md").unlink()
+    assert "differ" in session_start.claude_md_status()
 
 
 def test_writes_outside_the_repo_are_not_scanned(tmp_path):
@@ -1391,7 +1511,7 @@ def _load_hook(name: str):
     return module
 
 
-@pytest.mark.parametrize("hook", ["session_start", "stop_check", "post_edit_lint"])
+@pytest.mark.parametrize("hook", ["session_start", "stop_check", "post_edit_lint", "antigravity"])
 def test_every_hook_looks_for_programs_on_path_only(monkeypatch, capsys, hook):
     """Windows looks for a program in the current folder (the repo) before PATH: a planted gh.exe or uv.exe would run
     as the hook's own (WL-141 audit; the guard's own test is test_a_git_planted_in_the_sessions_folder_never_runs)."""

@@ -1,0 +1,42 @@
+{
+  "wholagged": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "set \"NoDefaultCurrentDirectoryInExePath=1\" & set \"VIRTUAL_ENV=\" & uv run --no-project --no-config --directory .. --quiet python -I .claude/hooks/antigravity.py SessionStart",
+        "timeout": 60
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "set \"NoDefaultCurrentDirectoryInExePath=1\" & set \"VIRTUAL_ENV=\" & uv run --no-project --no-config --directory .. --quiet python -I .claude/hooks/antigravity.py PreToolUse || sort guard-off.json",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "set \"NoDefaultCurrentDirectoryInExePath=1\" & set \"VIRTUAL_ENV=\" & uv run --no-project --no-config --directory .. --quiet python -I .claude/hooks/antigravity.py PostToolUse",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "set \"NoDefaultCurrentDirectoryInExePath=1\" & set \"VIRTUAL_ENV=\" & uv run --no-project --no-config --directory .. --quiet python -I .claude/hooks/antigravity.py Stop",
+        "timeout": 300
+      }
+    ]
+  }
+}

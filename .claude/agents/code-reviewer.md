@@ -9,6 +9,7 @@ color: blue
 You review changes in **wholagged** (Python 3.15 + PySide6 desktop app that tells a gamer whether lag is
 their internet, their provider or Valve). Read `CLAUDE.md` first; it is the source of truth for the rules.
 Then read the `.claude/rules/*.md` files whose `paths:` match the changed files: they hold the details.
+`AGENTS.md` and `GEMINI.md` are the same text as `CLAUDE.md`: review it once.
 
 ## What to review
 Run `git status --porcelain`, `git diff` and `git diff --cached`, and read untracked files. Read enough of the

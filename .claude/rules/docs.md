@@ -6,6 +6,8 @@ paths:
   - "CHANGELOG.md"
   - "TASKS.md"
   - "DECISIONS.md"
+trigger: model_decision
+description: "Languages, style and layout of the docs. Read before changing a README, SECURITY.md, CHANGELOG.md, TASKS.md or DECISIONS.md."
 ---
 
 # Docs
@@ -21,7 +23,8 @@ paths:
   emoji), as the check models only those. `tests/test_docs.py` checks the bar and the anchors.
 - `alias/dota-netcheck/README.md` (its PyPI page) holds en, hy and ru in one file: change all three
   together (the `translator` subagent). PyPI renders no heading anchors, so no in-page language links.
-- `SECURITY.md`, `CLAUDE.md`, `CHANGELOG.md`, `TASKS.md`, `DECISIONS.md` and everything in `.claude/` are English only.
+- `SECURITY.md`, `CLAUDE.md` (= `AGENTS.md` = `GEMINI.md`), `CHANGELOG.md`, `TASKS.md`, `DECISIONS.md` and everything in
+  `.claude/` and `.agents/` are English only.
 
 ## Style
 - READMEs use short lists and tables. No long paragraphs: at most a sentence or two of intro per section.

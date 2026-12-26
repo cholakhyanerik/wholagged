@@ -1,6 +1,8 @@
 ---
 paths:
   - ".github/**"
+trigger: model_decision
+description: "GitHub Actions: what runs and what it costs, the PyPI and Store release workflows, the repo's security settings, pitfalls. Read before changing .github/, publishing a release or touching a repo setting."
 ---
 
 # GitHub Actions (rule 11)
@@ -21,8 +23,10 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     cancels it ("The job was not acquired by Runner of type hosted"), and the run is red with no test having run.
     `gh run rerun <id> --failed` repeats that job alone. The label names its macOS version: move it on when GitHub
     retires the image, to `macos-latest` if no Intel one is left.
-- Triggers: code pushes to `main` and PRs. The `paths` list: `src`, `tests`, `.claude/hooks`,
-  `pyproject.toml`, `uv.lock`, `.python-version`, workflows, `README*.md` and `SECURITY.md`
+- Triggers: code pushes to `main` and PRs. The `paths` list: `src`, `tests`, `.claude/**`, `.agents/**`, the three
+  rule files and `.gitattributes` (`tests/test_claude_md.py`: their size, that they are one text, and that both agents
+  find everything; it would have started 12 more runs in the 125 commits before WL-163), `pyproject.toml`, `uv.lock`,
+  `.python-version`, workflows, `README*.md` and `SECURITY.md`
   (`tests/test_docs.py` checks the install commands players copy and the private report link, so a PR that changes
   only these is tested too), `alias/**`
   (the `dota-netcheck` package, `tests/test_alias.py`), `LICENSE` (the alias ships a copy),
@@ -64,7 +68,7 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
       the same with `--offline` for the project: only uv's bundled `uv_build` may build it, as in `release.yml`;
     - PyInstaller into `$RUNNER_TEMP`, packed with the test identity and installed by
       `packaging/windows/install_test.ps1` (`shell: powershell`, 5.1): about 20 s, never uploaded
-      (`.claude/rules/packaging.md`). A manual run from a branch is the way to try a packaging change: it never
+      (`.claude/rules/windows-build.md`). A manual run from a branch is the way to try a packaging change: it never
       touches the Store identity, and push CI doesn't run;
     - last, with `store=true` only, PyInstaller's folder as artifact `app` (3 days): a build that failed its
       install test leaves nothing to pack.
@@ -89,7 +93,7 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   - The three secrets are environment `store`'s (WL-118), which only tags `v*` may deploy to (deployment policy,
     like `pypi`): a branch that edits `store.yml` and is dispatched can't reach them, since a job naming the
     environment fails there and any other job gets `""`. Repository secrets of those names must not exist.
-    Set a value again with `gh secret set <NAME> --env store` from stdin (`packaging.md`).
+    Set a value again with `gh secret set <NAME> --env store` from stdin (`windows-build.md`).
   - The policy trusts tag names, and the workflow file at a tag is whatever that commit holds, so it is only as
     strong as who may create a `v*` tag: ruleset `release-tags` (WL-118 audit) lets only the Repository admin role
     (bypass, `actor_id` 5) create, move or delete one, so the owner's task tags still work and a writer's can't.

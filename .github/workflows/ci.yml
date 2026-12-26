@@ -7,7 +7,12 @@ on:
     paths: &code-paths
       - "src/**"
       - "tests/**"
-      - ".claude/hooks/**" # tests/test_claude_hooks.py tests the guard hook
+      - ".claude/**" # the hooks' tests, and tests/test_claude_md.py: both agents read one setup
+      - ".agents/**"
+      - "CLAUDE.md" # its size, and that AGENTS.md and GEMINI.md are the same text
+      - "AGENTS.md"
+      - "GEMINI.md"
+      - ".gitattributes" # the line ends of those
       - "pyproject.toml"
       - "uv.lock"
       - ".python-version"

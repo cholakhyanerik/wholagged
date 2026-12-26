@@ -3,6 +3,35 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-27
+
+- **The owner asked for one memory, one set of rules and one set of skills for Claude Code and Gemini (WL-163).** The rules
+  are the owner's list of 19, with its numbers; 18 (the Microsoft Store) and 19 (best practices) are new here.
+- **`CLAUDE.md`, `AGENTS.md` and `GEMINI.md` are three equal files, not one with two pointers (WL-163).** The list asks for the
+  full rules in each and forbids imports, and a symlink is a one-line text file in a Windows clone without Developer Mode.
+  A hook copies an edit to the other two; tests, the session check and CI compare them.
+- **Everything else exists once, in `.claude/`, also what the list puts into `.agents/rules/` for Gemini (WL-163).** Two sets
+  would drift apart, and the list's first wish is that one agent's change reaches the other. `.agents/rules.json` and
+  `skills.json` point there, one header serves both programs, and the guard refuses a rule or skill in `.agents/`.
+- **An edit of a rule file is refused while the three differ (WL-163).** The copy after it would silently overwrite what the
+  owner changed by hand in one of the others.
+- **One adapter, `antigravity.py`, instead of teaching four hooks a second format (WL-163).** The hooks' code and tests stay as
+  they are, and a new rule in the guard holds for both agents at once.
+- **For Gemini a guard that can't judge asks, while for Claude Code it lets the call run (WL-163).** Claude Code still has its
+  own permissions then; Antigravity runs such a call, and with its Turbo preset it asks nothing. That holds for a crash, a
+  format it doesn't know, more than 25 seconds and a hook that can't start.
+- **Gemini has to ask before it edits the hooks, their settings or `.git/` (WL-163 audit),** although rule 12 wants no questions:
+  one such edit switches the only net off, and Claude Code asks or has its classifier decide there too.
+- **The shared memory is Claude Code's folder, outside the repo (WL-163).** It holds private notes and the repo is public.
+  Gemini gets its index at the start of a session and is refused its own memory, should Google switch that on.
+- **`packaging.md` is split by folder into `packaging.md`, `windows-build.md` and `store.md` (WL-163),** word for word: Claude Code
+  leaves its end out in a 200K session. The icon's part stays in `packaging.md`, because `wholagged.svg` names that file
+  and the website serves a copy of it.
+- **CI watches the rule files, `.claude/` and `.agents/` (WL-163).** The list asks for a test or a hook on their size, and an edit
+  outside both agents meets no hook. It would have added 12 runs to the last 125 commits; public repos run free.
+- **The guard doesn't yet stop text written through PowerShell, Gemini's only shell on Windows (WL-163).** The rules forbid it and
+  the tests notice broken letters; a block needs its own cases, so it is card WL-164.
+
 ## 2026-12-24
 
 - **WL-3 went before WL-156, the only card in To Do.** WL-156 needs the owner's login in Partner Center (as on 2026-12-23),

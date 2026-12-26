@@ -1,14 +1,14 @@
 """Stop hook: don't end a turn with broken code or unshipped work (CLAUDE.md rules 4, 7, 8, 17).
 
-1. If Python code, pyproject.toml, uv.lock, CLAUDE.md, .claude/rules/, a README, SECURITY.md, alias/, LICENSE,
-   packaging/ or web/ changed, or a file was deleted or renamed (a rules-file glob may now match nothing): run the
-   tests and ruff. tests/test_claude_md.py checks CLAUDE.md and .claude/rules/; tests/test_docs.py the READMEs'
-   and SECURITY.md's commands; tests/test_alias.py the dota-netcheck package; tests/test_windows_build.py the
-   Windows build's spec.
+1. If Python code, pyproject.toml, uv.lock, CLAUDE.md, AGENTS.md, GEMINI.md, .claude/, .agents/, a README, SECURITY.md,
+   alias/, LICENSE, packaging/ or web/ changed, or a file was deleted or renamed (a rules-file glob may now match
+   nothing): run the tests and ruff. tests/test_claude_md.py checks the rule files, .claude/ and .agents/;
+   tests/test_docs.py the READMEs' and SECURITY.md's commands; tests/test_alias.py the dota-netcheck package;
+   tests/test_windows_build.py the Windows build's spec.
    On failure Claude is sent back (exit code 2) with the output.
 2. If the tree is dirty or commits are unpushed: remind Claude once to finish
    the task with the finish-task skill, or to say why it stops mid-task.
-`stop_hook_active` is honoured, so the hook never loops.
+`stop_hook_active` is honoured, so the hook never loops. antigravity.py runs it for Gemini.
 """
 
 from __future__ import annotations
@@ -21,10 +21,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE_FILES = (".py", "pyproject.toml", "uv.lock")
-# rule 17 limits; commands and links in the READMEs and SECURITY.md; the dota-netcheck package
+# rule 17's limits, one setup for both agents; commands and links in the READMEs and SECURITY.md; the dota-netcheck package
 # (tests/test_alias.py, its README) and the LICENSE it ships a copy of; the Windows build's spec
 # (tests/test_windows_build.py); the website (tests/test_web.py and the site part of tests/test_docs.py)
-TESTED_DOCS = ("CLAUDE.md", ".claude/rules/", "README", "SECURITY.md", "alias/", "LICENSE", "packaging/", "web/")
+TESTED_DOCS = ("CLAUDE.md", "AGENTS.md", "GEMINI.md", ".claude/", ".agents/", ".gitattributes", "README", "SECURITY.md",
+               "alias/", "LICENSE", "packaging/", "web/")
 
 
 def run(*args: str, timeout: float = 300) -> tuple[int, str]:
@@ -78,7 +79,7 @@ def main() -> int:
         parts.append(f"{unpushed} unpushed commit(s)")
     print(
         "Unshipped work: " + ", ".join(parts) + ". If the task is done, run the finish-task skill now "
-        "(TASKS.md, CHANGELOG, version, README, CLAUDE.md, commit, push, cleanup). "
+        "(TASKS.md, CHANGELOG, version, README, rule files, commit, push, cleanup). "
         "If you are deliberately stopping mid-task, say why in your reply.",
         file=sys.stderr,
     )

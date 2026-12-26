@@ -297,8 +297,9 @@ tests/
   test_i18n.py        поиск переводов, плейсхолдеры и запасные языки (fallback)
   test_gui.py         окно: переключатель языка, кольцо, числа, путь, компоновка (Windows, на платформе Qt
                       offscreen)
-  test_claude_hooks.py guard-хук, которым пользуется Claude Code в этом репозитории
-  test_claude_md.py   следит, чтобы CLAUDE.md был коротким, а файлы правил — правильными
+  test_claude_hooks.py хуки, которые проверяют работу AI-агента в этом репозитории
+  test_antigravity.py те же хуки в том виде, в каком Gemini получает их в Antigravity
+  test_claude_md.py   следит, чтобы CLAUDE.md был коротким и совпадал с AGENTS.md и GEMINI.md, а файлы правил были правильными
 alias/dota-netcheck/  пакет dota-netcheck (старое название): только устанавливает wholagged
 packaging/icon/       иконка приложения: wholagged.svg (источник) и make_icons.py (рисует все размеры)
 packaging/windows/    сборка для Windows (PyInstaller): wholagged.exe и wholagged-cli.exe в одной папке,
@@ -309,6 +310,7 @@ packaging/store/      описание приложения в Microsoft Store �
                       скриншоты к нему (make_screenshots.py), логотипы (их создаёт make_icons.py) и
                       submit.py, который отправляет каждый релиз в Store
 web/                  сайт на Cloudflare: политика конфиденциальности на трёх языках
+.claude/, .agents/    правила, скиллы и хуки для AI-агентов: единый набор для Claude Code и Gemini
 ```
 
 Заметки для разработки (на английском):
@@ -316,6 +318,7 @@ web/                  сайт на Cloudflare: политика конфиде�
 - запланированная работа: [TASKS.md](TASKS.md);
 - история изменений: [CHANGELOG.md](CHANGELOG.md);
 - правила для участников и AI-агентов: [CLAUDE.md](CLAUDE.md), подробности — в [`.claude/rules/`](.claude/rules/).
+  [AGENTS.md](AGENTS.md) и [GEMINI.md](GEMINI.md) — тот же текст для других агентов.
 
 ## Планы
 

@@ -12,7 +12,8 @@ Windows minutes count 2× and macOS minutes 10×; write every workflow as if it 
 ## Budget rules
 1. **Test locally first** (`uv run ruff check`, `uv run pytest -q`) so CI is not used to find bugs.
 2. **Trigger narrowly:** `push` to `main` and `pull_request`, with `paths:` limited to code and config
-   (`src/**`, `tests/**`, `.claude/hooks/**` (the guard hook has tests), `pyproject.toml`, `uv.lock`,
+   (`src/**`, `tests/**`, `.claude/**`, `.agents/**`, the three rule files and `.gitattributes` (their tests
+   keep both agents on one setup), `pyproject.toml`, `uv.lock`,
    `.python-version`, `.github/workflows/**`, `README*.md`, whose commands `tests/test_docs.py` checks, and
    `alias/**`, the `dota-netcheck` package, `LICENSE`, which it ships a copy of, and `packaging/**`, the
    Windows build that `tests/test_windows_build.py` pins).
@@ -58,7 +59,12 @@ on:
     paths: &code-paths
       - "src/**"
       - "tests/**"
-      - ".claude/hooks/**"
+      - ".claude/**"
+      - ".agents/**"
+      - "CLAUDE.md"
+      - "AGENTS.md"
+      - "GEMINI.md"
+      - ".gitattributes"
       - "pyproject.toml"
       - "uv.lock"
       - ".python-version"

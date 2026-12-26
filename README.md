@@ -292,8 +292,9 @@ tests/
   test_i18n.py        translation lookup, placeholders and fallbacks
   test_gui.py         the window: language switcher, ring, numbers, path, layout (Windows, on Qt's
                       offscreen platform)
-  test_claude_hooks.py the guard hook used by Claude Code in this repo
-  test_claude_md.py   keeps CLAUDE.md short and its rules files valid
+  test_claude_hooks.py the hooks that check an AI agent's work in this repo
+  test_antigravity.py the same hooks as Gemini gets them in Antigravity
+  test_claude_md.py   keeps CLAUDE.md short and the same as AGENTS.md and GEMINI.md, and its rules files valid
 alias/dota-netcheck/  the dota-netcheck package (the old name): only installs wholagged
 packaging/icon/       the app icon: wholagged.svg (the source) and make_icons.py (renders every size)
 packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagged-cli.exe in one folder,
@@ -304,6 +305,7 @@ packaging/store/      the Microsoft Store listing in English, Armenian and Russi
                       (make_screenshots.py), its logos (made by make_icons.py) and submit.py, which sends
                       each release to the Store
 web/                  the website on Cloudflare: the privacy policy in three languages
+.claude/, .agents/    rules, skills and hooks for AI agents: one setup for Claude Code and Gemini
 ```
 
 Development notes:
@@ -311,6 +313,7 @@ Development notes:
 - planned work: [TASKS.md](TASKS.md);
 - the history of changes: [CHANGELOG.md](CHANGELOG.md);
 - the rules for contributors and AI agents: [CLAUDE.md](CLAUDE.md), with the details in [`.claude/rules/`](.claude/rules/).
+  [AGENTS.md](AGENTS.md) and [GEMINI.md](GEMINI.md) are the same text for other agents.
 
 ## Roadmap
 

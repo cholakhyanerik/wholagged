@@ -2,6 +2,8 @@
 paths:
   - ".claude/hooks/guard.py"
   - "tests/test_claude_hooks.py"
+trigger: model_decision
+description: "The guard's ask before a command, Read or Grep opens a private key or a credential file: what counts, what passes, time limits. Read before changing .claude/hooks/guard.py or its tests."
 ---
 
 # The guard's credential-file ask (WL-139, WL-140)
@@ -9,7 +11,8 @@ paths:
 `guard.py` asks before a Bash or PowerShell command names a private key or a credential file
 (`check_credential_words()`): reading one puts the secret into the transcript, and from there into anything Claude
 sends. `cat ~/.ssh/id_ed25519` read the key `origin` pushes with. The Read and Grep tools ask for the same files
-(`check_file_tool()`). The rest of the guard: `claude-tooling.md`.
+(`check_file_tool()`). The rest of the guard: `claude-tooling.md`. For Gemini's `read_file` and commands the ask
+comes through `antigravity.py`.
 
 ## What counts (`names_credential()`, `path_parts()`)
 - Anything in an `.ssh` folder but `*.pub`, `known_hosts`, `config` and `authorized_keys`; the `.ssh` folder itself

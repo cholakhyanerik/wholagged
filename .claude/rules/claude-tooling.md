@@ -2,11 +2,18 @@
 paths:
   - ".claude/**"
   - "CLAUDE.md"
+  - "AGENTS.md"
+  - "GEMINI.md"
   - "tests/test_claude_hooks.py"
   - "tests/test_claude_md.py"
+trigger: model_decision
+description: "What the guard hook blocks and asks and how it reads commands, the session and Stop hooks, agents and skills, the header a rules file needs. Read before changing .claude/, CLAUDE.md, AGENTS.md, GEMINI.md, tests/test_claude_hooks.py or tests/test_claude_md.py."
 ---
 
-# Claude Code tooling (`.claude/`) and keeping CLAUDE.md short
+# The agents' tooling (`.claude/`) and keeping CLAUDE.md short
+
+One setup for Claude Code and Gemini (WL-163). This file: the hooks themselves and the rules files. What Antigravity loads
+from where, and how it calls these hooks: `antigravity.md`.
 
 ## Hooks
 - Hooks run with `uv run --no-project python` and call `uv run --frozen`, so they never rewrite `uv.lock`.
@@ -40,6 +47,8 @@ paths:
     encoded command (`-EncodedCommand`, `-enc`, `-e`, `-ec`) asks; `-File` runs a script, not read.
   - `find … -exec` / `-execdir` / `-ok` runs its command up to `;` or `+` (`find_commands()`), judged as a command.
   - A git alias that starts with `!` (`git -c alias.x='!…'`, `git config alias.x '!…'`) asks, as `gh alias set` does.
+- PowerShell ends a line at a lone carriage return too, so it is read as `\n` there (WL-163 audit: `git status` + CR +
+  `git push -f` ran unseen); to bash it is a plain character.
 - A continued line is one command (`join_continued_lines()`, before splitting): bash's `\⏎` is removed, PowerShell's
   `` `⏎ `` becomes a space. Left in, `\` was a word of its own that hid the endpoint of GitHub's docs-style
   `gh api \⏎ --method PUT \⏎ /repos/…`, and even the repo-delete block. Not inside single quotes, where both shells
@@ -110,9 +119,18 @@ paths:
     sandbox.
 - Documents and spreadsheets (pdf, docx, xlsx, csv) are not committed unless listed in
   `.claude/hooks/allowed-documents.txt`.
-- `stop_check.py` runs the tests when code, `CLAUDE.md`, `.claude/rules/`, a README, `SECURITY.md`, `alias/`,
+- `stop_check.py` runs the tests when code, a rule file, `.claude/`, `.agents/`, a README, `SECURITY.md`, `alias/`,
   `packaging/` or `web/` changed.
-- `session_start.py` reports CLAUDE.md growing past ~200 lines.
+- `session_start.py` reports CLAUDE.md growing past ~200 lines, and AGENTS.md or GEMINI.md that no longer say the same.
+- One text in three files (WL-163): after an edit of CLAUDE.md, AGENTS.md or GEMINI.md, `post_edit_lint.py` copies it to
+  the other two and says so.
+  - Before the edit, the guard blocks it while the three differ (`check_shared_setup()`): the owner may have changed one
+    by hand, and the copy would overwrite that. The way out is in its message: look at `git diff`, `--sync <the newest>`,
+    then add what the others held. They are compared as bytes without git's CRLF: read as UTF-8, one that PowerShell
+    saved in another encoding crashed the guard, which lets the call run. The secret scan of the edit comes first.
+  - A change by a shell command or a merge is seen by no hook: the Stop hook's tests, the session check and CI find it.
+  - The guard also blocks a file in `.agents/rules/` or `.agents/skills/` (and Antigravity's other spellings, `.agent/`,
+    `_agents/`), and an `AGENTS.md` / `GEMINI.md` in there: only Gemini would see it.
 - `build_backend_status()` (WL-152): the local uv past the `uv_build` range is an ACTION only when CI's uv isn't held
   back. The range has to hold CI's uv, the newest in the pinned `setup-uv`'s checksum list, not the local one.
   - `ci_uv_held_below()` takes the one `setup-uv` pin (SHA and `# vX.Y.Z` comment) from the workflows and reads its
@@ -220,24 +238,39 @@ paths:
   (`test_the_settings_send_the_guard_every_tool_it_judges`).
 
 ## Agents and skills
-- Subagents use `model: inherit` and no `effort` field (rule 13).
+- Subagents use `model: inherit` and no `effort` field (rule 13). Each has a twin in `.agents/agents/` with the same `name`
+  and `description` (`antigravity.md`): change both.
+- A skill's `name` is its folder's, and its `description` stays under 1,024 characters (the Agent Skills standard, which
+  both agents read). No `$ARGUMENTS` or `$1` in its text: Antigravity doesn't fill them in, and Claude Code adds what the
+  user typed at the end by itself.
 - Agents and skills added to `.claude/` load only in the next session. In the session that creates them,
   run a `general-purpose` agent and tell it to follow the agent file.
 - The auto-mode classifier may refuse edits to permission rules in `.claude/settings.json`. Don't work
   around it; mention it to the owner.
 
 ## CLAUDE.md and `.claude/rules/` (rule 17)
-- CLAUDE.md holds only the owner's rules, the architecture and pointers. Aim for ~200 lines; 400 is the limit.
-- Everything else goes into a `.claude/rules/<topic>.md` file that starts with a `paths:` list:
+- CLAUDE.md (= AGENTS.md = GEMINI.md) holds only the owner's rules, the architecture and pointers. Aim for ~200 lines; 400
+  and 24,000 bytes are the limits: Antigravity cuts a rule file there and drops the rest.
+- Everything else goes into a `.claude/rules/<topic>.md` file with a header that serves both agents:
   ```
   ---
   paths:
     - "src/wholagged/gui.py"
+  trigger: model_decision
+  description: "What is in it. Read before changing src/wholagged/gui.py."
   ---
   ```
-- `paths:` is required: a rules file without it loads in every session.
+- `paths:` is Claude Code's, which skips every other field: it loads the file when it reads a matching one. Without it,
+  or with YAML that doesn't parse, the file loads in every session.
+- `trigger:` and `description:` are Antigravity's: Gemini sees the path and the description and opens the file itself, so
+  the description names the files it covers. Without a valid `trigger` the file is silently discarded.
+- Keep the description on one line in double quotes, without `"` or `\` inside: both YAML readers take that.
 - Globs are relative to the repo root. Write each one out; no `{a,b}` braces.
 - Every glob must match at least one file, or the file silently never loads (for example after a rename).
-- List every rules file in CLAUDE.md's "Where the details are" table.
-- Keep rules files short; split one when it grows.
-- `tests/test_claude_md.py` checks all of the above, the 400-line limit and that CLAUDE.md has no `@` imports.
+- The files lie directly in `.claude/rules/`: Antigravity looks one folder deep.
+- **At most 40,000 characters, 45 KiB and 800 lines.** Claude Code gives a session with a 200K context only the first
+  40,000 characters of a file that loads on demand (code.claude.com/docs/en/memory), and one read in Antigravity ends at
+  45 KiB or 800 lines. The rest comes only if the agent decides to read on. `packaging.md` had 50,183 characters, so its
+  end, the Store part, was missing there (WL-163): split a file well before that.
+- List every rules file in CLAUDE.md's last table.
+- `tests/test_claude_md.py` checks all of the above, and that CLAUDE.md has no `@` imports.

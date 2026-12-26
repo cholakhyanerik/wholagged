@@ -295,8 +295,9 @@ tests/
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ
   test_gui.py         պատուհանը՝ լեզուն փոխելու կոճակները, օղակը, թվերը, ճանապարհը, դասավորությունը
                       (Windows-ում, Qt-ի offscreen պլատֆորմով)
-  test_claude_hooks.py Claude Code-ի guard hook-ը այս repo-ում
-  test_claude_md.py   ստուգում է, որ CLAUDE.md-ն կարճ է, իսկ կանոնների ֆայլերը՝ ճիշտ կազմված
+  test_claude_hooks.py hook-երը, որոնք ստուգում են AI agent-ի աշխատանքն այս repo-ում
+  test_antigravity.py նույն hook-երը՝ այն տեսքով, որով Gemini-ն դրանք ստանում է Antigravity-ում
+  test_claude_md.py   ստուգում է, որ CLAUDE.md-ն կարճ է և նույնն է, ինչ AGENTS.md-ն ու GEMINI.md-ն, իսկ կանոնների ֆայլերը՝ ճիշտ կազմված
 alias/dota-netcheck/  dota-netcheck package-ը (հին անունը) միայն տեղադրում է wholagged-ը
 packaging/icon/       app-ի icon-ը՝ wholagged.svg (աղբյուրը) և make_icons.py (ստեղծում է բոլոր չափերը)
 packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagged-cli.exe մեկ թղթապանակում,
@@ -308,6 +309,7 @@ packaging/store/      Microsoft Store-ի listing-ը՝ անգլերենով, հա
                       դրա screenshot-ները (make_screenshots.py), logo-ները (ստեղծվում են make_icons.py-ով) և
                       submit.py-ը, որն ամեն release ուղարկում է Store
 web/                  կայքը Cloudflare-ում՝ գաղտնիության քաղաքականությունը երեք լեզվով
+.claude/, .agents/    AI agent-ների կանոնները, skill-երը և hook-երը՝ մեկ ընդհանուր հավաքածու Claude Code-ի և Gemini-ի համար
 ```
 
 Մշակման նշումներ (անգլերեն).
@@ -315,6 +317,7 @@ web/                  կայքը Cloudflare-ում՝ գաղտնիության ք
 - նախատեսված աշխատանքը՝ [TASKS.md](TASKS.md).
 - փոփոխությունների պատմությունը՝ [CHANGELOG.md](CHANGELOG.md).
 - մասնակիցների և AI agent-ների կանոնները՝ [CLAUDE.md](CLAUDE.md), մանրամասները՝ [`.claude/rules/`](.claude/rules/)-ում։
+  [AGENTS.md](AGENTS.md)-ն և [GEMINI.md](GEMINI.md)-ն նույն տեքստն են՝ մյուս agent-ների համար։
 
 ## Հետագա պլաններ
 

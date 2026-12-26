@@ -1,6 +1,8 @@
 ---
 paths:
   - "tests/**"
+trigger: model_decision
+description: "FakeNet and its knobs, what each test file covers, pytest pitfalls. Read before changing or adding anything in tests/."
 ---
 
 # Tests
@@ -75,8 +77,9 @@ paths:
   `processEvents()`. It also loads
   `make_screenshots.py` and checks, for every language and scenario, that `_texts()` is what the window holds
   (`_widget_texts()`), so a changed label in `gui.py` stales the Store screenshots' texts visibly (WL-130).
-- `test_claude_hooks.py` tests the guard hook and the SessionStart task line (with a scratch `TASKS.md`);
-  `test_claude_md.py` checks CLAUDE.md and `.claude/rules/`.
+- `test_claude_hooks.py` tests the guard hook, the session check (with scratch files and recorded answers) and the copy
+  of an edited rule file; `test_antigravity.py` the same hooks as Gemini gets them; `test_claude_md.py` checks the three
+  rule files, `.claude/` and `.agents/`: sizes, headers, twins, and that nothing is there for one agent only.
 - `test_docs.py` keeps README commands to its reviewed lists (`ALLOWED`, `HARMLESS`); every list entry
   must still be used. It reads the `dota-netcheck` package's README too (its PyPI page). Add a lookalike
   that should be caught to `BAD` (checked in five Markdown forms) rather than loosening `FETCHES` or the
@@ -101,11 +104,11 @@ paths:
   both programs' `icon=` / `version=`, `version_numbers()` and the icon `datas`.
 - `test_store_listing.py` reads `packaging/store/<language>.md` (the languages from the manifest template): each
   `## Field` heading's one ```` ```text ```` block, against Partner Center's limits and the Store policy
-  (`.claude/rules/packaging.md`). It also loads `packaging/store/make_screenshots.py` with `importlib` (no Qt at
+  (`.claude/rules/store.md`). It also loads `packaging/store/make_screenshots.py` with `importlib` (no Qt at
   import, so on Linux too) and checks `screenshots/<language>/` against its `file_names()`: PNG sizes from the
   IHDR chunk, image chunks only (IHDR, pHYs, IDAT, IEND, nothing after IEND, as `test_icons.py` does for the
   icons), and a caption per image. Each image's `.txt` must equal `window_texts()` run now on FakeNet, so a changed
-  text or FakeNet result without new screenshots fails ("run make_screenshots.py"; `packaging.md`). A test that
+  text or FakeNet result without new screenshots fails ("run make_screenshots.py"; `store.md`). A test that
   patches a catalogue entry resets `i18n._catalogues` too, as `test_i18n.py`'s fixture does.
 - `test_store_submit.py` loads `packaging/store/submit.py` with `importlib` and replaces its `request` with `FakeStore`
   (GitHub's OIDC endpoint, Entra ID, the Store API and the blob upload, answered from `answers[(method, url without

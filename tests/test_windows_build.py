@@ -1,7 +1,7 @@
 """The Windows build (WL-81): `packaging/windows/`, built with PyInstaller from the `build` dependency group.
 
 The build itself takes a minute and needs Windows, so it isn't run here: these tests pin its inputs. How to
-build and check it is in `.claude/rules/packaging.md`.
+build and check it is in `.claude/rules/windows-build.md`.
 """
 
 from __future__ import annotations

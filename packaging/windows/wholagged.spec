@@ -2,7 +2,7 @@
 # One folder, never onefile, with two programs that share it:
 #   wholagged.exe      the window, no console
 #   wholagged-cli.exe  the same checks in the terminal (entry.py adds --cli)
-# Build it from the repo root into a folder outside the repo (`.claude/rules/packaging.md`):
+# Build it from the repo root into a folder outside the repo (`.claude/rules/windows-build.md`):
 #   uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --clean --distpath <dir>/dist --workpath <dir>/work
 # The app is then <dir>/dist/wholagged/.
 

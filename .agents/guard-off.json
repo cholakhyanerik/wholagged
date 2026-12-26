@@ -1,0 +1,1 @@
+{"decision": "force_ask", "reason": "The guard hook could not start, so nothing has checked this call. Is uv on PATH? Is .venv half rebuilt (then run: uv sync)? Check the call yourself."}

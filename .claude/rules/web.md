@@ -2,6 +2,8 @@
 paths:
   - "web/**"
   - "tests/test_web.py"
+trigger: model_decision
+description: "The website on Cloudflare: hosting, deploy, security headers, pages, keeping the privacy policy true. Read before changing web/ or tests/test_web.py, or anything the privacy policy speaks about."
 ---
 
 # The website (`web/`)

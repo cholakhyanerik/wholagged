@@ -4,6 +4,29 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.13.8] - 2026-12-27
+
+### Added
+- For contributors: the repo now works the same way with Claude Code and with Gemini in Antigravity. `AGENTS.md` and
+  `GEMINI.md` hold the rules of `CLAUDE.md` word for word; the detailed rules, skills, subagents and hooks exist once, in
+  `.claude/`, and `.agents/` points there. The hooks that stop lost work, force pushes and leaked secrets check
+  Gemini's calls too. The app and its package didn't change. (WL-163)
+- For contributors: two rules more, 19 in all: the Microsoft Store is the Windows channel, and every language in the repo
+  is written by its best practices (`.claude/rules/python.md` says what that means here). (WL-163)
+
+### Changed
+- For contributors: a change to the three rule files, `.claude/` or `.agents/` now starts CI, which checks their size and
+  that both agents find everything. (WL-163)
+
+### Fixed
+- For contributors: Claude Code gives a session with a 200K context only the first 40,000 characters of a rules file, so the
+  end of the packaging rules, the Microsoft Store part, was missing there. They are three files now, and a test keeps
+  every rules file under that limit. (WL-163)
+
+### Security
+- For contributors: the guard hook reads a lone carriage return in a PowerShell command as the new line it is there. A force
+  push or a delete after one passed it unseen. (WL-163)
+
 ## [0.13.7] - 2026-12-24
 
 ### Added
@@ -1106,6 +1129,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.13.8]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.7...v0.13.8
 [0.13.7]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.6...v0.13.7
 [0.13.6]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.5...v0.13.6
 [0.13.5]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.4...v0.13.5

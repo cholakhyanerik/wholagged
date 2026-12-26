@@ -26,9 +26,13 @@ Asked first (permissionDecision "ask"; a blocked part of the same command still 
 - the same file opened by the Read or Grep tool (WL-140): Read's `file_path`, Grep's `path` and `glob`;
 - an encoded PowerShell command (`-EncodedCommand`), and a command the guard can't read within HOOK_SECONDS.
 
-File writes (Edit, Write, MultiEdit, NotebookEdit) inside the repo: secrets and private details are blocked.
+File writes (Edit, Write, MultiEdit, NotebookEdit) inside the repo: secrets and private details are blocked, and so
+are rules or skills where only one of the two agents would read them, and an edit of CLAUDE.md, AGENTS.md or GEMINI.md
+while the three differ (`check_shared_setup()`, WL-163).
 External tools (web, artifacts, MCP connectors): secrets are blocked; private details make Claude Code ask
 the user first (permissionDecision "ask"), since only the user may approve sending them.
+
+Gemini's calls in Antigravity come here too, through antigravity.py, which turns them into Claude Code's events.
 
 Private details are never stored in this public repo. They are read from ~/.claude/private-patterns.txt
 (one literal per line, `#` starts a comment) or from the file named by WHOLAGGED_PRIVATE_PATTERNS.
@@ -362,7 +366,8 @@ def scan_text(text: str, where: str) -> None:
 
 def git(*args: str) -> tuple[int, str]:
     proc = subprocess.run(
-        ["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
+        ["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        timeout=HOOK_SECONDS,
     )
     return proc.returncode, proc.stdout
 
@@ -1946,6 +1951,8 @@ def check_command(command: str, powershell: bool = False, depth: int = 0,
     """`inner`: a substitution, a slice of a command already scanned for secrets and cut of its heredocs."""
     if depth > MAX_DEPTH:  # an ask, not a pass: `cmd /c ` six times around a write would have run unseen
         raise Ask("This command is nested deeper than the guard reads; check what it runs.")
+    if powershell:  # it ends a line at a lone carriage return too: `git status\rgit push -f` ran unseen (WL-163 audit)
+        command = command.replace("\r\n", "\n").replace("\r", "\n")
     body, expanding, fed = command, [], []
     if not depth and not inner:
         reset_globs(dotglob=uses_dotglob(command))  # bash's `*` takes dot names then
@@ -2000,23 +2007,51 @@ def check_command(command: str, powershell: bool = False, depth: int = 0,
 # --------------------------------------------------------------------------- #
 # Entry point
 # --------------------------------------------------------------------------- #
-def inside_repo(path: str) -> bool:
-    """Whether a tool writes into the repo: device and admin-share spellings (`\\\\?\\C:\\dev\\…`, `//localhost/c$/…`)
-    are read as `C:/…` first (`expand_path()`), or the secret scan was skipped for them (WL-139 audit)."""
+def repo_path(path: str) -> str | None:
+    """A path as the repo names it (`/` separators), or None outside it: device and admin-share spellings
+    (`\\\\?\\C:\\dev\\…`, `//localhost/c$/…`) are read as `C:/…` first (`expand_path()`), or the secret scan was skipped
+    for them (WL-139 audit)."""
     try:
-        resolved(Path(expand_path(path))).relative_to(ROOT)
+        return resolved(Path(expand_path(path))).relative_to(ROOT).as_posix()
     except (ValueError, OSError):
-        return False
-    return True
+        return None
+
+
+def inside_repo(path: str) -> bool:
+    return repo_path(path) is not None
+
+
+# One text for both agents (CLAUDE.md rule 17): post_edit_lint.py copies an edited one over the other two.
+RULE_FILES = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
+# Where Antigravity alone would look for rules and skills; its pointers (`.agents/rules.json` …) and twins stay there.
+ONE_AGENTS_PLACE = re.compile(r"(?i)^[._]agents?/(?:(?:rules|skills)/|(?:AGENTS|GEMINI)\.md$)")
+
+
+def check_shared_setup(name: str) -> None:
+    """What keeps one setup for Claude Code and Gemini (CLAUDE.md, "Two agents, one setup"; WL-163): a rule or a skill
+    is written where both read it, and an edit of a rule file starts from three equal ones, or the copy that follows
+    it would overwrite what only another one holds."""
+    if ONE_AGENTS_PLACE.match(name):
+        raise Blocked(f"`{name}` would be seen by Gemini only. Rules and skills live once, in .claude/rules/ and "
+                      ".claude/skills/, where both agents read them (CLAUDE.md, \"Two agents, one setup\").")
+    if name.casefold() in {file.casefold() for file in RULE_FILES}:
+        texts = {path.read_bytes().replace(b"\r\n", b"\n") for file in RULE_FILES if (path := ROOT / file).is_file()}
+        if len(texts) > 1:  # as bytes: one saved in another encoding differs, and crashes nothing
+            raise Blocked("CLAUDE.md, AGENTS.md and GEMINI.md differ, and they are one text: an edit now would "
+                          "overwrite what only one of them holds. Look at `git diff`, copy the newest over the others "
+                          "with `uv run --no-project python .claude/hooks/post_edit_lint.py --sync <file>`, then add "
+                          "what the others held.")
 
 
 def check_write(tool_input: dict) -> None:
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
-    if not path or not inside_repo(path):
+    name = repo_path(path) if path else None
+    if name is None:
         return  # e.g. the private memory directory, the scratchpad
     pieces = [tool_input.get("content"), tool_input.get("new_string"), tool_input.get("new_source")]
     pieces += [e.get("new_string") for e in tool_input.get("edits") or [] if isinstance(e, dict)]
     scan_text("\n".join(p for p in pieces if isinstance(p, str)), f"The text for `{Path(path).name}`")
+    check_shared_setup(name)
 
 
 def decide(event: dict) -> None:
