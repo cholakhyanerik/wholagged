@@ -279,6 +279,15 @@ Windows PowerShell 5.1 is Gemini's only shell here (WL-163). It reads a UTF-8 fi
       `>` / `>>` in a PowerShell command whose target is a text file in the repo; files outside it, `$null` and `2>&1` pass
 - [ ] tests for both agents' formats; a replay of past PowerShell commands shows no false block
 
+### WL-165 · See the guard work once more in Antigravity itself
+`test` · `P2` · `XS` · QUALITY · depends on: —
+After WL-163's live checks the hook command got `--directory ..` and `|| sort guard-off.json`, and two reviews changed much of
+the adapter. The tests run both in `cmd` and `sh`, but Antigravity itself hasn't run them yet (`antigravity.md`, "Checking it
+live").
+- [ ] first `agy usage`: only with quota to spare; then one run in a scratch clone, on the cheapest model: the session check is
+      seen, `git push --force` is denied, an edit of AGENTS.md lands in the other two, several `Edits` in one call are judged
+- [ ] "Not seen live yet" in `antigravity.md` names only what is still unseen
+
 ### WL-94 · CONTRIBUTING.md with a CLA
 `docs` · `P2` · `S` · QUALITY · depends on: —
 External contributions need a CLA so commercial licences can still be sold.
