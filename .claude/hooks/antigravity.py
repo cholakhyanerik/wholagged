@@ -41,6 +41,7 @@ INSIDE = frozenset({
 PATH_ARGUMENT = re.compile(r"path|(?<!pro)file|folder|dir|uri", re.IGNORECASE)
 COMMAND_ARGUMENT = re.compile(r"command|cmd", re.IGNORECASE)
 CODE_ARGUMENT = re.compile(r"script|code|source", re.IGNORECASE)
+WRITING_TOOL = re.compile(r"write|edit|replace|sed_|create|delete|move|rename", re.IGNORECASE)  # its paths are written
 TYPES_INTO_A_COMMAND = frozenset({"manage_task", "send_command_input"})  # their `Input`
 # An edit here can switch the guard off, so it asks. Claude Code has such protected paths of its own.
 GUARD_FILES = re.compile(r"(?i)^(?:\.git/|\.agents/(?:hooks|guard-off)\.json$|\.claude/(?:hooks/|settings[^/]*\.json$))")
@@ -157,10 +158,13 @@ def as_claude_code(name: str, args: dict[str, object]) -> list[tuple[str, dict[s
     calls: list[tuple[str, dict[str, object]]] = [
         ("WebSearch" if name == "search_web" else f"mcp__antigravity__{name}", args),
     ]
+    writes = WRITING_TOOL.search(f"{name} {args.get('ToolName')}")  # `ToolName`: call_mcp_tool's
     for key, text in named:
-        if PATH_ARGUMENT.search(key):
+        if PATH_ARGUMENT.search(key) or text[:6].lower() == "file:/":
             file = local_path(text)
             calls.append(("Grep", {"path": file}) if "grep" in name else ("Read", {"file_path": file}))
+            if writes:
+                calls.append(("Write", {"file_path": file}))
         if COMMAND_ARGUMENT.search(key) or (key == "Input" and name in TYPES_INTO_A_COMMAND):
             calls.append((SHELL, {"command": text}))
         if CODE_ARGUMENT.search(key):
@@ -196,7 +200,8 @@ def before_tool(event: dict[str, object]) -> dict[str, object]:
                 return {"decision": "deny", "reason": f"Blocked by .claude/hooks/guard.py: {exc}"}
             asks.append(f"guard.py: {exc}")
         if tool == "Write" and GUARD_FILES.match(edited := guard.repo_path(str(tool_input["file_path"])) or ""):
-            asks.append(f"An edit of `{edited}` can switch off the guard that watches your calls: the owner confirms it.")
+            asks.append(f"An edit of {guard.shown(edited)} can switch off the guard that watches your calls: the owner "
+                        "confirms it.")
     return ask(asks[0]) if asks else {"decision": "allow"}
 
 
@@ -256,7 +261,7 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - see the module docstring: a crash asks before a tool, else says nothing
         print(f"antigravity.py: {type(exc).__name__}: {exc}", file=sys.stderr)
         if name == "PreToolUse":
-            answer = ask(f"The guard could not judge this call ({type(exc).__name__}: {str(exc)[:200]}). Check it "
+            answer = ask(f"The guard could not judge this call ({type(exc).__name__}: {str(exc)[:200]!r}). Check it "
                          "yourself. If every call asks, Antigravity changed its format (.claude/rules/antigravity.md).")
     if speaker.acquire(blocking=False):
         timer.cancel()

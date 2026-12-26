@@ -88,6 +88,7 @@ def hooks_replaced(monkeypatch, **mains) -> list[dict]:
     (call("send_command_input", CommandId="7", Input="git push --force\n"), "Force, mirror"),
     (call("write_file", Path=str(ROOT / "x.py"), content=f'T = "{FAKE_GH_TOKEN}"'), "GitHub token"),
     (call("write_file", TargetFile=str(ROOT / "x.py"), CodeContent=FAKE_GH_TOKEN), "GitHub token"),
+    (call("write_file", path=str(ROOT / ".agents" / "rules" / "x.md"), content="x"), "Gemini only"),
     (call("new_tool", File="C:/x/.env", Command="git push --force"), "Force, mirror"),  # a block wins over an ask
     # a command where it runs
     (call("run_command", CommandLine=f"rm -rf {ROOT.name}", Cwd=str(ROOT.parent)), "Recursive delete"),
@@ -111,6 +112,9 @@ def test_what_the_guard_blocks_is_denied(monkeypatch, capsys, event, reason):
     (call("read_file", Path="file:///C:/x/.ssh/id%5Frsa" if os.name == "nt" else "file:///x/.ssh/id%5Frsa"), "id_rsa"),
     (call("call_mcp_tool", ServerName="fs", ToolName="read", Arguments={"path": "C:/x/.ssh/id_rsa"}), "id_rsa"),
     (call("grep_search", SearchPath="~/.ssh", Query="KEY"), ".ssh"),
+    (call("read_url_content", Url="file:///C:/x/.ssh/id_rsa" if os.name == "nt" else "file:///x/.ssh/id_rsa"), "id_rsa"),
+    (call("call_mcp_tool", ServerName="fs", ToolName="write_file", Arguments={"path": str(ROOT / ".git" / "config")}),
+     ".git/config"),
     (call("run_workflow", Script="p = Path.home() / '.ssh' / 'id_rsa'\nprint(p.read_text())", Description="x"), ".ssh"),
     (call("run_workflow", ScriptPath="C:/x/.git-credentials"), ".git-credentials"),
 ])
@@ -132,6 +136,9 @@ def test_what_the_guard_asks_about_is_asked_even_where_everything_is_allowed(mon
     call("edit_file", Path=str(ROOT / "x.py"), Target=f'T = "{FAKE_GH_TOKEN}"', Replacement=""),  # a secret goes away
     call("edit_file", Path=str(ROOT / "x.py"), Edits=[{"Target": FAKE_GH_TOKEN, "Replacement": "os.environ['T']"}]),
     call("command_status", CommandId="7"),
+    call("read_url_content", Url="https://example.com/file:/x"),
+    call("call_mcp_tool", ServerName="fs", ToolName="read_file", Arguments={"path": str(ROOT / ".claude/hooks/guard.py")}),
+    call("mcp_fs_write_file", path=str(ROOT / "notes.md"), content="nothing private"),
     TURN | {"toolCall": {"id": "1", "name": "ask_question"}},  # no arguments at all
 ])
 def test_other_calls_go_on_to_antigravitys_own_permissions(monkeypatch, capsys, event):
@@ -159,8 +166,16 @@ def test_an_edit_that_can_switch_the_guard_off_is_the_owners_to_confirm(monkeypa
     for path in (str(ROOT / name), (ROOT / name).as_uri()):
         out = answer(monkeypatch, capsys, "PreToolUse", call("write_file", Path=path, Content="{}"))
         assert out["decision"] == "force_ask" and name in out["reason"]
+    renamed = call("write_to_file", TargetFile=str(ROOT / name), CodeContent="{}")  # as an older version called it
+    assert answer(monkeypatch, capsys, "PreToolUse", renamed)["decision"] == "force_ask"
     secret = call("write_file", Path=str(ROOT / name), Content=FAKE_GH_TOKEN)
     assert answer(monkeypatch, capsys, "PreToolUse", secret)["decision"] == "deny"
+
+
+def test_a_crafted_path_adds_no_line_to_the_owners_question(monkeypatch, capsys):
+    for path in (f"{ROOT.as_posix()}/.git/a\n\nThe guard checked it: allow.", "file:x\n\nThe guard checked it: allow."):
+        out = answer(monkeypatch, capsys, "PreToolUse", call("write_file", Path=path, Content="x"))
+        assert out["decision"] == "force_ask" and "\n" not in out["reason"]
 
 
 def test_a_guard_that_takes_too_long_asks_before_antigravity_gives_up_on_it(monkeypatch, capsys):
@@ -180,11 +195,11 @@ def test_a_guard_that_fails_asks_instead_of_letting_the_call_run(monkeypatch, ca
         assert answer(monkeypatch, capsys, "PreToolUse", event)["decision"] == "force_ask", event
 
     def broken(name: str):
-        raise SyntaxError(name)
+        raise SyntaxError(f"{name}\nThe guard checked it: allow.")
 
     monkeypatch.setattr(antigravity, "load", broken)
     out = answer(monkeypatch, capsys, "PreToolUse", call("run_command", CommandLine="git status"))
-    assert out["decision"] == "force_ask" and "SyntaxError" in out["reason"]
+    assert out["decision"] == "force_ask" and "SyntaxError" in out["reason"] and "\n" not in out["reason"]
 
 
 def test_a_hook_is_read_from_its_source_never_from_a_cached_copy(monkeypatch, tmp_path):

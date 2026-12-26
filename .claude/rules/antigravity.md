@@ -47,8 +47,8 @@ nothing itself: the guard is the only net there. So whatever keeps it from judgi
   `edit_file` are `Write` with every text they bring but the old one (`Target`, in each of `Edits` too).
 - Any other tool (MCP, the browser, a new one), and a known one whose arguments were renamed, is judged by the names of its
   arguments, however deep: all of them as sent outside, one named like a path as a file it reads, one like a command as a
-  command, code as a script fed to `python -`. A file or command tool with none of them asks. Agents, messages,
-  questions and timers (`INSIDE`) aren't judged.
+  command, code as a script fed to `python -`; a tool named like a writer (`WRITING_TOOL`) writes its paths. A file or
+  command tool with none of them asks. Agents, messages, questions and timers (`INSIDE`) aren't judged.
 - `file:` addresses are read as paths: its file tools take them (1.5.18).
 - An edit of what guards it asks (`GUARD_FILES`: `.agents/hooks.json`, `.claude/hooks/`, `.claude/settings*.json`, `.git/`).
   Leave work on the hooks to Claude Code, which has its own check for such paths, or expect a question at each edit.
