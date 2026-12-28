@@ -3,6 +3,24 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-28
+
+- **The runFullTrust justification now names the files the app reads (WL-156).** "It reads no user files" was only loosely
+  true since WL-155, and "the only PC files" is what the code does on Windows: only `dota_install.py` opens files that aren't the
+  app's own. `iphlpapi.dll` was dropped to stay under 500 characters. The new text, 492 characters:
+  "wholagged is a Win32 desktop app (Python and Qt, built with PyInstaller) packaged as MSIX, so it runs as
+  Windows.FullTrustApplication, which needs runFullTrust. It diagnoses the network with Win32 APIs an app container
+  lacks: ICMP echo (IcmpSendEcho) to the router and Valve's game relays, and the IPv4 routing table (GetBestRoute2,
+  GetIpForwardTable2) to find the router. No admin rights, drivers or services. The only PC files it reads are
+  Steam's local game records; it sends no user data."
+- **0.13.8's package went to the Store with it, although it changes nothing for players (WL-156).** Partner Center shows
+  the field only in a draft that got a package of its own, and *Save* on the old one didn't help. 0.13.8 is 0.13.1's code
+  with another version number, built and tested by its release's `store.yml` run.
+- **Partner Center's internal web API wasn't used to change the text (WL-156).** The page's own answers show the field, but
+  that API is undocumented, and a wrong write there could spoil the submission unseen.
+- **Waiting for the certification is a card of its own, WL-166 (as WL-132 was after WL-117).** It can take three business
+  days, and nothing in the repo depends on it.
+
 ## 2026-12-27
 
 - **The owner asked for one memory, one set of rules and one set of skills for Claude Code and Gemini (WL-163).** The rules

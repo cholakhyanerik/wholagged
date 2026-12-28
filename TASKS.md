@@ -35,16 +35,12 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-156 · Reword the runFullTrust justification in Partner Center
-`docs` · `P3` · `XS` · STORE · depends on: —
-The justification pasted in Partner Center (DECISIONS' WL-117 entry) ends "it reads no user files and sends no user
-data". Since 0.11.0 the app reads Steam's version records on the PC (WL-155); they are no user files in the usual
-sense, but the sentence is now only loosely true, and the Store carries it into every update. The Store API has no field
-for it (checked 2026-12-23), and nothing else of an update is made by hand any more, so it needs one of its own.
-- [ ] with the owner at the PC for the login, nothing pending in the Store and no app release due (an update made by hand
-      blocks `store.yml`'s until it is certified): *Start update* → *Submission options* → the justification (500
-      characters at most) says the app reads only Steam's local game records; the session does it (Edge + CDP)
-- [ ] a DECISIONS entry holds the new text
+### WL-166 · Check that 0.13.8 passed the Store's certification
+`chore` · `P2` · `XS` · STORE · depends on: Microsoft (submitted 2026-12-28; usually hours, up to 3 business days)
+WL-156 sent it by hand for the new runFullTrust justification. Until it is certified, `store.yml` can't send an app
+release, and a rejected submission blocks the next one until it is deleted in Partner Center.
+- [ ] the Store offers 0.13.8 (`displaycatalog` address in `.claude/rules/store.md`, `PackageFullName`)
+- [ ] still 0.13.1 after 2027-01-04: read the reason in Partner Center (the owner logs in) and act on it
 
 ---
 

@@ -68,8 +68,13 @@ description: "The Microsoft Store: the listing's fields and limits, how a releas
   they changed (*Store logos*), *Save*. Before
   *Submit for certification* the overview says Updated for Packages and Store listings, Complete for Age ratings and
   Unchanged for the rest.
-- *Submission options*: the runFullTrust justification takes at most **500 characters** (the text in DECISIONS'
-  WL-117 entry). *Notes for certification* moved to *Supplemental info → Additional Testing Information* (6,000).
+- *Submission options*: the runFullTrust justification takes at most **500 characters** (the current text: DECISIONS
+  2026-12-28, WL-156). It names what the app reads on the PC: a new kind of file changes it too, like the privacy policy.
+  - The field (*Restricted capabilities*) is there only when a package was uploaded in this same draft; a draft that
+    carries the old package hides it, and *Save* on *Packages* doesn't bring it back. So it goes with an `.msix` newer
+    than the Store's: the last release's `msix` artifact (kept 3 days), *Packages* → upload → *Save* → *Submission options*.
+  - The overview keeps saying Unchanged for Submission options after the text is saved: reload the page and read it back.
+- *Notes for certification* moved to *Supplemental info → Additional Testing Information* (6,000).
 - *Properties*: the privacy URL field appears only after "Yes, my product uses personal information"; support
   info has Website and Support contact info (URLs), plus a phone and address that stay empty.
 - *Pricing*: base price is a currency (USD - United States) and a retail price of 0, which is Free.
