@@ -475,7 +475,7 @@ def advisories_waiting(answers: dict[str, object]) -> tuple[str, list[str]]:
     if not waiting:
         return "", unread
     return ("ACTION (rule 9): private vulnerability reports are waiting (" + ", ".join(waiting) + "). Before the next "
-            "card, follow finish-task's \"A privately reported vulnerability\": fix and release a `triage` one; a "
+            "epic, follow finish-task's \"A privately reported vulnerability\": fix and release a `triage` one; a "
             "`draft` whose fix is out waits only to be published."), unread
 
 
@@ -559,22 +559,24 @@ def tasks_status() -> str:
     if not path.exists():
         return "ACTION (rule 5): TASKS.md is missing. Create it."
     lanes: dict[str, list[str]] = {}
+    ideas = False
     lane = ""
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):
             lane = line[3:].strip()
         elif line.startswith("### ") and lane:
             lanes.setdefault(lane, []).append(line[4:].strip())
+        elif line.startswith("- ") and lane.lower().startswith("later"):
+            ideas = True
     doing = next((v for k, v in lanes.items() if k.lower().startswith("in progress")), [])
     todo = next((v for k, v in lanes.items() if k.lower().startswith("to do")), [])
-    backlog = next((v for k, v in lanes.items() if k.lower().startswith("backlog")), [])
     parts = []
     if doing:
         parts.append("in progress: " + " | ".join(doing))
     if todo:
         parts.append("next: " + " | ".join(todo[:3]))
-    elif backlog:  # start-task pulls from the Backlog then, so the board isn't empty
-        parts.append("To Do is empty, top of the Backlog (check depends on): " + " | ".join(backlog[:3]))
+    elif ideas:  # start-task makes an epic of one then, so the board isn't empty
+        parts.append("To Do is empty: turn the top idea of Later into an epic")
     return "Tasks: " + ("; ".join(parts) if parts else "board is empty, plan the next milestone")
 
 

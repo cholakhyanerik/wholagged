@@ -65,6 +65,10 @@ def _refused() -> str:
     return checks.short_error(ConnectionRefusedError())
 
 
+def _local_address() -> str:
+    return checks.short_error(checks.LocalAddressError())
+
+
 class FakeNet:
     """Each attribute is a knob a test can turn to break one part of the network."""
 
@@ -73,6 +77,8 @@ class FakeNet:
         self.dns = True
         self.unresolved: set[str] = set()  # names that don't resolve while the rest of DNS works
         self.refused_hosts: set[str] = set()  # names that resolve but refuse TCP (a firewall, a blocked route)
+        self.local_hosts: set[str] = set()  # names DNS gives only a local address for (an ad blocker, a hosts file)
+        self.slow_dns: set[str] = set()  # names whose lookup runs out of time
         # url -> the JSON answer; an int is that HTTP status; an exception is raised as is (a bug in the check)
         self.http: dict[str, object] = {
             checks.CM_LIST_URL: CM_LIST,
@@ -85,6 +91,8 @@ class FakeNet:
         self.dota_client: int | None = DOTA_CLIENT
         self.requested: list[str] = []  # every URL asked for, to show a request was (not) made
         self.timeouts: dict[str, float] = {}  # the timeout each URL was asked with (the last time)
+        self.slow_http: dict[str, float] = {}  # url -> seconds its answer takes: past the request's timeout, a timeout
+        self.lookup_limits: set[float] = set()  # how long the probed servers' names had to resolve
         self.tcp_ok = True
         self.cert_ok = True  # False: HTTPS certificate check fails (clock, antivirus, captive portal)
         self.relays_ok = True
@@ -126,18 +134,26 @@ class FakeNet:
     def _sleep(self, seconds):
         self.clock += seconds
 
-    def tcp_probe(self, host, port, timeout=0):
+    def tcp_probe(self, host, port, timeout=0, lookup_s=checks.DNS_DEADLINE_S, router=None):
+        if not checks._ipv4(host):
+            self.lookup_limits.add(lookup_s)  # set.add is atomic: the servers are probed in parallel threads
         if not self.internet:
             return None, _timeout()
         if host[0].isdigit() and host.count(".") == 3 and host in CONTROL | {"9.9.9.9": 0}:
             return 12.0, None
         if not self.dns or host in self.unresolved:
             return None, _no_such_name()
+        if host in self.slow_dns:
+            return None, _timeout()
+        if host in self.local_hosts:
+            return None, _local_address()
         if host in self.refused_hosts:
             return None, _refused()
         return (35.0, None) if self.tcp_ok else (None, _timeout())
 
     def resolve(self, name):
+        if name in self.slow_dns:
+            return None, None, _timeout()
         if self.internet and self.dns and name not in self.unresolved:
             return "1.2.3.4", 4.0, None
         return None, None, _no_such_name()
@@ -145,6 +161,8 @@ class FakeNet:
     def http_get_json(self, url, timeout=0):
         self.requested.append(url)  # list.append is atomic: the GC's two requests run in parallel threads
         self.timeouts[url] = timeout
+        if self.slow_http.get(url, 0) > timeout:
+            raise checks.HttpFailure(_timeout())
         if not (self.internet and self.dns and self.tcp_ok):
             raise checks.HttpFailure(_timeout())
         host = urlsplit(url).hostname

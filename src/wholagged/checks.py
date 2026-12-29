@@ -17,9 +17,10 @@ import statistics
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any
@@ -28,9 +29,14 @@ from . import APP_NAME, __version__, dota_install, gateway, icmp
 from .i18n import Msg
 from .models import CheckResult, Status
 
-TCP_TIMEOUT_S = 3.0
-HTTP_TIMEOUT_S = 8.0
+TCP_TIMEOUT_S = 3.0  # one address
+CONNECT_DEADLINE_S = 4.5  # all addresses of a server together: a second one still gets a try after a silent first
+HTTP_TIMEOUT_S = 8.0  # a whole request: the DNS lookup, the connection, the headers and the body together
+DNS_DEADLINE_S = 6.0  # one lookup: Linux asks its second DNS server only after 5 s, and that answer still counts
+HURRIED_DEADLINE_S = 3.0  # a step after one that ran out of time (Context)
+MAX_BOUNDED_CALLS = 24  # lookups and requests at once, abandoned ones too; a run needs eight at most
 MAX_BODY_BYTES = 4_000_000  # Valve's largest answer (the SDR config) is far below this
+READ_CHUNK_BYTES = 65_536
 USER_AGENT = f"{APP_NAME}/{__version__}"
 
 CM_LIST_URL = (
@@ -81,6 +87,25 @@ GATEWAY_HIGH_PING_MS = 50.0
 class Context:
     internet_ok: bool = True
     cm_servers: list[dict[str, Any]] = field(default_factory=list)
+    router: str | None = None  # the home router's address: private, else None
+    # What ran out of time: on a network that stalls, every step's full wait would add up to a minute. A shorter wait
+    # must never change who is blamed, so it is given only where a timeout can't: after a Steam name's lookup stalled
+    # the verdict is DNS whatever follows, and after the Steam API did, a verdict that comes before the relays'. The
+    # login servers and the GC keep their full time then: they still decide which one.
+    dns_stalled: bool = False
+    steam_api_stalled: bool = False
+
+    @property
+    def lookup_s(self) -> float:
+        return HURRIED_DEADLINE_S if self.dns_stalled else DNS_DEADLINE_S
+
+    @property
+    def request_s(self) -> float:
+        return HURRIED_DEADLINE_S if self.dns_stalled else HTTP_TIMEOUT_S
+
+    @property
+    def relay_list_s(self) -> float:
+        return HURRIED_DEADLINE_S if self.steam_api_stalled else self.request_s
 
 
 @dataclass(frozen=True)
@@ -105,6 +130,7 @@ def _clip(text: str, limit: int = 70) -> str:
 
 VALVE_TEXT_MAX_CHARS = 64  # relay site and data center names ("Washington DC (Sterling)") are far shorter
 MAX_HOSTNAME_CHARS = 253  # the DNS limit
+_THIS_COMPUTER = ipaddress.IPv4Network("127.0.0.0/16")  # what ad blockers, hosts files and Linux (127.0.1.1) use
 
 
 def _valve_text(value: object, limit: int = VALVE_TEXT_MAX_CHARS) -> str | None:
@@ -166,15 +192,31 @@ def _host(value: str) -> str | None:
     return value
 
 
+class LocalAddressError(OSError):
+    """DNS gave a server's name only local addresses."""
+
+
+class BadAddressError(ValueError):
+    """A request that can't even start: a mistyped proxy setting, or a redirect to a malformed address.
+
+    Not an HttpFailure: it says nothing about the network, so the check is skipped and nobody is blamed. It carries no
+    text of the error it stands for, which can quote the proxy's address with its password.
+    """
+
+
 def short_error(exc: BaseException | str) -> str:
     """A few words on what went wrong: our own (translated) words for the common errors, else the OS's text."""
     if isinstance(exc, str):
         return exc if isinstance(exc, Msg) else _clip(exc)
+    if isinstance(exc, LocalAddressError):
+        return Msg("error.local_address")
+    if isinstance(exc, BadAddressError):
+        return Msg("error.bad_address")
     if isinstance(exc, (TimeoutError, socket.timeout)):
         return Msg("error.timeout")
     if isinstance(exc, ConnectionRefusedError):
         return Msg("error.refused")
-    if isinstance(exc, ConnectionResetError):
+    if isinstance(exc, (ConnectionResetError, http.client.IncompleteRead)):  # both: cut off in the middle
         return Msg("error.reset")
     if isinstance(exc, socket.gaierror):
         return Msg("error.dns")
@@ -184,15 +226,80 @@ def short_error(exc: BaseException | str) -> str:
     return _clip(text) or type(exc).__name__  # nothing printable left: at least say what it was
 
 
-def tcp_probe(host: str, port: int, timeout: float = TCP_TIMEOUT_S) -> tuple[float | None, str | None]:
-    """Open a TCP connection and close it. Returns (ms, error)."""
-    t0 = time.perf_counter()
+def _is_error(error: str | None, key: str) -> bool:
+    """Whether `error`, as `short_error()` gave it, is the one with this key."""
+    return isinstance(error, Msg) and error.key == key
+
+
+def _within[R](seconds: float, work: Callable[[], R]) -> R:
+    """What `work()` returns or raises, or TimeoutError when it hasn't ended after `seconds`.
+
+    For what no timeout can stop: `getaddrinfo()` waits as long as the system's resolver likes, and a request is a
+    series of socket calls that each get the full timeout again. `work` runs in a daemon thread of its own, never in
+    `parallel()`, whose pool waits for every task. An abandoned thread can't be stopped. It mostly ends soon after: the
+    resolver gives up, and `_download()` watches the clock while it reads. One that someone keeps busy (many silent
+    addresses, headers that trickle in) can live on, so past MAX_BOUNDED_CALLS no more start: that is a timeout too.
+    """
+    if sum(thread.name == "bounded-call" for thread in threading.enumerate()) >= MAX_BOUNDED_CALLS:
+        raise TimeoutError
+    answer: Future[R] = Future()
+
+    def run() -> None:
+        try:
+            answer.set_result(work())
+        except BaseException as exc:  # noqa: BLE001 - whatever it is belongs to the caller, who gets it below
+            answer.set_exception(exc)
+
+    threading.Thread(target=run, name="bounded-call", daemon=True).start()
+    return answer.result(timeout=seconds)
+
+
+def _lookup(name: str, deadline_s: float) -> list[str]:
+    """The IPv4 addresses DNS gives for `name`. Raises OSError; TimeoutError when `deadline_s` ran out."""
+    infos = _within(deadline_s, lambda: socket.getaddrinfo(name, 443, socket.AF_INET, socket.SOCK_STREAM))
+    return [info[4][0] for info in infos]
+
+
+def _is_local(ip: str, router: str | None = None) -> bool:
+    """Whether `ip` is this computer, a neighbour of the home router or no server's address at all.
+
+    Not simply "not public": VPN and proxy programs answer DNS with stand-in addresses (198.18.0.0/15, 100.64.0.0/10,
+    AntiZapret's 10.224.0.0/15, Proxifier's 127.8.x.x) and carry the connection through their tunnel, so a server
+    really does answer there. A private address is only local beside the router: an ad blocker's or a login page's.
+    """
+    address = ipaddress.IPv4Address(ip)
+    if address.is_loopback:
+        return address in _THIS_COMPUTER
+    if router and address in ipaddress.IPv4Network(f"{router}/24", strict=False):
+        return True
+    return gateway.gateway_ip(ip) is None
+
+
+def tcp_probe(
+    host: str, port: int, timeout: float = TCP_TIMEOUT_S, lookup_s: float = DNS_DEADLINE_S, router: str | None = None
+) -> tuple[float | None, str | None]:
+    """Open a TCP connection and close it. Returns (ms, error); the time is the connection's, without the DNS lookup.
+
+    A name is connected to only at addresses that aren't local: the name comes from Valve, but the address from
+    whoever answers the DNS question, and on this computer the Steam client's own ports would answer.
+    """
     try:
-        with socket.create_connection((host, port), timeout=timeout):
-            pass
+        addresses = [host] if _ipv4(host) else [ip for ip in _lookup(host, lookup_s) if not _is_local(ip, router)]
     except OSError as exc:
         return None, short_error(exc)
-    return (time.perf_counter() - t0) * 1000, None
+    error: OSError = LocalAddressError()
+    deadline = time.monotonic() + max(timeout, CONNECT_DEADLINE_S)
+    for address in addresses:
+        left = min(timeout, deadline - time.monotonic())
+        if left <= 0:
+            break
+        t0 = time.perf_counter()
+        try:
+            with socket.create_connection((address, port), timeout=left):
+                return (time.perf_counter() - t0) * 1000, None
+        except OSError as exc:
+            error = exc
+    return None, short_error(error)
 
 
 class HttpFailure(Exception):
@@ -206,15 +313,94 @@ class HttpFailure(Exception):
         self.cert_error = cert_error
 
 
+class _HttpsRedirects(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect only to another https address.
+
+    urllib also goes on to `http://` and `ftp://`, where anyone on the way could write the answer. A refused redirect
+    stays what it is, an answer with a 3xx status.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme != "https":
+            return None
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None:
+            fp.close()  # or urllib reads this answer's body to its end first, with no limit on its size or time
+        return new
+
+
+class _ShortConnect(http.client.HTTPConnection):
+    """Gives each of the server's addresses a part of the time only, so a silent first one leaves some for the next."""
+
+    _through_proxy = False
+
+    def set_tunnel(self, *args, **kwargs) -> None:
+        self._through_proxy = True
+        super().set_tunnel(*args, **kwargs)
+
+    def connect(self) -> None:
+        whole = self.timeout
+        if not self._through_proxy:  # connect() also waits for the proxy to reach Valve, which takes its time
+            self.timeout = min(TCP_TIMEOUT_S, whole / 2)
+        try:
+            super().connect()
+        finally:
+            self.timeout = whole
+        self.sock.settimeout(whole)
+
+
+class _HttpsConnection(http.client.HTTPSConnection, _ShortConnect):
+    """HTTPSConnection.connect() opens the TCP connection with _ShortConnect's, then does TLS in the whole time."""
+
+
+class _HttpsHandler(urllib.request.HTTPSHandler):
+    def __init__(self) -> None:
+        self._tls = ssl.create_default_context()  # verifies the certificate and the host name
+        self._tls.set_alpn_protocols(["http/1.1"])
+        super().__init__(context=self._tls)
+
+    def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_HttpsConnection, req, context=self._tls)
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    """A new one for each request (about 20 ms): it reads the system's proxy settings when it is made, and a player
+    who turned a proxy off as advised must not be measured through it again."""
+    return urllib.request.build_opener(_HttpsHandler, _HttpsRedirects)
+
+
+def _download(opener: urllib.request.OpenerDirector, req: urllib.request.Request, timeout: float) -> bytes:
+    """The answer's body, one byte longer than MAX_BODY_BYTES at most. Raises TimeoutError once `timeout` is over."""
+    deadline = time.monotonic() + timeout
+    body = bytearray()
+    with opener.open(req, timeout=timeout) as resp:
+        # read1() returns what one socket read brings: read() would wait for all of it, and each of its socket reads
+        # gets the full timeout again, so an answer that trickles in could hold it for hours.
+        while chunk := resp.read1(min(READ_CHUNK_BYTES, MAX_BODY_BYTES + 1 - len(body))):
+            body += chunk
+            if time.monotonic() > deadline:
+                raise TimeoutError
+        # A connection cut in the middle looks like the end to read1(). Without this check half an answer would be
+        # "not JSON", and the verdict would blame Valve for it.
+        if len(body) <= MAX_BODY_BYTES and resp.length:
+            raise http.client.IncompleteRead(b"", resp.length)
+    return bytes(body)
+
+
 def http_get_json(url: str, timeout: float = HTTP_TIMEOUT_S) -> tuple[Any, float]:
+    """The JSON answer and the time it took in ms.
+
+    Raises HttpFailure, `timeout` seconds after the call at the latest, or BadAddressError.
+    """
     req = urllib.request.Request(  # noqa: S310 - only the constant https URLs above
         url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
     )
+    opener = _opener()  # before the clock starts: the time shown is the network's
     t0 = time.perf_counter()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - constant https URLs
-            body = resp.read(MAX_BODY_BYTES + 1)
+        body = _within(timeout, lambda: _download(opener, req, timeout))
     except urllib.error.HTTPError as exc:
+        exc.close()  # the error is the answer itself, with its connection still open
         raise HttpFailure(f"HTTP {exc.code}", status=exc.code) from exc
     except urllib.error.URLError as exc:
         reason = exc.reason
@@ -222,8 +408,12 @@ def http_get_json(url: str, timeout: float = HTTP_TIMEOUT_S) -> tuple[Any, float
         if isinstance(reason, ssl.SSLCertVerificationError):
             cert = _clip(getattr(reason, "verify_message", None) or "") or "certificate verify failed"
         raise HttpFailure(short_error(reason), cert_error=cert) from exc
-    except (OSError, http.client.HTTPException) as exc:  # e.g. the link drops while reading the body
+    except http.client.InvalidURL:  # an HTTPException, but about the address, not the network
+        raise BadAddressError from None
+    except (OSError, http.client.HTTPException) as exc:  # the link drops while the body is read, or the time is over
         raise HttpFailure(short_error(exc)) from exc
+    except ValueError:
+        raise BadAddressError from None
     ms = (time.perf_counter() - t0) * 1000
     if len(body) > MAX_BODY_BYTES:
         raise HttpFailure(Msg("error.too_big"), status=200)
@@ -262,6 +452,7 @@ def check_gateway(ctx: Context) -> CheckResult:
         return CheckResult("gateway", Status.SKIP, Msg("check.gateway.not_found"), [Msg("check.gateway.not_found_why")],
                            data={"no_gateway": True})
     private = gateway.is_rfc1918(ip)
+    ctx.router = ip if private else None
     # A public or CGNAT next hop is the provider's equipment or a VPN's, and it narrows down the user's public
     # address: it is never shown, in the window, the report or the CLI.
     where = Msg("check.gateway.address", ip=ip) if private else Msg("check.gateway.address_hidden")
@@ -345,10 +536,10 @@ def check_internet(ctx: Context) -> CheckResult:
 def _resolve(name: str) -> tuple[str | None, float | None, str | None]:
     t0 = time.perf_counter()
     try:
-        infos = socket.getaddrinfo(name, 443, socket.AF_INET, socket.SOCK_STREAM)
+        addresses = _lookup(name, DNS_DEADLINE_S)
     except OSError as exc:
         return None, None, short_error(exc)
-    return infos[0][4][0], (time.perf_counter() - t0) * 1000, None
+    return addresses[0], (time.perf_counter() - t0) * 1000, None
 
 
 def check_dns(ctx: Context) -> CheckResult:
@@ -364,6 +555,8 @@ def check_dns(ctx: Context) -> CheckResult:
         else:
             times.append(ms or 0.0)
             details.append(f"{name} → {ip} ({fmt_ms(ms or 0.0)})")
+        if name in STEAM_DNS_NAMES and _is_error(err, "error.timeout"):  # another name alone says little about Steam's
+            ctx.dns_stalled = True
 
     steam_failed = any(n in failed for n in STEAM_DNS_NAMES)
     if len(failed) == len(names):
@@ -385,8 +578,9 @@ def check_dns(ctx: Context) -> CheckResult:
 # --------------------------------------------------------------------------- #
 def check_steam_api(ctx: Context) -> CheckResult:
     try:
-        data, ms = http_get_json(CM_LIST_URL)
+        data, ms = http_get_json(CM_LIST_URL, timeout=ctx.request_s)
     except HttpFailure as exc:
+        ctx.steam_api_stalled = _is_error(exc.message, "error.timeout")
         if exc.status is not None:
             # We reached Valve, but Valve answered with an error.
             return CheckResult(
@@ -469,7 +663,7 @@ def check_steam_cm(ctx: Context) -> CheckResult:
     if fallback:
         targets = STEAM_FALLBACK_HOSTS
 
-    results = parallel(lambda t: tcp_probe(t[0], t[1]), targets)
+    results = parallel(lambda t: tcp_probe(t[0], t[1], lookup_s=ctx.lookup_s, router=ctx.router), targets)
     details: list[str] = []
     ok: list[float] = []
     for (host, port, dc), (ms, err) in zip(targets, results):
@@ -484,6 +678,12 @@ def check_steam_cm(ctx: Context) -> CheckResult:
 
     n_ok, n = len(ok), len(targets)
     data = {"fallback": fallback, "ok": n_ok, "total": n}
+    # Most servers can't be reached, and only because their names lead to local addresses: that is the DNS (an ad
+    # blocker's, a hosts file), not a route. Of the three web servers not one may answer: a hosts file often blocks a
+    # few of Steam's sites on purpose, which stops no login.
+    blocked = n_ok == 0 if fallback else n_ok * 2 < n
+    if blocked and all(_is_error(err, "error.local_address") for ms, err in results if ms is None):
+        data["local_dns"] = True
     # Separate keys for the login and the web servers: a language inflects the words around them differently.
     if n_ok == 0:
         summary = Msg("check.steam_cm.web_fail") if fallback else Msg("check.steam_cm.fail")
@@ -503,8 +703,8 @@ def check_steam_cm(ctx: Context) -> CheckResult:
 # --------------------------------------------------------------------------- #
 GC_VERSION_MAX_CHARS = 20  # Valve's version is a number; anything longer is not one
 CLIENT_READ_DEADLINE_S = 1.5  # the installed version takes milliseconds to read; longer means a stuck network mount
-# The hint's request starts after that read, so read + request stay within the old single request's HTTP_TIMEOUT_S;
-# the request is only a hint, so it gets half of it.
+# The hint's request starts after that read, so read + request stay within the check's own request (HTTP_TIMEOUT_S, or
+# HURRIED_DEADLINE_S); the request is only a hint, so it gets half of it.
 CLIENT_REQUEST_TIMEOUT_S = 4.0
 
 
@@ -573,7 +773,7 @@ def _ask(url: str, timeout: float = HTTP_TIMEOUT_S) -> tuple[Any, float] | HttpF
         return exc
 
 
-def _client_versions(installed: Callable[[], int | None]) -> tuple[int, int] | None:
+def _client_versions(installed: Callable[[], int | None], timeout: float) -> tuple[int, int] | None:
     """(the installed Dota's version, the oldest one Valve's GC accepts), or None when either is unknown.
 
     Valve is asked only once the local version is known: with no Dota to compare, the request would be needless. Any
@@ -583,7 +783,7 @@ def _client_versions(installed: Callable[[], int | None]) -> tuple[int, int] | N
         local = installed()
         if local is None:
             return None
-        answer = _ask(GC_CLIENT_URL, timeout=CLIENT_REQUEST_TIMEOUT_S)
+        answer = _ask(GC_CLIENT_URL, timeout=timeout)
         result = answer[0].get("result") if not isinstance(answer, HttpFailure) and isinstance(answer[0], dict) else None
         if not isinstance(result, dict) or result.get("success") is not True:
             return None
@@ -597,8 +797,9 @@ def _client_versions(installed: Callable[[], int | None]) -> tuple[int, int] | N
 def check_dota_gc(ctx: Context) -> CheckResult:
     # The two requests and the read of Steam's files run side by side: the run takes as long as the slowest.
     wait_for_installed = start_client_read()
-    answer, versions = parallel(lambda job: job(), [lambda: _ask(GC_VERSION_URL),
-                                                    lambda: _client_versions(wait_for_installed)])
+    hint_timeout = min(CLIENT_REQUEST_TIMEOUT_S, ctx.request_s - CLIENT_READ_DEADLINE_S)
+    answer, versions = parallel(lambda job: job(), [lambda: _ask(GC_VERSION_URL, timeout=ctx.request_s),
+                                                    lambda: _client_versions(wait_for_installed, hint_timeout)])
     if isinstance(answer, HttpFailure):
         if answer.status is not None and answer.status >= 500:
             return CheckResult("dota_gc", Status.FAIL, Msg("check.dota_gc.down", error=answer.message),
@@ -687,7 +888,7 @@ def measure_quality(pop: Pop, count: int = QUALITY_PINGS) -> Quality:
 
 def check_relays(ctx: Context) -> CheckResult:
     try:
-        cfg, _ = http_get_json(SDR_CONFIG_URL)
+        cfg, _ = http_get_json(SDR_CONFIG_URL, timeout=ctx.relay_list_s)
     except HttpFailure as exc:
         return CheckResult("relays", Status.SKIP, Msg("check.relays.list_failed", error=exc.message))
     pops = parse_sdr_pops(cfg)

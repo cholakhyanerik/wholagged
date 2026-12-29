@@ -18,8 +18,10 @@ A fix for a privately reported vulnerability also follows the last section: noth
 2. **Review.** For anything beyond a trivial change, run the `code-reviewer` subagent; also run
    `security-auditor` when networking, subprocess/ctypes, dependencies, workflows, packaging or web parts
    changed. Fix every `blocker`/`should-fix` (and every `critical`/`high`/`medium`) and re-verify.
-3. **TASKS.md.** Delete the finished card. Add cards for new work you discovered (small: `XS`/`S`, with
-   acceptance criteria). Re-order To Do by priority. Bugs you found were already fixed, not filed.
+3. **TASKS.md.** Every item of the epic is done: if one isn't, do it now rather than leave half an epic. Then delete the
+   epic. Put new work you discovered into the epic it belongs to; only a new part of the project gets an epic of its own
+   (goal, to do, done when; the format is in the file's header). Improve the other epics with what you learned and re-order
+   To Do by priority. Bugs you found were already fixed, not filed.
 4. **Version.** Bump with uv: `uv version --bump minor` for a new feature, `uv version --bump patch` for
    anything else (fix, docs, tooling, dependencies). Then set the same value in
    `src/wholagged/__init__.py` (`__version__`) and in `alias/dota-netcheck/pyproject.toml` (`version`, by
@@ -42,7 +44,7 @@ A fix for a privately reported vulnerability also follows the last section: noth
 8. **DECISIONS.md.** Log every decision you made on your own (date, decision, why).
 9. **Commit.** Stage explicit paths (`git add <files>`, never secrets; the guard hook scans the commit; the three rule
    files together).
-   Message: `WL-<id>: <imperative summary>` (or `fix: …` / `chore: …` / `docs: …` for work without a card),
+   Message: `WL-<id>: <imperative summary>` (or `fix: …` / `chore: …` / `docs: …` for work without an epic),
    a short body with the why, and the attribution trailer the harness specifies, if it does.
    Git has `core.autocrlf=true` here: "LF will be replaced by CRLF" warnings are harmless.
 10. **Push and tag.** `git push`. If it is rejected, `git pull --rebase` and push again. Never force-push.

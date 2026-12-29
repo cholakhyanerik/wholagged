@@ -84,6 +84,17 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
             Msg("verdict.dns.explanation"),
             [Msg("advice.dns_change"), Msg("advice.dns_flush"), Msg("advice.dns_vpn_adblock")],
         )
+    # The names resolve, but most login servers' only to local addresses: an ad-blocking DNS, a hosts file or a
+    # provider that blocks Steam by DNS does that. Changing the DNS helps against the first and the last, so it comes
+    # first. A Wi-Fi login page does it too, and its certificate gives it away: rule 3 names that one.
+    if flag("steam_cm", "local_dns") and not flag("steam_api", "cert_error"):
+        return Verdict(
+            Side.YOU,
+            Msg("verdict.dns.headline"),
+            Msg("verdict.dns.explanation_local"),
+            [Msg("advice.dns_change"), Msg("advice.dns_vpn_adblock"), Msg("advice.dns_hosts_file"),
+             Msg("advice.dns_flush")],
+        )
 
     # 3. HTTPS to Valve fails the certificate check: a PC-side problem, not the route.
     if flag("steam_api", "cert_error"):
@@ -136,7 +147,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
         headline, problem, advice = quality
         # 8a. The router warns too: the trouble starts on the first hop. A private one is most likely the home
         # network, but a cable straight from the provider can have a 10.x next hop too: the text says so. A VPN
-        # on a TAP adapter shows its own next hop here too (WL-109), hence its advice.
+        # on a TAP adapter shows its own next hop here too (WL-170), hence its advice.
         if router_uneven and private:
             return Verdict(
                 Side.YOU,

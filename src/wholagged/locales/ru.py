@@ -141,6 +141,10 @@ MESSAGES: dict[str, str] = {
     "verdict.dns.explanation": (
         "Интернет работает, но адреса Steam не определяются, поэтому Dota не может найти серверы Valve."
     ),
+    "verdict.dns.explanation_local": (
+        "Интернет работает, но твой DNS выдаёт для серверов Steam локальный адрес вместо настоящего, поэтому Steam не "
+        "может к ним подключиться. Обычно виноват блокировщик рекламы, изменённый файл hosts или DNS провайдера."
+    ),
     "verdict.cert.headline": "Проблема в проверке HTTPS-сертификатов",
     "verdict.cert.explanation": (
         "Интернет работает, но защищённое (HTTPS) соединение со Steam не устанавливается, "
@@ -300,6 +304,10 @@ MESSAGES: dict[str, str] = {
     "advice.dns_vpn_adblock": (
         "Отключи VPN или DNS с блокировкой рекламы (например, AdGuard, Pi-hole), если пользуешься ими"
     ),
+    "advice.dns_hosts_file": (
+        "Открой файл hosts (Windows: C:\\Windows\\System32\\drivers\\etc\\hosts) и удали строки с адресами Steam, "
+        "если они там есть"
+    ),
     "advice.cert_clock": (
         "Проверь время, дату и часовой пояс на компьютере: при неправильном времени сертификаты не принимаются"
     ),
@@ -441,6 +449,8 @@ MESSAGES: dict[str, str] = {
     "error.refused": "соединение отклонено",
     "error.reset": "соединение разорвано",
     "error.dns": "DNS не нашёл адрес",
+    "error.local_address": "DNS выдаёт локальный адрес",
+    "error.bad_address": "неправильный адрес, проверь настройки прокси",
     "error.ssl": "ошибка SSL",
     "error.too_big": "слишком большой ответ",
     "error.not_json": "ответ не в формате JSON",

@@ -129,6 +129,10 @@ MESSAGES: dict[str, str] = {
     "verdict.dns.explanation": (
         "Internet-ն աշխատում է, բայց Steam-ի հասցեները չեն լուծվում։ Dota-ն չի գտնում Valve-ի սերվերները։"
     ),
+    "verdict.dns.explanation_local": (
+        "Internet-ն աշխատում է, բայց DNS-ը Steam-ի սերվերների համար իրական հասցեի փոխարեն local հասցե է տալիս, ուստի "
+        "Steam-ը չի կարողանում դրանց միանալ։ Սովորաբար պատճառը ad-blocker-ն է, փոփոխված hosts ֆայլը կամ provider-ի DNS-ը։"
+    ),
     "verdict.cert.headline": "Խնդիրը HTTPS սերտիֆիկատների ստուգումն է",
     "verdict.cert.explanation": (
         "Internet-ն աշխատում է, բայց Steam-ի հետ անվտանգ (HTTPS) կապը չի հաստատվում, "
@@ -286,6 +290,10 @@ MESSAGES: dict[str, str] = {
     "advice.dns_change": "Փոխիր DNS-ը 1.1.1.1 և 8.8.8.8 (Windows → Network adapter → IPv4 → DNS)",
     "advice.dns_flush": "Cmd-ում գործարկիր՝ ipconfig /flushdns",
     "advice.dns_vpn_adblock": "Անջատիր VPN-ը կամ ad-blocker DNS-ը (օր.՝ AdGuard, Pi-hole), եթե ունես",
+    "advice.dns_hosts_file": (
+        "Բացիր hosts ֆայլը (Windows՝ C:\\Windows\\System32\\drivers\\etc\\hosts) և ջնջիր Steam-ի հասցեներով "
+        "տողերը, եթե կան"
+    ),
     "advice.cert_clock": (
         "Ստուգիր համակարգչի ժամը, ամսաթիվը և ժամային գոտին. սխալ ժամի դեպքում սերտիֆիկատները չեն ընդունվում"
     ),
@@ -420,6 +428,8 @@ MESSAGES: dict[str, str] = {
     "error.refused": "կապը մերժվեց",
     "error.reset": "կապը խզվեց",
     "error.dns": "DNS-ը չգտավ հասցեն",
+    "error.local_address": "DNS-ը local հասցե է տալիս",
+    "error.bad_address": "սխալ հասցե, ստուգիր proxy-ի կարգավորումները",
     "error.ssl": "SSL սխալ",
     "error.too_big": "պատասխանը չափազանց մեծ է",
     "error.not_json": "պատասխանը JSON չէ",

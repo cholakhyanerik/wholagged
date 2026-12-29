@@ -1,15 +1,18 @@
 # TASKS
 
-The task board for **wholagged**, kept like a Jira/Trello board. It is updated in every session
-([CLAUDE.md](CLAUDE.md) rule 5): a finished card is deleted (its history goes to
-[CHANGELOG.md](CHANGELOG.md)), new work is added as small cards, and the order of **To Do** is the
-priority order.
+The board for **wholagged**, kept like epics in Jira/Trello. It is updated and improved in every session
+([CLAUDE.md](CLAUDE.md) rule 5): a finished epic is deleted (its history goes to [CHANGELOG.md](CHANGELOG.md)), and the order
+of **To Do** is the priority order.
 
-**Card format:** `### WL-<id> · <title>`, then `type · priority · size · epic · depends on`, one line
-on why, and acceptance criteria.
-Types: `feature` `ux` `chore` `test` `ci` `docs` `security`. Priority: `P1` needed for v1.0, `P2`
-should be in v1.0, `P3` nice to have. Size: `XS` ≤ 30 min, `S` ≤ 2 h. Bigger cards are split before
-work starts. Bugs are never filed here: they are fixed in the session that finds them.
+**An epic is one large, complete part of the project**, never a small chore:
+- it holds everything that belongs to it: the goal, what to do, and when it is done;
+- it is sized to be finished completely in one session. A session takes one epic and does all of it, never half;
+- small new work joins the epic it belongs to. A new epic is added only for a new part of the project;
+- bugs are never filed here: they are fixed in the session that finds them.
+
+**Format:** `### WL-<id> · <title>`, then `priority · area · depends on · replaces` (the ids of the old small cards, which
+DECISIONS.md and CHANGELOG.md still name), then **Goal**, **To do** and **Done when**.
+Priority: `P1` 1.0 can't ship without it, `P2` should be in 1.0, `P3` nice to have.
 
 ## Milestone v1.0: wholagged 1.0 on the Microsoft Store
 
@@ -23,8 +26,6 @@ Definition of done:
 - CI runs on every code push (cheaply) and is green on Windows and Linux;
 - it is published on the **Microsoft Store** with an AM/RU/EN listing and a privacy policy page.
 
-Epics: `CI` · `BRAND` · `I18N` · `XPLAT` · `NET` · `GAMES` · `UX` · `STORE` · `QUALITY`
-
 ---
 
 ## In Progress
@@ -35,265 +36,138 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-166 · Check that 0.13.8 passed the Store's certification
-`chore` · `P2` · `XS` · STORE · depends on: Microsoft (submitted 2026-12-28; usually hours, up to 3 business days)
-WL-156 sent it by hand for the new runFullTrust justification. Until it is certified, `store.yml` can't send an app
-release, and a rejected submission blocks the next one until it is deleted in Partner Center.
-- [ ] the Store offers 0.13.8 (`displaycatalog` address in `.claude/rules/store.md`, `PackageFullName`)
-- [ ] still 0.13.1 after 2027-01-04: read the reason in Partner Center (the owner logs in) and act on it
+### WL-168 · CS2 and Deadlock next to Dota 2
+`P1` · games, window, terminal · depends on: — · replaces WL-60, WL-61, WL-62, WL-63
 
----
+**Goal.** A player of any of the three games picks theirs and gets a check, a verdict and advice about that game.
 
-## Backlog (v1.0)
+**To do**
+- [ ] a `Game` record (name, appid 570 / 730 / 1422450, relay list and GC addresses); Dota 2 stays the default
+- [ ] the relay list of the chosen game (`GetSDRConfig?appid=…`); the GC check, the installed-version hint and "What does
+      Dota show?" are SKIP or hidden for a game without a public GC endpoint, and blame nobody
+- [ ] a game selector in the window where the `DOTA 2` pill is now, and `--game dota2|cs2|deadlock` in the terminal
+- [ ] verdict and advice texts per game in three languages: game files, process names, launch options, regions
+- [ ] the report says which game was checked, with the old layout kept
 
-### WL-4 · Dependabot for GitHub Actions versions (monthly, grouped)
-`security` · `P2` · `XS` · CI · depends on: WL-1
-- [ ] `.github/dependabot.yml`: `github-actions` ecosystem, monthly, one grouped PR
-- [ ] its PRs fail CI until the new SHAs are on the allow-list (WL-5): the session that merges one updates
-      `ALLOWED_ACTIONS` and the setting first, after the `compare` check in `ci.md`
+**Done when**
+- [ ] scenarios for each game pass offline; one live run per game gives sensible relays
+- [ ] the READMEs, the Store listing (description, features, screenshots) and the privacy policy name the three games
 
-### WL-33 · Remember the chosen language
-`ux` · `P2` · `XS` · I18N · depends on: —
-- [ ] stored with `QSettings`; an explicit `--lang` wins over the stored value
-- [ ] the privacy policy (`web/public/`, three languages, new date) says the language is stored on the computer
-      only; redeploy the site
+### WL-169 · macOS and Linux as good as Windows
+`P1` · platforms · depends on: — · replaces WL-40, WL-41, WL-42, WL-43, WL-107
 
-### WL-108 · Translated `--help`
-`ux` · `P3` · `XS` · I18N · depends on: WL-31
-Now that there are real options, `wholagged --help` should list `--cli`, `--lang` and `--screen` instead of opening
-the window (WL-31 review).
-- [ ] `--help` / `-h` prints the options in the current language (`cli.help`) and exits 0; tests
+**Goal.** A player on macOS or Linux gets the same measurements and advice that fits their system.
 
-### WL-40 · Per-platform advice (Windows / macOS / Linux)
-`feature` · `P2` · `S` · XPLAT · depends on: WL-24
-- [ ] firewall, DNS-flush, adapter and process-name tips have macOS and Linux variants; tests per platform
-- [ ] the variant is chosen from `sys.platform` (like `advice.cert_macos_python`), which the Store screenshots'
-      texts pin to `win32` (`make_screenshots._run()`), so they stay the Windows app's on every runner
-- [ ] README known issue "Advice is Windows-specific" removed
+**To do**
+- [ ] native unprivileged ICMP (`SOCK_DGRAM` + `IPPROTO_ICMP`) with a timeout, instead of the `ping` command and its
+      output; the command stays as the fallback where the OS refuses (Linux `net.ipv4.ping_group_range`)
+- [ ] unit tests for the echo packet: build, checksum, parse, replies of someone else's ping
+- [ ] firewall, DNS-flush, hosts-file, adapter and process-name advice in macOS and Linux variants, chosen from `sys.platform` (the
+      Store screenshots pin it to `win32`, `make_screenshots._run()`)
+- [ ] macOS: the language from the system settings (`AppleLanguages`) when no `LANG` names one (an app started from Finder)
 
-### WL-107 · macOS: pick the language from the system settings, not only from `LANG`
-`feature` · `P2` · `XS` · XPLAT · depends on: —
-An app started outside a terminal (from Finder, or later as a `.app`) has no `LANG`, so `system_language()`
-gives English there. Terminal.app sets `LANG`, so `uvx wholagged` started from it is fine.
-- [ ] read the preferred languages (`AppleLanguages`: CoreFoundation via ctypes, or
-      `defaults read -g AppleLanguages` with a fixed argv and a timeout) when no POSIX variable names one;
-      unit tests with sample output
+**Done when**
+- [ ] tests for every platform's advice and language; the macOS and Linux CI jobs are green
+- [ ] the README's platform table is updated, and the known issues about `ping` and Windows-only advice are gone
 
-### WL-41 · Native unprivileged ICMP on Linux and macOS
-`feature` · `P2` · `S` · XPLAT · depends on: —
-No `ping` subprocess and no output parsing.
-- [ ] `SOCK_DGRAM` + `IPPROTO_ICMP` echo with timeout; falls back to the `ping` command when the OS
-      refuses (Linux `net.ipv4.ping_group_range`)
+### WL-170 · The home network named exactly
+`P2` · checks, verdict · depends on: — · replaces WL-54, WL-95, WL-109, WL-110, WL-111
 
-### WL-42 · Unit tests for the ICMP echo packet (build, checksum, parse)
-`test` · `P2` · `XS` · XPLAT · depends on: WL-41
+**Goal.** The verdict says "your Wi-Fi", "your cable or router", "your dial-up connection" or "your VPN" where today it has
+to list them all.
 
-### WL-43 · Update the platform table and known issues after XPLAT
-`docs` · `P2` · `XS` · XPLAT · depends on: WL-40, WL-41, WL-3
+**To do**
+- [ ] `data["wifi"]` from the default route's interface (Windows: `interface_type(luid) == 71`; Linux:
+      `/sys/class/net/<if>/wireless`; macOS where possible): the `home_network` verdict names the Wi-Fi, and its advice
+      starts with the cable test
+- [ ] `data["dial_up"]` when the winning default route is a dial-up link: no internet + `dial_up` is "the dial-up connection
+      or the provider behind it", and a true "no route" is "not connected"
+- [ ] a full-tunnel VPN on a TAP adapter (type 6) isn't taken for the router: `GetIfEntry2`, `HardwareInterface` false and
+      not Hyper-V's vEthernet
+- [ ] Windows ping: one ICMP handle per thread instead of one per ping, and a loopback test of the real `IcmpSendEcho` on
+      the Windows runner (a reply, a timeout, an unreachable address); a fake reply buffer if the runner blocks loopback ICMP
 
-### WL-109 · Skip TAP VPN adapters when finding the router on Windows
-`feature` · `P3` · `XS` · NET · depends on: —
-A full-tunnel VPN on a TAP adapter (interface type 6, like Ethernet) that replaces the default route with
-its own next hop is still taken for the router (WL-51 decision), so its tunnel is measured as "home network".
-- [ ] `GetIfEntry2` (`MIB_IF_ROW2`, checked against the live API once) for the best route's interface;
-      `HardwareInterface` false and not Hyper-V's vEthernet → fall back to the table like a WireGuard adapter
+**Done when**
+- [ ] sample routing tables for each case on all three systems; nothing raises, and old flags are unchanged
+- [ ] the README's verdict rules and the TAP known issue are updated in three languages
 
-### WL-110 · Tell Wi-Fi from a cable for the home network verdict
-`feature` · `P2` · `S` · NET · depends on: —
-A private next hop can be the provider's (a cable straight from the provider with `10.x` addresses), so the
-home network verdict (WL-52) also names "the provider's first hop". On Wi-Fi the first hop is always the home
-access point, so the verdict could say "your Wi-Fi" outright.
-- [ ] `data["wifi"]` from the default route's interface type (Windows: `interface_type(luid) == 71`;
-      Linux: `/sys/class/net/<if>/wireless`; macOS: later), never raising; tests with sample tables
-- [ ] `home_network` names the Wi-Fi when `wifi` is set, and its advice starts with the cable test
+### WL-171 · The window and the terminal finished for 1.0
+`P2` · window, terminal · depends on: — · replaces WL-33, WL-70, WL-71, WL-72, WL-74, WL-75, WL-86, WL-108, WL-112, WL-113
 
-### WL-111 · Tell "no route" from a dial-up link in the home network check
-`feature` · `P3` · `S` · NET · depends on: —
-`no_gateway` covers both a PC with no network and one that dials PPPoE / a modem / Windows' built-in VPN
-itself, so WL-52's no-internet verdict has to name every cause.
-- [ ] a new `data["dial_up"]` flag (old flags unchanged) when the winning default route is a dial-up link,
-      on Windows, Linux and macOS, never raising; tests with sample tables
-- [ ] no internet + `dial_up` → "the dial-up connection or the provider behind it is down"; a true "no
-      route" → "not connected (cable / Wi-Fi)"
+**Goal.** Everything a player expects from a finished program is there, and nothing in the window can get stuck.
 
-### WL-53 · Time the Steam CM connection without the DNS lookup
-`chore` · `P3` · `XS` · NET · depends on: —
-- [ ] resolve first, then time only `connect()`; same fallback over all addresses as today
+**To do**
+- [ ] the window remembers the chosen language (`QSettings`; `--lang` wins), and the privacy policy says it is stored on
+      the computer only (three languages, new date, site deployed)
+- [ ] keyboard: Enter starts or restarts the check, Ctrl+Shift+C copies the report, both named in tooltips; accessible names
+      for the check rows and the number tiles
+- [ ] elapsed seconds while checking; "Save report" to a text file
+- [ ] About dialog: version, license, GitHub and Sponsors links, the bundled open-source parts and the `licenses/` folder
+- [ ] a crash in `decide()` never leaves the window on "Running…": the rows stay, the main button works, the report is
+      copied without a verdict
+- [ ] terminal: `--help` / `-h` in the current language, `--version`, and `wholagged-cli.exe` started by a double click
+      waits for Enter (never in a terminal or with redirected output)
 
-### WL-54 · Reuse one ICMP handle per thread on Windows
-`chore` · `P3` · `XS` · NET · depends on: —
-- [ ] `IcmpCreateFile` once per worker thread instead of once per ping; same results
+**Done when**
+- [ ] window tests cover each item in three languages; the Store screenshots are made again
+- [ ] the READMEs list the options and shortcuts
 
-### WL-98 · Never follow a redirect out of HTTPS
-`security` · `P2` · `XS` · NET · depends on: —
-Found in the WL-23 audit: `urlopen`'s default opener follows a 3xx from Valve's https URL to `http://` or
-`ftp://`, after which anyone on the path controls the JSON.
-- [ ] one module-level opener whose redirect handler refuses any target that isn't `https` (the 3xx then
-      becomes `HttpFailure` with its status); https → https redirects still work
-- [ ] unit tests for the handler; TLS verification and timeouts unchanged
+### WL-172 · Fast and complete quality checks
+`P2` · tests, CI · depends on: — · replaces WL-4, WL-90, WL-91, WL-92, WL-97, WL-162
 
-### WL-99 · Total deadline for each HTTP request and DNS lookup
-`security` · `P2` · `S` · NET · depends on: —
-Found in the WL-23 audit: `timeout=` applies to each socket call, so a middlebox trickling a segment every
-few seconds keeps `resp.read()` going far past `HTTP_TIMEOUT_S`, and `getaddrinfo` has no timeout at all.
-- [ ] `http_get_json` reads in chunks against a monotonic deadline and raises `HttpFailure(error.timeout)`
-- [ ] DNS lookups (`_resolve`, `tcp_probe`) give up after a bounded time without blocking the run
-- [ ] the run stays within 10–20 s with a trickling fake server; offline tests
+**Goal.** Every check runs in seconds, on every system it should, and notices what is only checked by hand today.
 
-### WL-100 · Probe a Steam login server only at public addresses
-`security` · `P3` · `XS` · NET · depends on: WL-53
-Found in the WL-23 audit: `_host()` refuses `localhost` and numeric tricks, but a real DNS name can still
-resolve to 127.0.0.1 or a LAN address, where the Steam client's own ports would answer.
-- [ ] resolve each CM host once (with WL-53) and connect only to addresses that pass `_ipv4()`; a host with
-      none counts as unusable, like a malformed one
+**To do**
+- [ ] `uv run pytest -q` runs in parallel by itself, here and on CI (measured 2026-12-29: 1:56 in one process, 29 s in
+      eight, the same 5,504 tests); the Stop hook still stops at the first failure and shows it
+- [ ] the window tests run on the Linux runner too (`libegl1`, `libxkbcommon0`; the budget in `ci.md`)
+- [ ] a test that `README.hy.md` and `README.ru.md` keep the structure and the code blocks of `README.md`
+- [ ] type checking with `ty` in CI and the Stop hook; a decision on `ruff format`, carried out
+- [ ] Dependabot for GitHub Actions: monthly, one grouped PR; merging one updates `ALLOWED_ACTIONS` and the setting first
 
-### WL-60 · Game model: Dota 2, CS2, Deadlock
-`feature` · `P2` · `S` · GAMES · depends on: WL-11
-- [ ] a `Game` record (name, appid 570 / 730 / 1422450, SDR and GC URLs); Dota 2 stays the default
+**Done when**
+- [ ] CI is green on Windows, Linux and macOS, and each job is faster than before, measured
+- [ ] `tests.md`, `ci.md` and the test-engineer's brief describe it
 
-### WL-61 · Relay list and GC check for the selected game
-`feature` · `P2` · `S` · GAMES · depends on: WL-60
-- [ ] `GetSDRConfig?appid=<game>`; the GC check is SKIP for a game without a public GC endpoint
+### WL-173 · The guard closes its known gaps
+`P2` · tooling, security · depends on: — · replaces WL-114, WL-164, WL-165
 
-### WL-62 · Game selector in the window and `--game` in the CLI
-`ux` · `P2` · `S` · GAMES · depends on: WL-61
-- [ ] `--game dota2|cs2|deadlock`; a selector in the hero, where the `DOTA 2` pill is now
+**Goal.** Neither agent can run unreviewed npm code or damage Armenian and Russian text by accident.
 
-### WL-63 · Game-specific advice texts in three languages
-`feature` · `P2` · `S` · GAMES · depends on: WL-62, WL-29
-- [ ] "verify game files", process names and launch options per game
+**To do**
+- [ ] block `npx` and `npm i|install|ci|add|update` without `--ignore-scripts`, nested in other shells too (the website's
+      Wrangler runs with the owner's Cloudflare login)
+- [ ] block PowerShell writes to a text file in the repo (`Set-Content`, `Add-Content`, `Out-File`, `Tee-Object`, their
+      aliases, `[IO.File]::Write…`, `>`): 5.1 breaks non-ASCII text. Files outside the repo, `$null` and `2>&1` pass
+- [ ] one live run in Antigravity in a scratch clone on the cheapest model, if `agy usage` shows quota to spare: the session
+      check is seen, a force push is denied, an edit of AGENTS.md reaches the other two files, several `Edits` in one call
+      are judged
 
-### WL-70 · Keyboard shortcuts
-`ux` · `P2` · `XS` · UX · depends on: —
-- [ ] Enter starts / restarts the check, Ctrl+Shift+C copies the report; shown in button tooltips
+**Done when**
+- [ ] tests in both agents' formats; a replay of past commands shows no false block
+- [ ] `claude-tooling.md` is updated, and "Not seen live yet" in `antigravity.md` names only what is still unseen
 
-### WL-71 · Show elapsed seconds while checking
-`ux` · `P3` · `XS` · UX · depends on: —
+### WL-174 · The 1.0 release
+`P1` · Store, docs · depends on: WL-168, WL-169 (the other epics if they are done by then) · replaces WL-94, WL-122, WL-143
 
-### WL-72 · Accessible names for the check rows and the number tiles
-`ux` · `P2` · `XS` · UX · depends on: —
-The ring and the route have theirs (WL-142).
-- [ ] `setAccessibleName` / `setAccessibleDescription` so a screen reader reads each row's check, status and latency
-      together, and each tile's caption, value and status
+**Goal.** wholagged 1.0 is on the Microsoft Store and PyPI, looks finished, and is ready for other people's contributions.
 
-### WL-143 · The app icon in the window's new orange
-`ux` · `P3` · `S` · UX · depends on: —
-The design draws the icon's plate as the gradient `#ff7a4d` → `#e5482f`; the icon is still the older `#c8402e`, beside it
-in the top bar. It is one source for the window, the `.ico`, the Store's logos and the tile, so it changes everywhere at once.
-- [ ] `wholagged.svg` with the gradient, `make_icons.py` run, `test_icons.py`'s colour and pixel checks for a gradient
-- [ ] new Store screenshots; `submit.py` sends them and the new logos with that release
+**To do**
+- [ ] the app icon in the window's orange (gradient `#ff7a4d` → `#e5482f`) everywhere at once: `wholagged.svg`,
+      `make_icons.py`, `test_icons.py`, the Store's logos
+- [ ] a 16:9 hero image for the Store from the same icon, without text (`PromotionalArt16x9` in `submit.py`)
+- [ ] CONTRIBUTING.md: the rules (uv, tests, languages) and a CLA, so commercial licenses can still be sold; a checkbox in
+      the PR template
+- [ ] every point of the milestone's definition of done above checked in the released app, not only in the tests
 
-### WL-74 · "Save report" to a text file
-`ux` · `P2` · `XS` · UX · depends on: —
-
-### WL-75 · About dialog
-`ux` · `P2` · `XS` · UX · depends on: WL-10
-- [ ] version, license (noncommercial), GitHub and Sponsors links
-- [ ] names the bundled open-source parts (Qt, PySide6: LGPL v3; Python) and opens the package's `licenses/`
-      folder (beside the exe in the installed package; `make_msix.py`'s `LICENSES`)
-
-### WL-122 · Store hero image (16:9) from the icon source
-`ux` · `P3` · `XS` · STORE · depends on: —
-Partner Center recommends a 16:9 "super hero art" (1920 × 1080 PNG) for every app: the main image at the top of
-the listing on Windows 10. It must not hold the product's name or other text (Microsoft Learn, WL-119).
-- [ ] `make_icons.py` renders it from `packaging/icon/wholagged.svg` (one more line in `STORE_ART`, no text), into
-      `packaging/store/`; `test_icons.py`'s `ART` checks it
-- [ ] `submit.py` sends it: a line in `LOGOS` with the API's `PromotionalArt16x9`
-
-### WL-112 · Keep the terminal program's window open when it was double-clicked
-`ux` · `P3` · `XS` · STORE · depends on: —
-`wholagged-cli.exe` started from Explorer gets a console of its own, which closes the moment the verdict is
-printed.
-- [ ] when the console belongs to this process alone (`GetConsoleProcessList` returns 1), wait for Enter
-      after the verdict, with a translated prompt; never from a terminal or with redirected output
-
-### WL-86 · `--version` command-line option
-`feature` · `P3` · `XS` · STORE · depends on: —
-
-### WL-90 · Decide on `ruff format`
-`chore` · `P3` · `XS` · QUALITY · depends on: WL-1
-- [ ] either one reformat commit plus a format check in CI, or a logged decision not to
-
-### WL-91 · Type checking with `ty` (Astral)
-`chore` · `P3` · `S` · QUALITY · depends on: WL-1
-- [ ] `ty check` clean; added to CI and to the Stop hook
-
-### WL-162 · Run the tests in parallel
-`chore` · `P3` · `XS` · QUALITY · depends on: —
-The suite takes 36 to 50 s in one process, and the Stop hook and both CI jobs wait for all of it. Split into 26 pytest
-processes, eight at a time, it took 10 to 16 s here with the same totals (2026-12-23): the tests don't need each other.
-- [ ] `uv run pytest -q` runs in parallel by itself, here and on CI (`pytest-xdist` in the dev group, or less if pytest
-      can do it alone by then): the same number of tests, and faster on both CI systems, measured
-- [ ] the Stop hook still stops at the first failure and shows it; `tests.md` and the test-engineer's brief follow
-
-### WL-92 · Window tests on the Linux runner too
-`test` · `P2` · `XS` · QUALITY · depends on: —
-`tests/test_gui.py` builds the real window on Qt's offscreen platform, but skips off Windows: on `ubuntu-latest`
-Qt needs system libraries, and a Qt that can't load its platform may abort the process instead of raising.
-- [ ] `ci.yml` installs `libegl1` and `libxkbcommon0` on Linux (check the budget in `.claude/rules/ci.md`), and
-      `test_gui.py` drops its `win32` skip; it still skips cleanly where `import PySide6.QtWidgets` fails
-
-### WL-113 · The window never stays on "Running…" if the verdict crashes
-`chore` · `P3` · `XS` · QUALITY · depends on: —
-`run_checks()` turns a crashing check into a result, but `decide()` in `CheckWorker.run` has no such guard: an
-exception there would leave the main button disabled for good (WL-32 review; no known way to trigger it).
-- [ ] `all_done` always arrives (the answer button of WL-148 stays locked until it does, too): on an exception the rows
-      stay, the main button works again, *Copy report*
-      copies the results without a verdict (`build_report(results, None)` already supports it); a test
-
-### WL-95 · Test the Windows ctypes ping on the Windows runner
-`test` · `P2` · `XS` · QUALITY · depends on: —
-Found in WL-2: CI runs on Windows, but FakeNet replaces `icmp.ping`, so `_ping_windows` (`IcmpSendEcho`)
-is never executed by any test.
-- [ ] a Windows-only test (`skipif` elsewhere) loads `iphlpapi.dll` via `_load_iphlpapi()` and pings
-      `127.0.0.1` through `_ping_windows`, getting a number; loopback only, so the suite stays offline
-      (hosted runners block outbound ICMP). If loopback ICMP fails on the runner, check the reply parsing
-      with a fake reply buffer instead
-- [ ] a timeout or unreachable reply returns `None`, not an exception
-
-### WL-97 · Test that the translated READMEs keep the English structure
-`chore` · `P3` · `XS` · QUALITY · depends on: —
-README changes are mirrored by hand (the `translator` subagent); nothing catches a missed section or list.
-Found in WL-96.
-- [ ] a test compares `README.md` with `README.hy.md` and `README.ru.md`: the same
-      number of `##` / `###` headings, table rows, code blocks and links, and identical code blocks
-- [ ] passes on the current files
-
-### WL-114 · The guard stops npm and npx runs that could execute unreviewed code
-`security` · `P2` · `XS` · QUALITY · depends on: —
-Found in the WL-84 audit: the website's Wrangler runs with the owner's Cloudflare login, and `npx` falls back
-to a global, cached or `C:\node_modules` copy; npm install scripts run by default.
-- [ ] `guard.py` blocks `npx` (the rules use `node node_modules/wrangler/bin/wrangler.js`) and
-      `npm i|install|ci|add|update` without `--ignore-scripts`, also nested in `bash -c` / `powershell`; tests
-
-### WL-164 · The guard stops repo text written through PowerShell
-`chore` · `P2` · `S` · QUALITY · depends on: —
-Windows PowerShell 5.1 is Gemini's only shell here (WL-163). It reads a UTF-8 file as the ANSI code page, so
-`Get-Content … | Set-Content -Encoding utf8` or `>` makes two wrong letters of each Armenian or Russian one (measured,
-`python.md`). Today the rules forbid it, and only the tests notice it afterwards.
-- [ ] `guard.py` blocks `Set-Content`, `Add-Content`, `Out-File`, `Tee-Object` (their aliases too), `[IO.File]::Write…` and
-      `>` / `>>` in a PowerShell command whose target is a text file in the repo; files outside it, `$null` and `2>&1` pass
-- [ ] tests for both agents' formats; a replay of past PowerShell commands shows no false block
-
-### WL-165 · See the guard work once more in Antigravity itself
-`test` · `P2` · `XS` · QUALITY · depends on: —
-After WL-163's live checks the hook command got `--directory ..` and `|| sort guard-off.json`, and two reviews changed much of
-the adapter. The tests run both in `cmd` and `sh`, but Antigravity itself hasn't run them yet (`antigravity.md`, "Checking it
-live").
-- [ ] first `agy usage`: only with quota to spare; then one run in a scratch clone, on the cheapest model: the session check is
-      seen, `git push --force` is denied, an edit of AGENTS.md lands in the other two, several `Edits` in one call are judged
-- [ ] "Not seen live yet" in `antigravity.md` names only what is still unseen
-
-### WL-94 · CONTRIBUTING.md with a CLA
-`docs` · `P2` · `S` · QUALITY · depends on: —
-External contributions need a CLA so commercial licences can still be sold.
-- [ ] contribution rules (uv, tests, languages) and the CLA text; PR template checkbox
+**Done when**
+- [ ] 1.0.0 is on PyPI and certified in the Store, with new texts and screenshots in three languages
 
 ---
 
 ## Later (after v1.0)
 
-Epics that get split into cards when they are pulled into a milestone.
+Ideas that become epics when they are pulled into a milestone.
 
 - **PRO · Background monitoring (paid).** Ping and loss to relays and the router all day, local storage,
   graphs, and a PDF report for the provider.

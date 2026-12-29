@@ -49,7 +49,8 @@ description: "Languages, style and layout of the docs. Read before changing a RE
 - SECURITY.md: how to report a vulnerability privately, and what is in scope. The form's address in it and in the three
   READMEs is `REPORT_FORM` in `tests/test_docs.py`; its commands go through the READMEs' reviewed list. A new part
   players use (a server, an update feed) joins its scope in the same task.
-- TASKS.md: the card format is in its header.
+- TASKS.md: epics, each a complete part of the project done in one session (rule 5); the format is in its header.
+  Small new work goes into the epic it belongs to. A rules file that points at planned work names the epic's id.
 - DECISIONS.md: newest first; date, decision, why. Revisit by adding an entry, never by rewriting one.
 - The repo is public: no business strategy, revenue numbers or partner names. Only what the README
   roadmap says is public.

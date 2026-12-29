@@ -4,6 +4,32 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [0.14.0] - 2026-12-29
+
+### Added
+- When DNS gives a local address instead of the real one for most Steam login servers (an ad blocker, a changed hosts file
+  or a provider's DNS does that), the verdict names DNS and says what to do. Before, it pointed at a firewall or the
+  provider's route. (WL-167)
+
+### Changed
+- On a connection that stalls, a run usually ends in under half a minute. Each request to Valve and each DNS lookup now has
+  a limit for all of it, and once Steam's DNS or Valve stops answering, the later requests wait less. (WL-167)
+- The time shown for a login server is the connection alone, without the DNS lookup, and names are connected to over IPv4
+  only, like the DNS check and the pings. (WL-167)
+- For contributors: `TASKS.md` holds epics now, each a large, complete part of the project that one session finishes, in place
+  of many small cards. The 40 open cards became eight epics, and nothing was dropped. (WL-167)
+
+### Fixed
+- When the connection broke in the middle of Valve's answer, the verdict could blame Valve for a bad answer. It is a network
+  error now. (WL-167)
+- After you turned a proxy off, checking again in the same window still went through it. (WL-167)
+
+### Security
+- A redirect from HTTPS to `http://` or `ftp://` is never followed, so nobody on the way can put their own answer in place of
+  Valve's. (WL-167)
+- A login server's name that DNS leads to this computer or its own network is never connected to. (WL-167)
+- A mistyped proxy setting is never quoted in the report: it could hold the proxy's password. (WL-167)
+
 ## [0.13.9] - 2026-12-28
 
 ### Changed
@@ -1136,6 +1162,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[0.14.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.9...v0.14.0
 [0.13.9]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.8...v0.13.9
 [0.13.8]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.7...v0.13.8
 [0.13.7]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.6...v0.13.7

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import io
 import ipaddress
 import itertools
 import json
@@ -15,6 +16,7 @@ import tomllib
 import urllib.error
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -24,15 +26,20 @@ from wholagged.i18n import Msg
 
 
 def _raise(exc: BaseException):
-    def fake_urlopen(*args, **kwargs):
+    def fake_open(*args, **kwargs):
         raise exc
 
-    return fake_urlopen
+    return fake_open
+
+
+def _open_with(monkeypatch, fake_open) -> None:
+    """Every request gets what `fake_open` returns or raises: no test reaches the network."""
+    monkeypatch.setattr(checks, "_opener", lambda: SimpleNamespace(open=fake_open))
 
 
 def test_certificate_error_is_flagged(monkeypatch):
     cert_error = ssl.SSLCertVerificationError(1, "certificate verify failed")
-    monkeypatch.setattr(checks.urllib.request, "urlopen", _raise(urllib.error.URLError(cert_error)))
+    _open_with(monkeypatch, _raise(urllib.error.URLError(cert_error)))
     with pytest.raises(checks.HttpFailure) as info:
         checks.http_get_json("https://example.invalid/")
     assert info.value.cert_error
@@ -42,7 +49,7 @@ def test_certificate_error_is_flagged(monkeypatch):
 def _certificate_failure(monkeypatch, verify_message) -> checks.HttpFailure:
     cert_error = ssl.SSLCertVerificationError(1, "certificate verify failed")
     cert_error.verify_message = verify_message  # OpenSSL's reason, from whatever certificate was presented
-    monkeypatch.setattr(checks.urllib.request, "urlopen", _raise(urllib.error.URLError(cert_error)))
+    _open_with(monkeypatch, _raise(urllib.error.URLError(cert_error)))
     with pytest.raises(checks.HttpFailure) as info:
         checks.http_get_json("https://example.invalid/")
     return info.value
@@ -75,47 +82,33 @@ def test_certificate_reason_without_printable_text_still_flags_the_certificate(m
 def test_cut_off_handshake_is_not_a_certificate_error(monkeypatch):
     # A middlebox closing the connection mid-handshake can be the provider: no "your PC" verdict.
     eof = ssl.SSLEOFError(8, "EOF occurred in violation of protocol")
-    monkeypatch.setattr(checks.urllib.request, "urlopen", _raise(urllib.error.URLError(eof)))
+    _open_with(monkeypatch, _raise(urllib.error.URLError(eof)))
     with pytest.raises(checks.HttpFailure) as info:
         checks.http_get_json("https://example.invalid/")
     assert info.value.cert_error is None
 
 
 def test_broken_body_becomes_an_http_failure(monkeypatch):
-    monkeypatch.setattr(checks.urllib.request, "urlopen", _raise(http.client.IncompleteRead(b"")))
+    _open_with(monkeypatch, _raise(http.client.IncompleteRead(b"")))
     with pytest.raises(checks.HttpFailure):
         checks.http_get_json("https://example.invalid/")
 
 
 def test_oversized_answer_is_refused(monkeypatch):
-    class Big:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-        def read(self, n):
-            return b"x" * n
-
-    monkeypatch.setattr(checks.urllib.request, "urlopen", lambda *a, **k: Big())
+    _open_with(monkeypatch, _answer(lambda n: b"x" * n))
     with pytest.raises(checks.HttpFailure) as info:
         checks.http_get_json("https://example.invalid/")
     assert info.value.status == 200
 
 
 def _answer(body: Callable[[int], bytes]):
-    """A fake `urlopen` whose response body is `body(n)` for `read(n)`."""
+    """A fake `open` whose response body is `body(n)`, `n` being the most the caller may ask for."""
 
-    class Response:
-        def __enter__(self):
-            return self
+    class Response(io.BytesIO):
+        length = None  # no Content-Length to compare with
 
-        def __exit__(self, *exc):
-            return False
-
-        def read(self, n):
-            return body(n)
+        def __init__(self):
+            super().__init__(body(checks.MAX_BODY_BYTES + 1))
 
     return lambda *a, **k: Response()
 
@@ -141,7 +134,7 @@ def test_deep_json_raises_recursion_error_in_the_parser():
     ids=["too-big", "not-json", "too-deep", "too-deep-objects"],
 )
 def test_bad_answer_keeps_its_reason_as_a_msg(monkeypatch, body, key):
-    monkeypatch.setattr(checks.urllib.request, "urlopen", _answer(body))
+    _open_with(monkeypatch, _answer(body))
     with pytest.raises(checks.HttpFailure) as info:
         checks.http_get_json("https://example.invalid/")
     message = info.value.message
@@ -165,7 +158,7 @@ def test_bad_answer_keeps_its_reason_as_a_msg(monkeypatch, body, key):
     ids=["timeout", "dns", "refused", "certificate", "handshake-cut", "reset"],
 )
 def test_network_failure_keeps_the_error_word_as_a_msg(monkeypatch, raised, key):
-    monkeypatch.setattr(checks.urllib.request, "urlopen", _raise(raised))
+    _open_with(monkeypatch, _raise(raised))
     with pytest.raises(checks.HttpFailure) as info:
         checks.http_get_json("https://example.invalid/")
     assert isinstance(info.value.message, Msg)
@@ -175,7 +168,7 @@ def test_network_failure_keeps_the_error_word_as_a_msg(monkeypatch, raised, key)
 
 def test_http_error_message_is_the_status_code(monkeypatch):
     error = urllib.error.HTTPError("https://example.invalid/", 503, "Service Unavailable", None, None)
-    monkeypatch.setattr(checks.urllib.request, "urlopen", _raise(error))
+    _open_with(monkeypatch, _raise(error))
     with pytest.raises(checks.HttpFailure) as info:
         checks.http_get_json("https://example.invalid/")
     assert info.value.message == "HTTP 503"
@@ -184,7 +177,7 @@ def test_http_error_message_is_the_status_code(monkeypatch):
 
 
 def test_plain_network_error_is_not_tls(monkeypatch):
-    monkeypatch.setattr(checks.urllib.request, "urlopen", _raise(urllib.error.URLError(TimeoutError())))
+    _open_with(monkeypatch, _raise(urllib.error.URLError(TimeoutError())))
     with pytest.raises(checks.HttpFailure) as info:
         checks.http_get_json("https://example.invalid/")
     assert info.value.cert_error is None

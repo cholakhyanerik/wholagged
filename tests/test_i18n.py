@@ -24,7 +24,7 @@ from wholagged import checks, i18n, locales, models, report, verdict
 from wholagged.i18n import Msg, render, t
 from wholagged.models import Side, Status
 
-from fakes import FakeNet
+from fakes import CM_LIST, FakeNet
 
 ARMENIAN = re.compile(r"[Ա-և]")
 CYRILLIC = re.compile(r"[Ѐ-ӿ]")
@@ -1675,6 +1675,7 @@ RUN_EN = {
     "error.refused": "connection refused",
     "error.reset": "connection reset",
     "error.dns": "name not found",
+    "error.local_address": "the name leads to a local address",
     "error.ssl": "TLS error",
     "error.too_big": "answer too big",
     "error.not_json": "answer is not JSON",
@@ -1683,6 +1684,7 @@ RUN_EN = {
     "verdict.no_internet.explanation": "Your PC can't reach any outside server, not just Valve's.",
     "verdict.dns.headline": "It's DNS",
     "verdict.dns.explanation": "The internet works, but Steam's names don't resolve, so Dota can't find Valve's servers.",
+    "verdict.dns.explanation_local": "The internet works, but DNS leads Steam's servers into your own network.",
     "verdict.cert.headline": "HTTPS certificate checks fail",
     "verdict.cert.explanation": "The internet works, but the certificate check stops a secure (HTTPS) connection to Steam.",
     "verdict.valve.headline": "Most likely it's Valve's side",
@@ -1738,6 +1740,7 @@ RUN_EN = {
     "advice.dns_change": "Change DNS to 1.1.1.1 and 8.8.8.8",
     "advice.dns_flush": "In cmd, run: ipconfig /flushdns",
     "advice.dns_vpn_adblock": "Turn off a VPN or an ad-blocking DNS (AdGuard, Pi-hole)",
+    "advice.dns_hosts_file": "Remove Steam's lines from the hosts file",
     "advice.cert_clock": "Check the PC's time, date and time zone",
     "advice.cert_antivirus": "Turn off the antivirus's HTTPS scanning for a moment and check again",
     "advice.cert_captive_portal": "On hotel or café Wi-Fi, open a browser and sign in on the network's page",
@@ -2300,6 +2303,7 @@ def test_every_result_title_is_shown_again_in_the_new_language(net, monkeypatch)
         (_set("tcp_ok", False), "steam_cm", "error.timeout"),
         (_set("refused_hosts", {"ext1-fra1.steamserver.net"}), "steam_cm", "error.refused"),
         (_set("unresolved", {"ext1-sto1.steamserver.net"}), "steam_cm", "error.dns"),
+        (_set("local_hosts", {"ext1-sto1.steamserver.net"}), "steam_cm", "error.local_address"),
         (_set("tcp_ok", False), "dota_gc", "error.timeout"),
         (_set("tcp_ok", False), "relays", "error.timeout"),
     ],
@@ -2313,6 +2317,7 @@ def test_every_result_title_is_shown_again_in_the_new_language(net, monkeypatch)
         "cm-fallback-timeout",
         "cm-refused",
         "cm-name",
+        "cm-local-address",
         "gc-timeout",
         "relay-list-timeout",
     ],
@@ -2511,6 +2516,21 @@ VERDICT_CASES = {
             "In cmd, run: ipconfig /flushdns",
             "Turn off a VPN or an ad-blocking DNS (AdGuard, Pi-hole)",
         ],
+    ),
+    "dns-leads-home": VerdictCase(
+        _set("local_hosts", {host for host, _, _ in checks.pick_cm_targets(CM_LIST["response"]["serverlist"])}),
+        Side.YOU,
+        "dns",
+        ["advice.dns_change", "advice.dns_vpn_adblock", "advice.dns_hosts_file", "advice.dns_flush"],
+        [
+            "It's DNS",
+            "The internet works, but DNS leads Steam's servers into your own network.",
+            RUN_EN["advice.dns_change"],
+            RUN_EN["advice.dns_vpn_adblock"],
+            RUN_EN["advice.dns_hosts_file"],
+            RUN_EN["advice.dns_flush"],
+        ],
+        explanation="explanation_local",
     ),
     "bad-certificate": VerdictCase(_set("cert_ok", False), Side.YOU, "cert", CERT_ADVICE, CERT_EN),
     "bad-certificate-on-macos": VerdictCase(

@@ -59,7 +59,7 @@ the style sheet `STYLE` and `QPainter` (no QtSvg, no image files but the app ico
 - Text: `TEXT` `#f2efec` (explanation at 85 %, advice at 93 %), `TEXT2` `#a9aeb7` (summaries, captions), `TEXT3`
   `#6f7580` (latencies, "—", Details, disabled).
 - Accent `#f0603c`; main buttons and the chosen language are a gradient `#ff7a4d` → `#e5482f`; `ACCENT_TEXT` `#ff8a65`
-  for advice numbers and the keyboard focus; `RUNNING` `#5ab0ff`. The app icon keeps its own `#c8402e` (WL-143).
+  for advice numbers and the keyboard focus; `RUNNING` `#5ab0ff`. The app icon keeps its own `#c8402e` (WL-174).
 - Status: OK `#3fc56b`, WARN `#f2b33d`, FAIL `#ff5a5f`, SKIP `#8a909b`.
   Side: you `#ff5a5f`, provider, your outdated Dota (`client`), only the router warning (`router`) and unclear `#f2b33d`,
   Valve `#b48cff`, PC / fine `#3fc56b`.
@@ -96,7 +96,7 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 - `Backdrop`: the background, drawn once per size into a pixmap; `resizeEvent` drops it, a screen with another scale too.
 - `TopBar`: icon 26, name, version pill, then the languages as one segmented control (36 high, buttons 28).
 - `HeroCard`: glass at 3 % with wine 38 % from the top left (135°) and accent 20 % behind the ring; pill `DOTA 2` (the
-  game selector's future place, WL-62), question (at most 480 wide), the answer row, main button, `status_lbl` (blue
+  game selector's future place, WL-168), question (at most 480 wide), the answer row, main button, `status_lbl` (blue
   during a run). Minimum height 276: the Armenian question takes three lines.
   - The answer row (WL-148): a muted, wrapping title (`gui.screen.title`) and a 36 high `ghost` button that shows the
     chosen answer with a `down` arrow icon; a click pops a `QMenu` of the four answers (`SCREENS`, checkable, exclusive)
@@ -185,7 +185,7 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 - Problem details open automatically.
 - The verdict comes first and stays in sight.
 - Every piece of advice is something the user can do now.
-- Larger UX ideas become `ux` cards in TASKS.md (rule 15).
+- Larger UX ideas go into the window's epic in TASKS.md (rule 15; WL-171 until 1.0).
 
 ## Headless smoke test
 `QT_QPA_PLATFORM=offscreen uv run python -c "from PySide6.QtWidgets import QApplication; from wholagged.gui import MainWindow; app = QApplication([]); w = MainWindow(); w.show(); app.processEvents(); print('gui ok')"`

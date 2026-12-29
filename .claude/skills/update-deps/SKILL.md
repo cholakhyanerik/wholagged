@@ -17,8 +17,8 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
    `uv sync`, then update the Python badge and text in `README.md`, `README.hy.md`, `README.ru.md`,
    and the Python version in `.github/workflows/*` if it is set there. ruff takes its target version from
    `requires-python`, so nothing else to change there.
-4. If not supported yet: keep the current pin, log it in `DECISIONS.md`, and add a `TASKS.md` card
-   "Move to Python X.Y when <package> supports it".
+4. If not supported yet: keep the current pin, log it in `DECISIONS.md`, and add
+   "move to Python X.Y when <package> supports it" to the epic in `TASKS.md` it fits best.
 
 ## 2. Packages (rule 2)
 1. `uv tree --outdated --depth 1 --all-groups` lists what is behind (the `build` group too: PyInstaller).

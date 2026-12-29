@@ -1167,6 +1167,7 @@ def test_no_internet_with_a_silent_or_lossy_router_is_still_your_internet(net, k
 
 EARLIER_RULES = {
     "dns": (lambda net: setattr(net, "dns", False), Side.YOU, "dns"),
+    "login-servers-lead-home": (lambda net: setattr(net, "local_hosts", set(CM_HOSTS)), Side.YOU, "dns"),
     "certificate": (lambda net: setattr(net, "cert_ok", False), Side.YOU, "cert"),
     "valve-503": (lambda net: net.http.update({checks.CM_LIST_URL: 503}), Side.VALVE, "valve"),
     "valve-unreachable": (lambda net: setattr(net, "tcp_ok", False), Side.UNCLEAR, "unreachable"),
@@ -2014,6 +2015,7 @@ EVIDENCE = {  # what the checks found, whatever the player says Dota shows: ever
     "provider-down (1b)": lambda net: _turn(net, {"internet": False}),
     "no-internet-router-silent (1c)": lambda net: _turn(net, {"internet": False, "router_ok": False}),
     "dns (2)": lambda net: _turn(net, {"dns": False}),
+    "dns-leads-home (2)": lambda net: _turn(net, {"local_hosts": set(CM_HOSTS)}),
     "certificate (3)": lambda net: _turn(net, {"cert_ok": False}),
     "valve-503 (4)": lambda net: net.http.update({checks.CM_LIST_URL: 503}),
     "gc-down (4)": lambda net: net.http.update({checks.GC_VERSION_URL: {"result": {"success": False}}}),

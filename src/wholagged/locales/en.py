@@ -135,6 +135,10 @@ MESSAGES: dict[str, str] = {
     "verdict.dns.explanation": (
         "The internet works, but Steam's addresses don't resolve, so Dota can't find Valve's servers."
     ),
+    "verdict.dns.explanation_local": (
+        "The internet works, but for Steam's servers your DNS gives a local address instead of the real one, so Steam "
+        "can't reach them. Usually it's an ad blocker, a changed hosts file or your provider's DNS."
+    ),
     "verdict.cert.headline": "The problem is the HTTPS certificate check",
     "verdict.cert.explanation": (
         "The internet works, but a secure (HTTPS) connection to Steam can't be set up "
@@ -288,6 +292,10 @@ MESSAGES: dict[str, str] = {
     "advice.dns_change": "Change your DNS to 1.1.1.1 and 8.8.8.8 (Windows → Network adapter → IPv4 → DNS)",
     "advice.dns_flush": "In cmd, run: ipconfig /flushdns",
     "advice.dns_vpn_adblock": "If you use a VPN or an ad-blocking DNS (like AdGuard or Pi-hole), turn it off",
+    "advice.dns_hosts_file": (
+        "Open the hosts file (Windows: C:\\Windows\\System32\\drivers\\etc\\hosts) and remove any lines with Steam's "
+        "addresses"
+    ),
     "advice.cert_clock": (
         "Check your computer's time, date and time zone: with the wrong time, certificates are rejected"
     ),
@@ -421,6 +429,8 @@ MESSAGES: dict[str, str] = {
     "error.refused": "connection refused",
     "error.reset": "connection reset",
     "error.dns": "DNS lookup failed",
+    "error.local_address": "DNS gives a local address",
+    "error.bad_address": "malformed address, check your proxy settings",
     "error.ssl": "SSL error",
     "error.too_big": "response too large",
     "error.not_json": "response isn't JSON",

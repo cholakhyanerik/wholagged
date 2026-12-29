@@ -17,7 +17,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 
 ## Checks (`checks.py`, `icmp.py`)
 - Standard library only, so `--cli` runs without Qt.
-- Every socket, HTTP and ping call has a timeout (`TCP_TIMEOUT_S`, `HTTP_TIMEOUT_S`, `icmp.DEFAULT_TIMEOUT_MS`).
+- Every socket, HTTP and ping call has a timeout (`TCP_TIMEOUT_S`, `HTTP_TIMEOUT_S`, `icmp.DEFAULT_TIMEOUT_MS`), and
+  every step a deadline (Deadlines, below).
 - Fan out with `checks.parallel()`; its worker count is the bound.
 - A check is `check_x(ctx: Context) -> CheckResult(key, status, summary, details, latency_ms, data)`.
   Checks share data through `Context`.
@@ -26,6 +27,25 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - `run_checks()` skips everything after a failed internet check and turns a crashing check into `SKIP`.
   Still handle expected failures inside the check.
 - The whole run stays within about 10–20 s.
+
+## Deadlines (WL-167)
+- A socket timeout covers one call: an answer that trickles in renews it with every read, and `getaddrinfo()` has none.
+  So each step has a total: `HTTP_TIMEOUT_S` (8 s) for a whole request (DNS, connection, headers, body; `_ShortConnect` gives each address 3 s of it, so a silent
+  first one leaves time for the second: `api.steampowered.com` has two), `DNS_DEADLINE_S`
+  (6 s: Linux asks its second DNS server only after 5) for a lookup, `CONNECT_DEADLINE_S` (4.5 s) for all of a server's
+  addresses.
+- `_within(seconds, work)` runs what can't be stopped in a daemon thread and gives up waiting. The thread lives on, so
+  `work` should end by itself soon after: the OS's resolver does, and `_download()` reads with `read1()` (one socket read
+  at a time) and watches the same deadline. Never `resp.read(n)`: it waits for all `n` bytes. What someone keeps busy
+  anyway is capped: past `MAX_BOUNDED_CALLS` live ones a new call is a timeout at once.
+- Shorter waits (`HURRIED_DEADLINE_S`, 3 s) after a timeout, only where they can't change who is blamed: `ctx.lookup_s`,
+  `ctx.request_s`, `ctx.relay_list_s`. `dns_stalled` (a Steam name's lookup; google.com alone doesn't count) shortens all
+  three, since rule 2 has the verdict then; `steam_api_stalled` only the relay list, since a rule before the relays' has it.
+  A silent GC shortens nothing: without the relay list a lossy line would read "your network is fine".
+- So a stalling run usually ends in under half a minute (`test_stalling_steps_add_up_to_less_than_half_a_minute`; a new step
+  that waits for the network joins that sum). It is no bound: steps that all end just within their limits add up to about a
+  minute.
+- Measured 2026-12-29: 5 to 6 s on a working network, 20.1 s with Valve's answers at one byte per 0.5 s.
 
 ## The router address (`gateway.py`)
 - `default_gateway()` returns the default route's next hop as a strict IPv4 string, or None. It only reads
@@ -98,7 +118,7 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - 10 pings (`GATEWAY_PINGS`) with a 500 ms timeout. `ping_series()` stops after 3 silent first pings
   (`give_up_after`) and starts none after 2.5 s (`deadline_s`): a lossy link waits out a timeout per lost
   reply. About 1 s on a normal router; on Windows 1.7 s on a silent one and 3 s at most (Linux rounds the
-  timeout up to 1 s, so up to about 5 s there until WL-41).
+  timeout up to 1 s, so up to about 5 s there until WL-169).
 - Its own `try` around the pings: through `run_checks()` a crash would show `str(exc)`, which can carry the
   hidden address (`subprocess.TimeoutExpired` holds the argv). It shows only the exception's type.
 - No gateway → SKIP `no_gateway`; no answer → SKIP `no_reply`. Neither blames anyone.
@@ -124,8 +144,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   - Side by side in `check_dota_gc()`: the read of Steam's files (its own thread, started first), the
     `GetServerVersion` request, and `_client_versions()`, which waits for the read and then asks `GetClientVersion`: the
     check takes as long as the slowest, not their sum. Valve is asked only when the local version was read (no Dota, no
-    request), with `HTTP_TIMEOUT_S - CLIENT_READ_DEADLINE_S` as its timeout, so the pair never outlasts the old single
-    request's 8 s. A thread the OS can't start gives no answer too.
+    request), with 4 s at most (`CLIENT_REQUEST_TIMEOUT_S`, less in a hurried run), so the read and the request together
+    never outlast the check's own request. A thread the OS can't start gives no answer too.
   - Any failure of the second request, or an odd answer (`success` not true, `min_allowed_version` not a positive
     number of at most 9 digits like `ClientVersion`), is None: nothing is claimed. A GC that doesn't answer
     (`gc_down`, `unknown`) returns before the comparison.
@@ -140,6 +160,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 
 ## Blame carefully
 - Only evidence that points one way may decide the side.
+- An answer cut off in the middle is the network's fault: `_download()` compares it with `Content-Length` and raises
+  `IncompleteRead` (`error.reset`). `http.client` gives the half as if it were whole, and as "not JSON" it blamed Valve.
 - Example: `cert_error` is set only for a rejected certificate (`ssl.SSLCertVerificationError`), not for
   any TLS error: a handshake cut off by a middlebox can be the provider.
 
@@ -180,6 +202,10 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - A new `Side` needs `side.<side>` and `side.<side>.chip` in all three catalogues (`report.SIDE_KEYS`), a colour in
   `gui.SIDE_COLORS`, a `gui.HIGHLIGHTS` entry unless it points nowhere, and its case in `test_gui.py`'s `LIT`.
 
+- Rule 2 has a second half: `steam_cm`'s `local_dns` (fewer than half of the login servers answer, or none of the web
+  servers, and every other name leads only to local addresses) is DNS too
+  (`verdict.dns.explanation_local`; it names the provider's DNS too, as some block with a local address), unless `cert_error` says it is a Wi-Fi login page (rule 3).
+
 ### The router in the verdict
 - The router decides only where the trouble starts. A SKIP router (no reply, a crash) or a missing row leaves
   every verdict as it was. One exception: `no_gateway` with no internet is "not connected" (the side, YOU,
@@ -191,11 +217,11 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   a 10 % chance). Anything else (one lost reply of 10, a smaller loss) → the old verdict: 10 pings can hide a
   few percent of Wi-Fi loss.
 - `no_gateway` is also a PC that dials PPPoE / a modem / a built-in VPN itself: its no-internet verdict
-  names every cause, never "not connected" alone (WL-111 would tell them apart).
+  names every cause, never "not connected" alone (WL-170 would tell them apart).
 - Every ISP verdict past the first hop names a VPN too (the router is found under a WireGuard tunnel), and
   `first_hop` / `past_router` start with closing downloads (a full line looks the same).
 - "Home network" is said only for a private next hop, and still names the provider's first hop: a cable
-  straight from the provider can have a `10.x` next hop. Telling Wi-Fi from a cable would firm it up (WL-110).
+  straight from the provider can have a `10.x` next hop. Telling Wi-Fi from a cable would firm it up (WL-170).
 - The relays' explanation (with its numbers) goes into the new one as the nested `problem` param.
 - Only the router warns → rule 11, `Side.ROUTER` (WL-158; routers often answer ping last, and nothing past it showed
   a problem), with its own headline, chip and report line so a yellow row never sits under "the network is fine";
@@ -220,7 +246,18 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
     more than `MAX_POPS` relay sites as a bad answer instead of cutting the list.
   - Parse numbers with `isascii() and isdigit()`: `"²".isdigit()` is true, but `int("²")` raises.
   - `json.loads` raises `RecursionError` (not `ValueError`) for deep nesting: catch both.
-- Open hardening: no https → http redirects (WL-98), total deadlines (WL-99), public CM addresses (WL-100).
+- Requests go through `_opener()` only: its redirect handler refuses anything but https, so a 3xx to `http://` or `ftp://`
+  stays an answer with that status. `urllib.request.urlopen` would follow it. An allowed redirect's own body is closed
+  unread, as urllib would read all of it. A new opener per request (about 20 ms) sees a proxy turned off meanwhile.
+- `BadAddressError` (`InvalidURL`, `ValueError`: a mistyped proxy, a malformed redirect) skips the check, and never shows
+  the error's own text: it quotes the proxy setting, password included.
+- `tcp_probe()` connects to a name only at addresses that aren't local (`_is_local()`: 127.0.0.0/16, 0.0.0.0/8, link-local,
+  multicast, reserved, the home router's /24 from `ctx.router`), or it gives `error.local_address`: the Steam client's own
+  ports would answer there.
+  - Not "public only": VPN and proxy programs answer DNS with stand-in addresses and carry the connection (Clash, sing-box:
+    198.18.0.0/15; 100.64.0.0/10; AntiZapret: 10.224.0.0/15; Proxifier: 127.8.x.x). Refusing those would blame the DNS of
+    everyone who uses one, so a private address counts as local only beside the router.
+  - IPv4 only, like the DNS check and the pings; `ms` is the connection's time, without the lookup.
 - No `shell=True`; `subprocess` gets a fixed argv.
 - System DLLs load from System32 only: `ctypes.WinDLL("iphlpapi.dll", winmode=icmp.LOAD_LIBRARY_SEARCH_SYSTEM32)`.
   The default search starts in the app's own folder, where a frozen exe run from Downloads would pick up a

@@ -163,7 +163,7 @@ description: "The Microsoft Store: the listing's fields and limits, how a releas
   - Files of a removed scenario are deleted only after all of a listing's shots worked, so a stopped run leaves
     the old ones in place.
   - The run pins `sys.platform` to `win32` (`_run()`): the Store's screenshots are the Windows app, and the test
-    runs on the Linux runner too. Per-platform advice must read `sys.platform` for the pin to hold (WL-40). A
+    runs on the Linux runner too. Per-platform advice must read `sys.platform` for the pin to hold (WL-169). A
     module first imported inside the run that reads the platform at import would stay set up for Windows in that
     test process: import such modules at the top.
   - The `.txt` files are written with LF; git checks them out with CRLF on Windows (`core.autocrlf`), so the test

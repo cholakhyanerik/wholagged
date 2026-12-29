@@ -7,10 +7,11 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 
 # Tests
 
-- Offline only; the whole suite runs in under a minute. Never touch the real network.
+- Offline only: never touch the real network. The whole suite takes 1–2 minutes in one process and under 30 s split into
+  eight (the tests don't need each other; WL-172 makes that the default).
 - `tests/fakes.py::FakeNet` replaces `tcp_probe`, `_resolve`, `http_get_json`, `icmp.ping` and `time.sleep`.
-- Each `FakeNet` attribute is a knob that breaks one thing: `internet`, `dns`, `unresolved` and
-  `refused_hosts` (sets of names), `tcp_ok`, `cert_ok`, `relays_ok`, `control_ok`, `loss_every`,
+- Each `FakeNet` attribute is a knob that breaks one thing: `internet`, `dns`, `unresolved`, `slow_dns` (their lookup runs
+  out of time), `local_hosts` (DNS gives only a local address) and `refused_hosts` (sets of names), `tcp_ok`, `cert_ok`, `relays_ok`, `control_ok`, `loss_every`,
   `relay_extra_ms`, `relay_jitter_ms` (every 2nd relay ping slower), `http[url]` (a JSON answer, an int
   HTTP status, or an exception raised as is to crash a check). Add a knob instead of patching ad hoc.
 - The router: `gateway` (the address `default_gateway()` gives, `ROUTER` = `192.168.1.1`; None for no
@@ -44,12 +45,19 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 - Fake relays sit at public `155.133.226.N`: `_ipv4` refuses private, loopback and other non-global
   addresses, so a `10.x` relay would be dropped as unusable.
 - FakeNet's error words come from `checks.short_error()`, so they are `i18n.Msg` like the real ones.
+- `slow_http[url]` is how long an answer takes (past the request's timeout it is a timeout). `net.timeouts[url]` and
+  `net.lookup_limits` record how long each request and each probed name's lookup could take.
 - Each verdict branch has a scenario in `test_scenarios.py`.
 - Helpers are tested in `test_parsing.py` and `test_net_helpers.py`; the router address in `test_gateway.py`
   (sample routing tables, the ctypes struct layouts, and a fake `iphlpapi` whose
   `InitializeIpInterfaceEntry` sets the real defaults; four Windows-only tests read the real tables). The
   fake DLL reads `byref(x)._obj`, a private ctypes attribute: if a Python upgrade breaks it, fix the fake,
   not `gateway.py`. The DLL-load tests replace `ctypes.WinDLL` (`raising=False`: Linux has none).
+- `test_net_limits.py` tests what bounds and guards the network code (WL-167). Its `web` fixture gives canned bytes to
+  http.client's own response reader behind urllib's handlers, so redirects, framing and cut answers are the real ones;
+  `_Trickle` sends one byte at a time; `dns` replaces `getaddrinfo` and `create_connection`. A test that fakes a whole
+  request sets `checks._opener` (`_open_with()` in `test_net_helpers.py`): replacing `urlopen` does nothing, and the
+  request would go to the real network.
 - `test_dota_install.py` builds sample Steam folders in `tmp_path` (`_libraries()`, `_dota()`) and always passes
   `client_version()` its `roots`, never reading the real Steam. `_spy_on_files()` records every `os.stat` / `os.open`
   of the module, so a test shows a network path was never touched (after every call); `_local_mounts` is replaced to
@@ -70,7 +78,7 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   the focus, the cached background and the dark title bar's call. Results
   are made on FakeNet in the test's thread and handed to the window's slots (`_on_started`, `_on_done`,
   `_on_all_done`) as the worker's signals would; `CheckWorker.start` is replaced by a no-op, so `start()`
-  runs no thread and no network. Windows only until WL-92: on the Linux runner Qt lacks system libraries
+  runs no thread and no network. Windows only until WL-172: on the Linux runner Qt lacks system libraries
   and may abort the process instead of raising. Compare with the real catalogues (`EN`, `HY`), and check
   that no Armenian letter is left in any label or button but the switcher's, nor in what the ring and the route paint
   (`texts()`, `_armenian()`). Resize events arrive only in a shown window, and wrapped texts settle after a few
@@ -169,7 +177,7 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   `uv.lock`, and `shiboken6` locked at PySide6's version (WL-104).
 - Don't weaken an assertion to make a change pass: a failing old test means old behaviour broke.
 - The Windows CI job runs the same tests. FakeNet replaces `icmp.ping`, so the ctypes ping isn't covered
-  yet (WL-95).
+  yet (WL-170).
 
 ## Pitfalls
 - pytest runs with `-p no:cacheprovider` (no `.pytest_cache`), so `--lf` is not available.

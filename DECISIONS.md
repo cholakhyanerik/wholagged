@@ -3,6 +3,40 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-29
+
+- **The owner changed rule 5: a task is an epic (WL-167).** One large, complete part of the project with its goal, what to do and
+  when it is done, finished in one session, in place of many small cards. The 40 open cards became eight epics (WL-167 to
+  WL-174); each names the cards it replaces, since older entries here still use their ids. Bugs are still never filed.
+- **WL-166 is done:** the Store's public catalogue offers 0.13.8, so app releases reach the Store again.
+- **The network epic went first, before the games (WL-167).** It closes the open findings of a security audit (rule 9), and the
+  games will send more requests through the same code.
+- **A login server's name that leads to a local address counts as a failed probe, not as an unusable entry (WL-167).** WL-100
+  wanted it skipped like a malformed one. But Valve's list comes over a verified connection and DNS doesn't, so the cause is
+  an ad blocker or a hosts file, and skipping it would have shown "Steam web servers are reachable" in green to a player whose
+  Steam can't log in. When it is most names, the verdict is DNS (of the three web
+  servers probed without a list: all, as a hosts file may block some of Steam's sites on purpose).
+- **Stand-in addresses count as real ones (WL-167).** Clash and sing-box answer DNS with 198.18.0.0/15, some company VPNs with
+  100.64.0.0/10 and Proxifier with 127.8.x.x, and carry the connection themselves. "Public addresses only" would have blamed
+  the DNS of every player who uses one. Of the loopback addresses only 127.0.0.0/16 is this computer, and a private address is
+  local only in the home router's /24: AntiZapret VPNs answer with 10.224.0.0/15 (from the review, not tried here).
+- **One silent address of Valve's no longer uses up a request (WL-167).** `api.steampowered.com` has two. With a total deadline
+  and urllib's own timeout, the first one would have taken all 8 s (found in the review), so each gets 3 s.
+- **The probes of named servers use IPv4 only (WL-167).** The DNS check, the pings and the internet check already do; IPv6 is an
+  idea of its own under Later. Requests to Valve's Web API still use whatever the system prefers.
+- **After a timeout only those steps get 3 s that can't change the blame (WL-167).** Full waits would add up to 27 s and more on a
+  stalling network. After a Steam name's lookup timed out that is every step, since the verdict is DNS then; after the Steam
+  API did, only the relay list, since an earlier rule has the verdict then. The first versions hurried more, and the reviews
+  showed wrong verdicts: with only google.com blocked, a slow Web API became "blocked by your provider", and a silent GC hid
+  a lossy line behind "your network is fine". The price is about 25 s in place of 20 when all of Valve's API is silent.
+  Half a minute is the usual end of a stalling run, not a bound: steps that all end just within their limits add up to about
+  a minute, and cutting them would cost true answers on slow lines.
+- **At most 24 lookups and requests at once, abandoned ones included (WL-167),** instead of closing each abandoned one's
+  socket, which needs private parts of `http.client`. Only someone on the way who keeps them busy can reach that number.
+- **A request that can't start (a mistyped proxy, a malformed redirect) skips the check (WL-167).** It says nothing about the
+  network. The error's own text is dropped, because it quotes the proxy setting, password included.
+- **A lookup gets 6 s, not less (WL-167):** Linux asks its second DNS server only after 5 s, and that answer still counts.
+
 ## 2026-12-28
 
 - **The runFullTrust justification now names the files the app reads (WL-156).** "It reads no user files" was only loosely

@@ -36,7 +36,12 @@ Free for noncommercial use. Dota 2 and Steam are trademarks of Valve Corporation
 ## What's new in this version
 
 ```text
-Changed: when only your router (or the first hop) answers ping unevenly and everything past it is fine, the verdict's badge now says "Only the router warns" and the report's "Whose side" line says so, instead of "network is fine". "Where the problem is" lights your home network for it.
+New: when your DNS gives a local address instead of the real one for Steam's login servers (an ad blocker or a changed hosts file does that), the verdict now names DNS and says what to do.
+Changed: on a connection that stalls, the check usually ends in under half a minute instead of waiting for minutes.
+Changed: the time shown for each login server is the connection alone, without the DNS lookup.
+Fixed: when the connection breaks in the middle of Valve's answer, Valve is no longer blamed for it.
+Fixed: after you turn a proxy off, the next check no longer goes through it.
+Security: the app never follows a redirect from a secure (HTTPS) address to an insecure one.
 ```
 
 ## Short description

@@ -19,7 +19,7 @@ or lags: *is it your internet, your provider, or Valve's servers?*
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.13.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **Status:** v0.14.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
 
@@ -67,7 +67,7 @@ repo file through PowerShell (`Set-Content`, `Out-File`, `>`): 5.1 breaks Armeni
 ```powershell
 uv sync                              # install exactly what uv.lock says
 uv run wholagged                     # the window; --cli: the same checks in the terminal (real network)
-uv run pytest -q                     # all tests, offline, under a minute
+uv run pytest -q                     # all tests, offline, 1-2 minutes
 uv run ruff check                    # lint (default rules + security rules)
 uv add <pkg> / uv add --dev <pkg>    # dependencies: never hand-edit the lists in pyproject.toml
 uv tree --outdated --depth 1 --all-groups   # what is behind;  uv audit  # known vulnerabilities
@@ -93,11 +93,13 @@ The Windows build and the MSIX: `windows-build.md`. The website's deploy: `web.m
 4. **Never break what works.** New code must not break old code: existing commands, flags, check keys,
    `data` flags, the report layout and behaviour keep working. Tests stay green (the Stop hook runs them).
    *Why:* the verdict, the tests and users' reports depend on them.
-5. **TASKS.md is the board.** Jira/Trello-style cards, as small as possible (`XS`/`S`). Every session:
-   update and improve the cards, delete finished ones, add new work. It must always be current.
-   *Why:* any session, of either agent, can pick up exactly where the last one stopped.
-6. **Bugs are fixed now.** A bug found during a task is fixed in the same session, never filed as a card.
-   Features and improvements go to TASKS.md. *Why:* filed bugs pile up and ship to users.
+5. **TASKS.md is the board, and a task is an epic** (Jira/Trello): one large, complete part of the project with its
+   goal, what to do and when it is done, never many small cards. It is sized to be done completely in one session:
+   a session takes one epic and does all of it, never half. No TASKS.md, or a new project: write the epics that lead
+   to 1.0. Every session updates and improves the epics and deletes finished ones.
+   *Why:* each session ends with a complete part, and either agent can pick up where the last one stopped.
+6. **Bugs are fixed now.** A bug found during a task is fixed in the same session, never filed in TASKS.md.
+   Features and improvements join the epic they belong to. *Why:* filed bugs pile up and ship to users.
 7. **After every task:** CHANGELOG entry, version bump, README update, and improve this file or the
    matching `.claude/rules/` file. All in **English** (`finish-task`). *Why:* the docs stay as current as the code.
 8. **Commit, push and release after every task, without asking** (git and the `gh` CLI, `finish-task`). Never
@@ -125,8 +127,8 @@ The Windows build and the MSIX: `windows-build.md`. The website's deploy: `web.m
     *Why:* they carry the project's checklists; a fixed model would silently differ from the session.
 14. **Three languages by default: Armenian (hy), Russian (ru), English (en)** for everything the user sees
     (`i18n.md`, `docs.md`). *Why:* the players are Armenian- and Russian-speaking, and English opens the app to the rest.
-15. **Follow the project's design** and improve the UI/UX where possible; file larger UX ideas as `ux`
-    cards (`gui.md`). *Why:* one consistent look.
+15. **Follow the project's design** and improve the UI/UX where possible; larger UX ideas go into the window's
+    epic (`gui.md`). *Why:* one consistent look.
 16. **Web means Cloudflare.** Any web part (site, privacy policy, API, update feed, licence server) is hosted there:
     Workers with static assets, D1/KV/R2, DNS, Registrar (`web.md`). *Why:* one provider for hosting, data and domains.
 17. **This file stays short:** about 200 lines, 400 at most, and under 24,000 bytes (Antigravity drops the rest).
@@ -161,7 +163,7 @@ The owner switches between Claude Code and Gemini, and work must go on from the 
 
 ## How a task runs
 
-1. `start-task`: pick the top ready card (or a given `WL-id`), split it if bigger than `S`, move it to
+1. `start-task`: pick the top ready epic (or a given `WL-id`), check that it fits one session, move it to
    In Progress, check that tests and lint are green, plan.
 2. Implement by the matching rules files. `test-engineer` writes tests, `translator` user-facing text; follow
    `add-check` for checks and verdict rules, `ci-workflow` for `.github/`.

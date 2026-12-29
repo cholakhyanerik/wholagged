@@ -172,7 +172,8 @@ The rules in [`verdict.py`](src/wholagged/verdict.py) are checked from top to bo
      is down
    - the router answers without loss → **your provider** (the internet stops past your router, or in a VPN)
    - the router doesn't answer, or loses packets → **your side** (can't tell more)
-2. DNS can't resolve Steam → **your side (DNS)**
+2. DNS can't resolve Steam, or gives a local address instead of the real one for most login servers (an ad blocker, a
+   changed hosts file, the provider's DNS) → **your side (DNS)**
 3. HTTPS to Steam fails the certificate check → **your side** (wrong system clock, antivirus HTTPS scanning, a Wi-Fi login page or missing CA certificates; not your provider)
 4. Valve answers with a 5xx error or an empty server list, or the GC reports `success=false` → **Valve's side**
 5. The internet works, but no Steam server is reachable → **Valve or your provider** (check steamstat.us and try a phone hotspot)
@@ -220,6 +221,8 @@ Each verdict comes with practical advice, for example:
 - **The tool only opens steamstat.us in your browser** and never reads its data: that endpoint is not a
   public API, and its owners ask people not to use it.
 - **ICMP blocked on your network:** relay ping can't be measured, and that check is skipped.
+- **A connection that stalls:** each step has a time limit, and once Steam's DNS or Valve stops answering, the later
+  requests wait less. The run then usually ends in under half a minute; on a very slow line it can take up to a minute.
 - **No router to measure:** a PC that dials the internet itself (PPPoE, L2TP, a mobile broadband modem) or
   uses Windows' built-in VPN has no router the app can name, so the home network check is skipped.
 
@@ -276,6 +279,7 @@ tests/
   test_scenarios.py   end-to-end scenarios: break one thing, expect one verdict
   test_parsing.py     parsing of Valve's API responses
   test_net_helpers.py HTTP error handling, the ping command, version sync
+  test_net_limits.py  deadlines, redirects, answers cut off in the middle, local addresses from DNS
   test_gateway.py     finding the router address on Windows, Linux and macOS
   test_dota_install.py finding Dota's version in sample Steam folders, never opening a network path
   test_docs.py        README, SECURITY.md and website commands are on a reviewed list; language, section and report links work
