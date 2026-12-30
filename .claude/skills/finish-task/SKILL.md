@@ -68,8 +68,10 @@ A fix for a privately reported vulnerability also follows the last section: noth
     runs the files of the immutable tag: a problem in the repo (the text, a listing, the script) needs a new patch
     release with the fix; only one outside it (a pending submission, the role, the network) is fixed by re-running the
     job while the `msix` artifact lasts (`.claude/rules/store.md`, Store updates).
-11. **Clean up.** Run the `cleanup` skill.
-12. **Report** to the user in their language: what was done, the version, the commit, and what's next.
+11. **Clean up.** Run the `cleanup` skill. Ignored files or the memory changed in this session → `save` the private copy
+    (CLAUDE.md).
+12. **Report** to the user in their language: what was done, the version, the commit, the result of `save`, and
+    what's next.
 
 ## A privately reported vulnerability
 

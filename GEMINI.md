@@ -161,6 +161,12 @@ The owner switches between Claude Code and Gemini, and work must go on from the 
     `description`, `metadata: type`: user, feedback, project or reference) and a line in `MEMORY.md`. Update a note
     rather than add a second one. Use no other memory of your tool, and never copy a note into the repo.
 
+## The private copy on the owner's Google Drive
+What git ignores and the memory have a private copy there, in `dev/wholagged`; the owner wants it, keys included. In the root:
+`uv run --no-project python "G:/My Drive/dev/private_sync.py" check .` (or `save`, `restore`; the letter may differ elsewhere).
+**Start:** `check`; files are missing because the computer is new → `restore`. **End:** `save`, if those files or the memory
+changed. Its last line goes into the report, as does an error or no Drive. Never print or commit the files, or share the folder.
+
 ## How a task runs
 
 1. `start-task`: pick the top ready epic (or a given `WL-id`), check that it fits one session, move it to

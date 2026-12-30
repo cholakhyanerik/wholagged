@@ -4,6 +4,12 @@ All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
 
+## [Unreleased]
+
+### Changed
+- For contributors: what git ignores and the agents' memory have a private copy on the owner's Google Drive, compared at the
+  start of a session and saved at its end (`CLAUDE.md`, the skills `start-task` and `finish-task`).
+
 ## [0.14.0] - 2026-12-29
 
 ### Added
@@ -1162,6 +1168,7 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.14.0...HEAD
 [0.14.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.9...v0.14.0
 [0.13.9]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.8...v0.13.9
 [0.13.8]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.7...v0.13.8
