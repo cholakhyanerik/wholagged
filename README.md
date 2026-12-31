@@ -140,6 +140,7 @@ Other commands:
 uv run wholagged --cli        # runs in the terminal, no window
 uv run pytest                 # runs the tests (offline, uses a fake network)
 uv run ruff check             # lints the code
+uv run ty check               # checks the types
 ```
 
 Updating an existing clone:
@@ -349,8 +350,8 @@ tests/
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
   test_console.py     --help and --version, and when the terminal program waits for Enter
-  test_gui.py         the window: language switcher, game selector, ring, numbers, path, layout (Windows, on Qt's
-                      offscreen platform)
+  test_gui.py         the window: language switcher, game selector, ring, numbers, path, layout (Windows and
+                      Linux, on Qt's offscreen platform)
   test_claude_hooks.py the hooks that check an AI agent's work in this repo
   test_antigravity.py the same hooks as Gemini gets them in Antigravity
   test_claude_md.py   keeps CLAUDE.md short and the same as AGENTS.md and GEMINI.md, and its rules files valid

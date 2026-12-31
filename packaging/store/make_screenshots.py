@@ -117,8 +117,8 @@ def _texts(game: Game, results: dict[str, CheckResult], made: Verdict) -> list[s
     # The choice of what the game shows is unset (WL-148).
     texts += [t("app.subtitle", title=game.name), t("gui.screen.title", game=game.short), t("gui.screen.none"),
               t("gui.run_again"), t("gui.ready"), f"{total}/{total}", t("gui.ready")]
-    relays = results["relays"].data  # every scenario measures the relays and the router
-    for tile, value in (("router", checks.fmt_ms(results["gateway"].latency_ms)),
+    relays, router_ms = results["relays"].data, results["gateway"].latency_ms or 0.0  # every scenario measures both
+    for tile, value in (("router", checks.fmt_ms(router_ms)),
                         ("valve", checks.fmt_ms(relays["best_ms"])),
                         ("loss", f"{relays['loss']:.0f}%"),
                         ("jitter", checks.fmt_ms(relays["jitter"]))):
@@ -193,7 +193,8 @@ def _shot(app, language: str, scenario: Scenario, path: Path) -> None:
     if sorted(shown) != sorted(texts):
         unknown, gone = Counter(shown) - Counter(texts), Counter(texts) - Counter(shown)
         raise SystemExit(f"{path.name}: update _texts(): the window holds {sorted(unknown)}, not {sorted(gone)}")
-    if not image.save(str(path), "PNG", 0):  # 0: the smallest file
+    # Quality 0 is the smallest file. PySide6's stub wants bytes for the format, Qt takes a str.
+    if not image.save(str(path), "PNG", 0):  # ty: ignore[no-matching-overload]
         raise SystemExit(f"could not write {path}")
     path.with_name(texts_file(path.name)).write_text("\n".join(texts) + "\n", encoding="utf-8", newline="\n")
 

@@ -11,7 +11,7 @@ translated READMEs).
 A fix for a privately reported vulnerability also follows the last section: nothing may give it away before the release.
 
 1. **Verify.**
-   - `uv run ruff check` and `uv run pytest -q` pass.
+   - `uv run ruff check`, `uv run ty check` and `uv run pytest -q` pass.
    - GUI touched? Smoke-test it headless:
      `QT_QPA_PLATFORM=offscreen uv run python -c "from PySide6.QtWidgets import QApplication; from wholagged.gui import MainWindow; app = QApplication([]); w = MainWindow(); w.show(); app.processEvents(); print('gui ok')"`
    - CLI touched? Run `uv run wholagged --cli` once if a network is available.

@@ -555,7 +555,7 @@ X64 = 0x8664  # IMAGE_FILE_MACHINE_AMD64: the manifest says ProcessorArchitectur
 def msix_version(version: str) -> str:
     """`__version__` as an MSIX version: four numbers, the last 0 (the Store keeps it for itself).
     "0.9.2" → "0.9.2.0", "1.0.0rc1" → "1.0.0.0"; a part counts by its leading digits."""
-    numbers = [int(re.match(r"\d*", part)[0] or 0) for part in version.split(".")[:3]]
+    numbers = [int(re.sub(r"\D.*", "", part) or 0) for part in version.split(".")[:3]]
     return ".".join(map(str, [*numbers, 0, 0, 0][:3] + [0]))
 
 

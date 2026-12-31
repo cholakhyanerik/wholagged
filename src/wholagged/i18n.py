@@ -223,7 +223,7 @@ def _render(text: str, params: Mapping[str, object]) -> str:
             out.append("{" + field + (f"!{conversion}" if conversion else "") + (f":{spec}" if spec else "") + "}")
             continue
         value, _ = _FORMATTER.get_field(field, (), params)
-        spec = _render(spec, params) if nested else spec or ""  # a nested `{ms:{width}}` spec
+        spec = _render(spec or "", params) if nested else spec or ""  # a nested `{ms:{width}}` spec
         out.append(_FORMATTER.format_field(_FORMATTER.convert_field(value, conversion), spec))
     return "".join(out)
 

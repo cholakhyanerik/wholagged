@@ -4,8 +4,8 @@ the remembered choices, the shortcuts, the elapsed time, the saved report, the A
 
 The checks run on FakeNet in the test's thread and their results are handed to the window's slots, as the
 worker's signals would: no thread and no network. The app has its real style and fonts, so sizes mean something.
-Windows only for now: on the Linux runner Qt needs system libraries (`libegl1`, `libxkbcommon0`) that CI doesn't
-install yet (WL-92).
+On Windows and Linux (WL-172): there the layout is checked with the system's font, and what Qt does in place of the
+system, its own file window and a settings file.
 """
 
 from __future__ import annotations
@@ -24,12 +24,13 @@ from types import SimpleNamespace
 
 import pytest
 
-if sys.platform != "win32":
-    pytest.skip("Qt's system libraries aren't on the Linux runner yet (WL-92)", allow_module_level=True)
+if sys.platform == "darwin":  # GitHub's Mac freezes in any Qt window that gets the focus (gui.md, WL-174)
+    pytest.skip("the window isn't tested on a Mac yet", allow_module_level=True)
+if "CI" not in os.environ:  # a Linux without Qt's system libraries (tests.md); CI installs them, so there it must fail
+    pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
-QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
-
-from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, QSettings, QSize, Qt
+from PySide6 import QtWidgets
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QFontDatabase, QFontMetricsF, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtTest import QTest
 
@@ -47,6 +48,7 @@ ARMENIAN = re.compile(r"[Ա-և]")
 MESSAGES = {"hy": HY, "ru": RU, "en": EN}
 KEYS = [spec.key for spec in checks.CHECKS]
 FONTS = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+SEGOE_UI = (FONTS / "segoeui.ttf").is_file()
 REAL_SETTINGS = gui._settings
 
 
@@ -55,8 +57,8 @@ def qapp():
     # The platform as an argument, not QT_QPA_PLATFORM: the environment of the other tests stays as it was.
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["pytest", "-platform", "offscreen"])
     font, style = app.font(), app.styleSheet()
-    # The offscreen platform has no fonts. Only the window's own are loaded, not the whole folder (QT_QPA_FONTDIR);
-    # one this Windows doesn't have is skipped.
+    # On Windows the offscreen platform has no fonts. Only the window's own are loaded, not the whole folder
+    # (QT_QPA_FONTDIR); one this Windows doesn't have is skipped. On Linux it uses the system's.
     for name in ("segoeui.ttf", "seguisb.ttf", "segoeuib.ttf", "SegUIVar.ttf"):
         QFontDatabase.addApplicationFont(str(FONTS / name))
     yield gui.style_app(app)
@@ -695,6 +697,40 @@ def test_the_settings_are_this_users_own_and_nobody_elses():
     assert not kept.fallbacksEnabled()
 
 
+on_linux = pytest.mark.skipif(sys.platform != "linux", reason="elsewhere Qt asks the system, which has one registry for all")
+
+
+@pytest.fixture
+def config(tmp_path):
+    """Qt's settings files, the app's and its own, in a folder of the test's own in place of `~/.config`."""
+    native, user = QSettings.Format.NativeFormat, QSettings.Scope.UserScope
+    real = Path(QSettings(native, user, APP_NAME).fileName()).parent
+    assert real == Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    QSettings.setPath(native, user, str(tmp_path / "config"))
+    yield tmp_path / "config"
+    # A file window writes its last folder when it is destroyed: now, not once the real folder is back.
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    QSettings.setPath(native, user, str(real))
+
+
+@on_linux
+def test_linux_keeps_the_choices_in_one_file_of_the_apps_own(qapp, monkeypatch, config):
+    monkeypatch.setattr(gui, "_settings", REAL_SETTINGS)
+    assert _opened_with(qapp, monkeypatch) == ("hy", "dota2")
+    assert not config.exists()  # nothing is kept before the player picks something
+
+    def player(win: gui.MainWindow) -> None:
+        _switch(win, "ru")
+        _pick(win, CS2)
+
+    _start_app(qapp, monkeypatch, player)
+    REAL_SETTINGS().sync()  # what Qt's event loop does soon after a change
+    assert [file for file in config.rglob("*") if file.is_file()] == [config / APP_NAME / f"{APP_NAME}.conf"]
+    kept = (config / APP_NAME / f"{APP_NAME}.conf").read_text(encoding="utf-8")
+    assert sorted(kept.split()) == ["[General]", "game=cs2", "language=ru"]
+    assert _opened_with(qapp, monkeypatch) == ("ru", "cs2")
+
+
 # --- the keyboard and the screen reader (WL-171) --------------------------------------------------
 
 COPY = ("C", Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
@@ -969,6 +1005,63 @@ def test_the_file_window_offers_a_dated_text_file(window, monkeypatch, tmp_path,
     assert dialog.set == {"mode": FileDialog.AcceptMode.AcceptSave, "suffix": "txt"} and dialog.gone
     assert re.fullmatch(rf"{APP_NAME}-\d{{4}}-\d\d-\d\d-\d{{4}}\.txt", dialog.name)
     assert chosen == (tmp_path / dialog.name if answer.value else None)
+
+
+def _when_a_window_opens(act) -> list:
+    """Calls `act(it)` once a modal window waits for the player, and closes one that is still open then: left open, it would
+    never return. Gives the list its answer goes to."""
+    seen = []
+
+    def run() -> None:
+        opened = QtWidgets.QApplication.activeModalWidget()
+        try:
+            seen.append(act(opened))
+        finally:
+            if opened.isVisible():
+                opened.reject()
+
+    QTimer.singleShot(0, run)
+    return seen
+
+
+@on_linux
+def test_qts_own_file_window_saves_the_report_and_asks_before_it_replaces_one(window, net, config, monkeypatch, tmp_path):
+    """Where the desktop has no file window of its own, Qt draws one, in our colours."""
+    folder = tmp_path / "Documents"
+    folder.mkdir()
+    monkeypatch.setattr(gui.QStandardPaths, "writableLocation", lambda where: str(folder))
+    _run(window)
+    _switch(window, "en")
+    file = folder / "report.txt"
+    text = b"\xef\xbb\xbf" + window._report().encode()
+    answers = []
+
+    def save(dialog: QtWidgets.QFileDialog) -> tuple:
+        name = dialog.findChild(QtWidgets.QLineEdit, "fileNameEdit")
+        offered, dark = name.text(), dialog.grab().toImage().pixelColor(2, 2).lightness() < 60
+        name.setText("report")  # without an ending: the window adds it, and only then looks for a file of that name
+        question = _when_a_window_opens(answer) if file.exists() else []
+        dialog.findChild(QtWidgets.QDialogButtonBox).button(QtWidgets.QDialogButtonBox.StandardButton.Save).click()
+        answers.extend(question)
+        return type(dialog), dialog.windowTitle(), dialog.directory().path(), offered, dark
+
+    def answer(box: QtWidgets.QMessageBox) -> bool:
+        box.button(box.StandardButton.No).click()
+        return "report.txt" in box.text()
+
+    seen = _when_a_window_opens(save)
+    window.save_btn.click()
+    ((kind, title, where, offered, dark),) = seen
+    assert (kind, title, where, dark) == (QtWidgets.QFileDialog, EN["gui.save_report"], str(folder), True)
+    assert re.fullmatch(rf"{APP_NAME}-\d{{4}}-\d\d-\d\d-\d{{4}}\.txt", offered)
+    assert file.read_bytes() == text and answers == []
+    assert window.save_btn.text() == f"{EN['gui.saved']} ✓"
+
+    file.write_bytes(b"another")
+    seen = _when_a_window_opens(save)
+    window.save_btn.click()
+    assert len(seen) == 1 and answers == [True]  # it asked about report.txt, and the player said no
+    assert file.read_bytes() == b"another" and [each.name for each in folder.iterdir()] == ["report.txt"]
 
 
 # --- the About window (WL-171) --------------------------------------------------------------------
@@ -1420,7 +1513,7 @@ def test_narrow_window_moves_the_verdict_after_the_hero_and_back(window, net):
 
     def wide() -> bool:
         return (window.narrow, card.width(), window.column.indexOf(card), window.side_column.indexOf(card),
-                card.scroll.isVisible(), card.body.isVisible(), rows_and_columns()) == (False, 400, -1, 0, True, True, (1, 4))
+                card.scroll_area.isVisible(), card.body.isVisible(), rows_and_columns()) == (False, 400, -1, 0, True, True, (1, 4))
 
     assert wide()
     _show(window, 1000)
@@ -1428,7 +1521,7 @@ def test_narrow_window_moves_the_verdict_after_the_hero_and_back(window, net):
     assert (window.column.indexOf(window.hero), window.column.indexOf(card)) == (0, 1)
     assert window.hero.geometry().bottom() < card.y() < window.tiles.y()
     assert card.width() == window.hero.width()
-    assert card.scroll.isHidden() and card.body.isVisible()
+    assert card.scroll_area.isHidden() and card.body.isVisible()
     assert rows_and_columns() == (2, 2)
 
     _switch(window, "en")
@@ -1481,7 +1574,7 @@ def test_nothing_is_cut_off_at_any_size(window, net, language, knobs):
         _show(window, *size)
         assert window.size() == QSize(*size)
         assert _cut_off(window) == [], size
-        for scroll in (window.scroll, window.verdict_card.scroll):  # no sideways scrolling, so nothing may need it
+        for scroll in (window.scroll_area, window.verdict_card.scroll_area):  # no sideways scrolling, so nothing may need it
             assert scroll.isHidden() or scroll.widget().width() <= scroll.viewport().width(), size
         # The painted names: inside the strip, none over the next one
         edges = [(strip.node_x(i) - half[i], strip.node_x(i) + half[i]) for i in range(len(half))]
@@ -1494,8 +1587,31 @@ def test_nothing_is_cut_off_at_any_size(window, net, language, knobs):
         assert caption.horizontalAdvance(i18n.t(key)) <= room, key
 
 
+@pytest.mark.parametrize(("height", "fits"), [(15, True), (30, True), (32, True), (45, False), (48, False)])
+def test_two_lines_may_be_a_few_pixels_higher_than_twice_the_line_spacing(height, fits):
+    """DejaVu Sans at 9.5 pt: 32 px for two lines, 15 from one to the next. Taken for three lines, the question stayed on one
+    and the answer beside it was cut."""
+    metrics = SimpleNamespace(boundingRect=lambda *_: QSize(100, height), lineSpacing=lambda: 15)
+    assert gui._in_two_lines(metrics, "What does Dota show?", 100) is fits
+    assert not gui._in_two_lines(metrics, "What does Dota show?", 99)  # a word wider than the line
+
+
+def test_a_wide_system_font_is_drawn_smaller_and_windows_own_never(qapp):
+    """The layout tests here show the rest: on Linux they run with whatever font the system has."""
+    base = QtWidgets.QLabel().font()
+    widths = {code: QFontMetricsF(gui._font(base, 100)).horizontalAdvance(name) for code, name in LANGUAGE_NAMES.items()}
+    assert widths.keys() == gui.SEGOE_WIDTHS.keys()
+    if SEGOE_UI:
+        assert gui._fitting(base.family()) == 1
+        assert widths == pytest.approx(gui.SEGOE_WIDTHS, rel=0.05)  # Windows 10 has the older Segoe UI
+    else:
+        assert 0.5 < gui._fitting(base.family()) <= 1
+        assert all(widths[code] <= room * 1.03 for code, room in gui.SEGOE_WIDTHS.items())  # each letter is whole pixels
+
+
 WIDTHS = (1200, 1093, 1040, 760)  # as a player narrows the window: two columns, their narrowest (1040), one column
-# The answers too long for the narrowest two columns, even beside a wrapped question. The rest is always whole.
+# The answers too long for the narrowest two columns, even beside a wrapped question. The rest is always whole. With
+# Windows' font: which ones fit is up to the font, and a Linux has its own.
 LONG_ANSWERS = {(CS2, Screen.SEARCHING), (DEADLOCK, Screen.LOGGING_IN)}
 
 
@@ -1537,7 +1653,7 @@ def test_no_games_words_push_anything_out_of_the_window(window, net, fits, langu
             _show(window, width, 700)
             case = (game.id, screen, width)
             assert window.width() == width
-            assert window.scroll.widget().width() <= window.scroll.viewport().width(), case
+            assert window.scroll_area.widget().width() <= window.scroll_area.viewport().width(), case
             assert button.parentWidget().rect().contains(button.geometry()), case
             # The answer's button alone may be narrower than its text: it paints a shortened one (the next test).
             assert [cut for cut in _cut_off(window) if cut[0] != button.text()] == [], case
@@ -1561,8 +1677,11 @@ def test_only_a_long_answer_is_shortened_and_only_after_its_question_wrapped(win
             assert button.accessibleName() == f"{question.text()} {whole}", case
             if shown != whole:
                 assert shown.endswith("…") and whole.startswith(shown[:-1]), case
-                assert (game, screen) in LONG_ANSWERS and width in (1093, 1040), case  # up to about 1130
                 assert lines() == 2, case  # the question gives up its one line first
+            if not SEGOE_UI:
+                continue
+            if shown != whole:
+                assert (game, screen) in LONG_ANSWERS and width in (1093, 1040), case  # up to about 1130
             elif width == 1040:
                 assert (game, screen) not in LONG_ANSWERS, case
             if width == 1200:
@@ -1632,9 +1751,9 @@ def test_focus_stays_off_the_language_buttons_when_the_user_comes_back_mid_run(w
 def test_focus_leaves_the_verdicts_scroll_area_when_one_column_hides_it(window, net):
     _run(window)
     _show(window, 1200, 640)
-    window.verdict_card.scroll.setFocus()
+    window.verdict_card.scroll_area.setFocus()
     _show(window, 900, 640)
-    assert window.focusWidget() is window.scroll
+    assert window.focusWidget() is window.scroll_area
 
 
 def test_focus_ring_is_for_the_keyboard_only(window):
@@ -1688,7 +1807,8 @@ def _fake_dwmapi(monkeypatch, dwmapi) -> list[tuple[str, int | None]]:
             raise dwmapi
         return dwmapi
 
-    monkeypatch.setattr(ctypes, "WinDLL", fake_windll)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(ctypes, "WinDLL", fake_windll, raising=False)  # only Windows has it
     return loads
 
 
@@ -1702,7 +1822,7 @@ def test_title_bar_is_asked_to_be_dark(window, monkeypatch):
     loads = _fake_dwmapi(monkeypatch, SimpleNamespace(DwmSetWindowAttribute=set_attribute))
     gui._dark_title_bar(window)
     assert loads == [("dwmapi", 0x800)]  # LOAD_LIBRARY_SEARCH_SYSTEM32
-    assert calls == [(window.winId(), 20, wintypes.BOOL, 1, 4)]  # DWMWA_USE_IMMERSIVE_DARK_MODE = TRUE
+    assert calls == [(window.winId(), 20, wintypes.BOOL, 1, ctypes.sizeof(wintypes.BOOL))]  # DWMWA_USE_IMMERSIVE_DARK_MODE = TRUE
     assert set_attribute.argtypes == [wintypes.HWND, wintypes.DWORD, wintypes.LPCVOID, wintypes.DWORD]
 
 

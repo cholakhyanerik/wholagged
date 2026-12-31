@@ -35,7 +35,7 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
    `tests/test_packaging.py` fails unless the floor is the locked minor and the cap the next one, and
    unless `shiboken6` is locked at PySide6's version. Never hand-edit the dependency lists.
 5. `uv audit` must report no known vulnerabilities (it covers the `build` group too).
-6. New ruff version? Run `uv run ruff check` and fix new findings rather than silencing them.
+6. New ruff or ty version? Run `uv run ruff check` / `uv run ty check` and fix new findings rather than silencing them.
 7. New Python, PySide6 or PyInstaller (a new Qt minor often needs new PyInstaller hooks)? Rebuild the
    Windows app once (`.claude/rules/windows-build.md`) and run both programs. Once the Store package ships
    (WL-82), Python's, OpenSSL's and Qt's security fixes reach players only through a rebuild and a release.
@@ -73,6 +73,10 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
   `gh api repos/actions/checkout/commits/<tag> --jq .sha`. Keep the `# vX.Y.Z` comment next to the SHA.
   The repo runs only the exact SHAs on its allow-list: replace the old pin in `ALLOWED_ACTIONS`
   (`tests/test_workflows.py`) and in the repo setting, as `.claude/rules/ci.md` says, or CI refuses the action.
+- Dependabot's pull request (the session check names it; monthly, all actions in one) is a notice. Never merge it: its SHAs aren't on the
+  allow-list, so CI refuses to start or fails. `gh pr diff <n>` shows the new pins; check each as `ci.md` says (`compare` prints
+  `identical`), change the setting first, then the workflows and `ALLOWED_ACTIONS` in one commit of your own on `main`. Dependabot then
+  closes its pull request by itself; close it by hand if it doesn't within a day.
 - `setup-uv` installs the newest uv in **its own** checksum list (`version: latest-known`), not the newest
   uv. That uv must be inside the `uv_build` range, or the offline builds in `release.yml` and `store.yml` fail and
   `uv sync` fetches an unpinned `uv_build`. So bump the pin to the newest release like the other actions, and set the
@@ -83,5 +87,5 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
     the command above before touching the range.
 
 ## 4. Verify and ship
-`uv run ruff check`, `uv run pytest -q`, and the headless GUI smoke test from `finish-task`. Record
+`uv run ruff check`, `uv run ty check`, `uv run pytest -q`, and the headless GUI smoke test from `finish-task`. Record
 everything under `Dependencies` in CHANGELOG, then run `finish-task`.

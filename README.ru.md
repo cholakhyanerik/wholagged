@@ -142,6 +142,7 @@ uv run wholagged              # открывает окно
 uv run wholagged --cli        # запускает в терминале, без окна
 uv run pytest                 # запускает тесты (офлайн, с фейковой сетью)
 uv run ruff check             # проверяет код линтером
+uv run ty check               # проверяет типы
 ```
 
 Обновить уже склонированный репозиторий:
@@ -355,8 +356,8 @@ tests/
   test_icons.py       файлы иконок: их размеры, форматы и цвет
   test_i18n.py        поиск переводов, плейсхолдеры и запасные языки (fallback)
   test_console.py     --help и --version, а также когда программа для терминала ждёт Enter
-  test_gui.py         окно: переключатель языка, выбор игры, кольцо, числа, путь, компоновка (Windows, на платформе
-                      Qt offscreen)
+  test_gui.py         окно: переключатель языка, выбор игры, кольцо, числа, путь, компоновка (Windows и Linux, на
+                      платформе Qt offscreen)
   test_claude_hooks.py хуки, которые проверяют работу AI-агента в этом репозитории
   test_antigravity.py те же хуки в том виде, в каком Gemini получает их в Antigravity
   test_claude_md.py   следит, чтобы CLAUDE.md был коротким и совпадал с AGENTS.md и GEMINI.md, а файлы правил были правильными

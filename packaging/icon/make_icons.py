@@ -88,10 +88,11 @@ def png(image: QImage) -> bytes:
     data = QByteArray()
     buffer = QBuffer(data)
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    if not image.save(buffer, "PNG", 0):  # quality 0 = the strongest compression (it is lossless)
+    # Quality 0 is the strongest compression (it is lossless). PySide6's stub wants bytes for the format, Qt takes a str.
+    if not image.save(buffer, "PNG", 0):  # ty: ignore[no-matching-overload]
         raise SystemExit("Qt could not write a PNG")
     buffer.close()
-    return data.data()
+    return bytes(data.data())
 
 
 def dib(image: QImage) -> bytes:

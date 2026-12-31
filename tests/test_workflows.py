@@ -174,6 +174,25 @@ def test_macos_minutes_are_spent_on_pull_requests_and_manual_runs_only():
     assert sum(_code(path.read_text(encoding="utf-8")).lower().count("macos") for path in WORKFLOWS) == 2
 
 
+def test_ci_checks_the_types_and_opens_the_window_on_linux():
+    """Both once, on the cheapest runner. Without Qt's libraries tests/test_gui.py fails there: `CI` is set (WL-172)."""
+    steps = _steps(_jobs(CI)["test"].replace(" &test-steps\n", "\n"))
+    linux = [step for step in steps if "if: runner.os == 'Linux'" in step]
+    assert [next(tool for tool in ("ruff check", "ty check", "apt-get install") if tool in step) for step in linux] == [
+        "ruff check", "ty check", "apt-get install"]
+    assert "run: uv run pytest -q" in steps[-1] and "if:" not in steps[-1]  # after the libraries, on every system
+    for package in ("libegl1", "libgl1", "libxkbcommon0", "fonts-dejavu-core"):
+        assert re.search(rf"\s{package}\s", linux[-1]), package
+
+
+def test_dependabot_brings_the_actions_once_a_month_in_one_pull_request():
+    text = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    assert _lines(text) == [
+        "version: 2", "updates:", "- package-ecosystem: github-actions", "directory: /", "schedule:", "interval: monthly",
+        "groups:", "github-actions:", 'patterns: ["*"]',
+    ]
+
+
 def test_the_store_package_is_built_for_a_published_release_or_by_hand_only():
     """Every task tags a commit; only a release (or a manual run) spends Windows minutes on a package (WL-83)."""
     triggers = STORE[STORE.index("\non:\n") : STORE.index("\npermissions:")]

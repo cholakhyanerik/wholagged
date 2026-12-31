@@ -1434,8 +1434,8 @@ def search_pattern(name: str, args: list[str]) -> set[int]:
             if not given and i + 1 < len(args):
                 found.add(i + 1)
             break
-        if REDIRECTION.fullmatch(key):  # `grep <.env .`: a redirection is no pattern (its target is judged)
-            i += 1 if REDIRECTION.fullmatch(key)[1] else 2
+        if redirection := REDIRECTION.fullmatch(key):  # `grep <.env .`: a redirection is no pattern (its target is judged)
+            i += 1 if redirection[1] else 2
             continue
         if option.startswith("--") and len(option) > 2:  # GNU takes any unambiguous prefix: `--reg=.`, `--e=p`
             longer = [full for full in LONG_PATTERN_OPTIONS if full.startswith(option)]
@@ -1499,7 +1499,7 @@ def credential_path(raw: str, folders: tuple[Path | None, ...], here: Path, dots
     if len(path) > MAX_PATH_CHARS or path.count("/") > MAX_PATH_PARTS:
         raise key_file_ask("A path too long to judge", path[:80] + "…")
     relative = not re.match(r"(?:/|[A-Za-z]:/|~|\$|%)", path)
-    places = [folder or here for folder in folders] if relative else [None]
+    places: list[Path | None] = [folder or here for folder in folders] if relative else [None]
     variants = expand_braces(path)
     if variants == [path] and BRACE_LIST.search(path):
         raise key_file_ask("A brace list with more words than the guard expands", path[:80] + "…")

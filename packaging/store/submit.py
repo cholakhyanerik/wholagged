@@ -324,7 +324,7 @@ def already_there(token: str, version: tuple[int, int, int], listings: dict[str,
     already shows (a docs-only release) sends nothing, not even another text of the listing that changed: the reason
     names those. A pending submission of another version stops the run: it may be the owner's work in Partner Center,
     which the API must not touch."""
-    whats_new = " ".join(listings[LANGUAGES[0]][0]["releaseNotes"].split())
+    whats_new = " ".join(str(listings[LANGUAGES[0]][0]["releaseNotes"]).split())
     app = request("GET", API, token=token)
     if not isinstance(app, dict):
         raise SubmitError("the Store API's answer about the app isn't an object")
@@ -396,9 +396,9 @@ def differences(submission: dict, listings: dict[str, Listing]) -> str:
     return ", ".join(found)
 
 
-def left_for_later(submission: dict, listings: dict[str, Listing]) -> str:
+def left_for_later(submission: object, listings: dict[str, Listing]) -> str:
     """The end of a "nothing to submit" reason: the listing texts a docs-only release changed, or ""."""
-    waiting = differences(submission, listings)
+    waiting = differences(submission, listings) if isinstance(submission, dict) else ""
     return f". Listing texts that wait for the next release that changes the app: {waiting}" if waiting else ""
 
 
@@ -450,9 +450,10 @@ def follow(token: str, submission_id: str, sleep=time.sleep, clock=time.monotoni
     deadline = clock() + STATUS_FOR_S
     while True:
         answer = request("GET", f"{API}/submissions/{submission_id}/status", token=token)
-        status = answer.get("status") if isinstance(answer, dict) else None
+        fields = answer if isinstance(answer, dict) else {}
+        status = fields.get("status")
         if isinstance(status, str) and status.endswith("Failed"):
-            details = answer.get("statusDetails")
+            details = fields.get("statusDetails")
             errors = details.get("errors") if isinstance(details, dict) else None
             for error in errors if isinstance(errors, list) else []:
                 if isinstance(error, dict):

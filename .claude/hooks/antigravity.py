@@ -28,6 +28,7 @@ import threading
 import types
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 HOOKS = Path(__file__).resolve().parent
 ROOT = HOOKS.parents[1]
@@ -74,7 +75,7 @@ def run_hook(name: str, event: dict[str, object]) -> tuple[int, str, str]:
     return code, out.getvalue().strip(), err.getvalue().strip()
 
 
-def in_subagent(event: dict[str, object]) -> bool:
+def in_subagent(event: dict[str, Any]) -> bool:
     """A subagent's own conversation: Claude Code starts no SessionStart or Stop hook there either."""
     root = event.get("rootConversationId")
     return bool(root) and root != event.get("conversationId")
@@ -112,7 +113,7 @@ def shared_memory() -> str:
     )
 
 
-def session_start(event: dict[str, object]) -> dict[str, object]:
+def session_start(event: dict[str, Any]) -> dict[str, object]:
     if in_subagent(event):
         return {}
     parts: list[str] = []
@@ -178,7 +179,7 @@ def ask(reason: str) -> dict[str, object]:
     return {"decision": "force_ask", "reason": reason}
 
 
-def before_tool(event: dict[str, object]) -> dict[str, object]:
+def before_tool(event: dict[str, Any]) -> dict[str, object]:
     call = event["toolCall"]
     name, args = str(call["name"]), call.get("args") or {}
     if name in OWN_MEMORY and (folder := memory_folder()):
@@ -208,7 +209,7 @@ def before_tool(event: dict[str, object]) -> dict[str, object]:
 # --------------------------------------------------------------------------- #
 # PostToolUse and Stop
 # --------------------------------------------------------------------------- #
-def after_tool(event: dict[str, object]) -> dict[str, object]:
+def after_tool(event: dict[str, Any]) -> dict[str, object]:
     path = (event["toolCall"].get("args") or {}).get("Path")
     if event.get("error") or not isinstance(path, str):
         return {}
@@ -219,7 +220,7 @@ def after_tool(event: dict[str, object]) -> dict[str, object]:
     return {"overwriteResult": f"{result}\n\n{note}"} if note else {}
 
 
-def stop(event: dict[str, object]) -> dict[str, object]:
+def stop(event: dict[str, Any]) -> dict[str, object]:
     """Only a turn the agent ended itself, with nothing left running, can be sent back to work."""
     if in_subagent(event) or event.get("terminationReason") != "NO_TOOL_CALL" or event.get("fullyIdle") is False:
         return {}
@@ -230,7 +231,7 @@ def stop(event: dict[str, object]) -> dict[str, object]:
 # --------------------------------------------------------------------------- #
 # Entry point
 # --------------------------------------------------------------------------- #
-EVENTS: dict[str, Callable[[dict[str, object]], dict[str, object]]] = {
+EVENTS: dict[str, Callable[[dict[str, Any]], dict[str, object]]] = {
     "SessionStart": session_start, "PreToolUse": before_tool, "PostToolUse": after_tool, "Stop": stop,
 }
 

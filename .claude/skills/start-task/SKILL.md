@@ -19,7 +19,7 @@ Before step 1, `check` the private copy (CLAUDE.md); files missing because the c
    complete part a player or contributor can use, and take the first. Never cut it into small cards.
 3. Move the epic to **In Progress** (only one at a time). Tick its items as they are done, so an interrupted session can go
    on from there.
-4. Make sure the base is sound before building on it: `uv run pytest -q` and `uv run ruff check` pass.
+4. Make sure the base is sound before building on it: `uv run ruff check`, `uv run ty check` and `uv run pytest -q` pass.
    If something was already broken, fix it first (bugs are fixed in the session, never filed as tasks).
 5. Read the code the task touches and write a 3–6 bullet plan in your reply. No questions to the user:
    where something is unclear, pick the most reasonable option and log it in `DECISIONS.md`.

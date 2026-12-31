@@ -25,6 +25,8 @@ description: "Languages, style and layout of the docs. Read before changing a RE
   together (the `translator` subagent). PyPI renders no heading anchors, so no in-page language links.
 - `SECURITY.md`, `CLAUDE.md` (= `AGENTS.md` = `GEMINI.md`), `CHANGELOG.md`, `TASKS.md`, `DECISIONS.md` and everything in
   `.claude/` and `.agents/` are English only.
+- The translations keep README.md's structure and code: the same headings, list items, table rows and commands in the same order
+  (`tests/test_docs.py`). Only words and the comments in code differ.
 
 ## Style
 - READMEs use short lists and tables. No long paragraphs: at most a sentence or two of intro per section.

@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-31
+
+### Fixed
+- On Linux, some texts in the window were cut off when the system's font is wider than Windows' (DejaVu Sans, Noto Sans): *Copy
+  report* in Armenian, the question at the top, the frame around the guilty side. Such a font is now drawn a little smaller, so
+  every text fits. (WL-172)
+- On Linux, the answer to "What does Dota show?" could end in "…" although there was room for all of it. (WL-172)
+
+### Changed
+- For contributors: the tests run in parallel by themselves, about 20 seconds instead of a minute; the window's tests run on Linux
+  too; `uv run ty check` checks the types, on GitHub as well; a test keeps the Armenian and Russian READMEs in step with the
+  English one. (WL-172)
+
+### Dependencies
+- Development only: pytest-xdist 3.9.0 and ty 1.5.0 added. Once a month Dependabot reports new versions of the GitHub Actions in use.
+  (WL-172)
+
 ## [0.18.0] - 2026-12-31
 
 ### Added
@@ -1252,7 +1269,8 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
-[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.15.0...v0.16.0

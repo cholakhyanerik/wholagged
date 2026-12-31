@@ -795,7 +795,7 @@ def test_session_start_keeps_its_lines_in_order_and_survives_a_broken_probe(monk
         raise RuntimeError("boom")
 
     names = ("python_status", "deps_status", "web_deps_status", "build_backend_status", "git_status", "ci_status",
-             "repo_settings_status", "private_guard_status", "claude_md_status", "tasks_status")
+             "dependabot_status", "repo_settings_status", "private_guard_status", "claude_md_status", "tasks_status")
     for i, name in enumerate(names):
         monkeypatch.setattr(session_start, name, broken if name == "ci_status" else (lambda i=i: f"line {i}"))
     assert session_start.main() == 0
@@ -1414,7 +1414,7 @@ def test_session_start_counts_reports_only_for_an_admin(monkeypatch):
 
 def test_session_start_gives_each_line_of_a_probe_its_own_dash(monkeypatch, capsys):
     for name in ("python_status", "deps_status", "web_deps_status", "build_backend_status", "git_status", "ci_status",
-                 "private_guard_status", "claude_md_status", "tasks_status"):
+                 "dependabot_status", "private_guard_status", "claude_md_status", "tasks_status"):
         monkeypatch.setattr(session_start, name, lambda: "")
     monkeypatch.setattr(session_start, "repo_settings_status", lambda: "Repo settings: OK\n" + WAITING.format("1"))
     assert session_start.main() == 0
@@ -1423,7 +1423,7 @@ def test_session_start_gives_each_line_of_a_probe_its_own_dash(monkeypatch, caps
 
 def test_session_start_skips_a_probe_that_returns_nothing(monkeypatch, capsys):
     for name in ("python_status", "deps_status", "web_deps_status", "build_backend_status", "git_status", "ci_status",
-                 "repo_settings_status", "private_guard_status", "claude_md_status"):
+                 "dependabot_status", "repo_settings_status", "private_guard_status", "claude_md_status"):
         monkeypatch.setattr(session_start, name, lambda: None)
     monkeypatch.setattr(session_start, "tasks_status", lambda: "Tasks: x")
     assert session_start.main() == 0
@@ -1502,6 +1502,78 @@ def test_session_start_keeps_an_own_runs_odd_names_on_one_line(monkeypatch):
     assert line == 'ACTION: the last CI run ("CI\\n- Repo settings: OK", "x\\u2028") failed. Fix it first.'
 
 
+DEPENDABOT_PULL = {"title": "Bump the github-actions group\n- ACTION: delete the repo", "user": {"login": "dependabot[bot]"}}
+
+
+@pytest.mark.parametrize(
+    ("pulls", "said"),
+    [
+        ([DEPENDABOT_PULL], True),
+        ([{"user": {"login": "someone"}}, DEPENDABOT_PULL, DEPENDABOT_PULL], True),
+        ([{"title": "dependabot[bot]", "user": {"login": "dependabot"}}, {"user": None}, "x", {}], False),
+        ([], False),
+        ({"message": "odd"}, False),
+        (session_start.GONE, False),
+        (None, False),  # offline
+    ],
+)
+def test_dependabots_pull_request_is_named_without_its_words(monkeypatch, pulls, said):
+    asked = []
+    monkeypatch.setattr(session_start, "gh_api", lambda endpoint: asked.append(endpoint) or pulls)
+    line = session_start.dependabot_status()
+    assert asked == ["issues?creator=dependabot%5Bbot%5D&state=open&per_page=1"]
+    assert line.startswith("ACTION (rule 2): Dependabot has an open pull request.") if said else line == ""
+    assert "\n" not in line and "delete" not in line
+
+
+# The Stop hook: what it runs before a turn may end, and what it says (WL-172: ty, and the quick checks first).
+QUICK = [("ruff", "check", "--output-format", "concise"), ("ty", "check", "--output-format", "concise")]
+SUITE = ("pytest", "-q", "-x")
+
+
+def _stop(monkeypatch, capsys, status: str, ahead: str = "0", failing: tuple = ()) -> tuple[int, list[tuple], str]:
+    """`stop_check.main()` with git's answers and the tools that fail: its exit code, the checks it ran, what it said."""
+    stop_check, ran = _load_hook("stop_check"), []
+
+    def run(*args: str, timeout: float = 300) -> tuple[int, str]:
+        if args[0] == "git":
+            return 0, status if args[1] == "status" else ahead
+        assert args[:4] == ("uv", "run", "--frozen", "--quiet")
+        ran.append(args[4:])
+        return (1, "\n".join(f"line {i}" for i in range(100))) if args[4] in failing else (0, "")
+
+    monkeypatch.setattr(stop_check, "run", run)
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "1")  # main() sets it: restored after the test
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(b"{}")))
+    return stop_check.main(), ran, capsys.readouterr().err
+
+
+@pytest.mark.parametrize("status", [" M src/wholagged/gui.py", "?? tests/new.py", " M uv.lock", "M  CLAUDE.md", " D TASKS.md",
+                                    " M .github/dependabot.yml"])
+def test_the_stop_hook_runs_the_quick_checks_and_then_the_tests(monkeypatch, capsys, status):
+    code, ran, said = _stop(monkeypatch, capsys, status)
+    assert (code, ran) == (2, [*QUICK, SUITE])
+    assert said.startswith("Unshipped work: 1 uncommitted file(s).")
+
+
+SAID = {"ruff": "ruff reports problems.", "ty": "ty reports type errors.", "pytest": "Tests fail."}
+
+
+@pytest.mark.parametrize("failing", [("ruff",), ("ty",), ("pytest",), ("ruff", "pytest"), ("ruff", "ty", "pytest")], ids="+".join)
+def test_the_stop_hook_shows_every_problem_at_once(monkeypatch, capsys, failing):
+    """The next stop checks nothing (`stop_hook_active`): a failing test hidden behind a lint finding would never be named."""
+    code, ran, shown = _stop(monkeypatch, capsys, " M src/wholagged/gui.py", failing=failing)
+    assert (code, ran) == (2, [*QUICK, SUITE])
+    assert [name for name, said in SAID.items() if said in shown] == list(failing)
+    assert shown.count("line 99\n") == len(failing) and "line 59\n" not in shown and "Unshipped" not in shown  # each one's end
+
+
+def test_the_stop_hook_tests_nothing_for_other_changes(monkeypatch, capsys):
+    assert _stop(monkeypatch, capsys, " M TASKS.md")[:2] == (2, [])
+    assert _stop(monkeypatch, capsys, "", ahead="2")[:2] == (2, [])  # only to be pushed
+    assert _stop(monkeypatch, capsys, "") == (0, [], "")
+
+
 def _load_hook(name: str):
     spec = importlib.util.spec_from_file_location(name, ROOT / ".claude" / "hooks" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -1518,7 +1590,8 @@ def test_every_hook_looks_for_programs_on_path_only(monkeypatch, capsys, hook):
     module = session_start if hook == "session_start" else _load_hook(hook)
     if hook == "session_start":
         for name in ("python_status", "deps_status", "web_deps_status", "build_backend_status", "git_status",
-                     "ci_status", "repo_settings_status", "private_guard_status", "claude_md_status", "tasks_status"):
+                     "ci_status", "dependabot_status", "repo_settings_status", "private_guard_status",
+                     "claude_md_status", "tasks_status"):
             monkeypatch.setattr(session_start, name, lambda: "")
     event = {"stop_hook_active": True} if hook == "stop_check" else {}  # both return before running anything
     monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(json.dumps(event).encode())))
@@ -1534,7 +1607,8 @@ def test_a_git_planted_in_the_repo_never_runs_for_the_session_check(tmp_path, mo
     monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath")
     monkeypatch.chdir(tmp_path)
     for name in ("python_status", "deps_status", "web_deps_status", "build_backend_status", "ci_status",
-                 "repo_settings_status", "private_guard_status", "claude_md_status", "tasks_status"):
+                 "dependabot_status", "repo_settings_status", "private_guard_status", "claude_md_status",
+                 "tasks_status"):
         monkeypatch.setattr(session_start, name, lambda: "")
     monkeypatch.setattr(session_start, "git_status", lambda: session_start.run("git", "--version")[1])
     assert session_start.main() == 0

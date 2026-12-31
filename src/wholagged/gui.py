@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import functools
 import platform
 import ssl
 import sys
@@ -153,6 +154,10 @@ LINK_PAD = 6  # room for a link's focus ring: the link starts this much left of 
 
 # The fonts' points are the design's pixels at 96 to the inch; on a Mac Qt counts 72, so the same points come out small.
 FONT_SCALE = 96 / 72 if sys.platform == "darwin" else 1.0
+# The sizes are made for Segoe UI, and each Linux has a font of its own (`_fitting()`). How wide Segoe draws each
+# language's name at 100 pt:
+ANY_FONT = sys.platform not in ("win32", "darwin")
+SEGOE_WIDTHS = {"hy": 530, "ru": 487, "en": 422}
 REGULAR, MEDIUM = QFont.Weight.Normal, QFont.Weight.Medium
 SEMIBOLD, BOLD, EXTRABOLD = QFont.Weight.DemiBold, QFont.Weight.Bold, QFont.Weight.ExtraBold
 
@@ -250,11 +255,22 @@ QMenu::item:disabled {{ color: {TEXT3}; }}
 """
 
 
+@functools.cache
+def _fitting(family: str) -> float:
+    """What a font's sizes are multiplied by, so that its texts take no more room than Segoe UI's: DejaVu Sans is a
+    seventh wider, and cut off a button's words in Armenian. A narrower font keeps its size."""
+    if not ANY_FONT:
+        return 1.0
+    metrics = QFontMetricsF(QFont(family, 100))
+    drawn = {code: metrics.horizontalAdvance(LANGUAGE_NAMES[code]) for code in SEGOE_WIDTHS}
+    return min(1.0, *(width / drawn[code] for code, width in SEGOE_WIDTHS.items() if drawn[code] > 0))
+
+
 def _font(base: QFont, pt: float, weight: QFont.Weight = REGULAR, *, micro: bool = False, digits: bool = False) -> QFont:
     """`base` in a role's size and weight. `micro`: capitals with 8 % tracking; `digits`: all of one width, so a
     number doesn't jump while it changes."""
     font = QFont(base)
-    font.setPointSizeF(pt * FONT_SCALE)
+    font.setPointSizeF(pt * FONT_SCALE * _fitting(font.family()))
     font.setVariableAxis(QFont.Tag("opsz"), pt)  # Segoe UI Variable draws each size its own way
     font.setWeight(weight)
     if micro:
@@ -522,8 +538,10 @@ class ShorteningButton(Button):
         return QSize(min(hint.width(), SHORTENED_WIDTH), hint.height())
 
     def shown_text(self) -> str:
-        metrics = self.fontMetrics()
-        around = self.sizeHint().width() - metrics.horizontalAdvance(self.text())  # the padding and the icon
+        metrics, whole = self.fontMetrics(), self.sizeHint().width()
+        if self.width() >= whole:  # a Linux font's letters are fractions of a pixel wide, and Qt would cut for one
+            return self.text()
+        around = whole - metrics.horizontalAdvance(self.text())  # the padding and the icon
         return metrics.elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width() - around)
 
     def draw_button(self, event: QPaintEvent) -> None:
@@ -567,8 +585,9 @@ class PrimaryButton(Button):
         super().__init__("primary", 10.5, SEMIBOLD, 44)
 
     def event(self, event: QEvent) -> bool:
-        if event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.EnabledChange) and self.parentWidget():
-            self.parentWidget().update()
+        moved = event.type() in (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.EnabledChange)
+        if moved and (card := self.parentWidget()):
+            card.update()
         return super().event(event)
 
 
@@ -638,10 +657,10 @@ class Scroll(QScrollArea):
 
     def _on_range(self, _low: int, high: int) -> None:
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus if high > 0 else Qt.FocusPolicy.NoFocus)
-        if content := self.widget():
-            margins = content.layout().contentsMargins()
+        if (content := self.widget()) and (layout := content.layout()):
+            margins = layout.contentsMargins()
             margins.setRight(SCROLLBAR_GAP if high > 0 else self.gap)
-            content.layout().setContentsMargins(margins)
+            layout.setContentsMargins(margins)
 
     def focusInEvent(self, event: QFocusEvent) -> None:
         super().focusInEvent(event)
@@ -727,7 +746,7 @@ def _screen_text(screen: Screen | None, game: Game) -> str:
 def _in_two_lines(metrics: QFontMetrics, text: str, width: int) -> bool:
     """Whether `text`, wrapped at `width`, takes two lines at most, with no word wider than that."""
     rect = metrics.boundingRect(QRect(0, 0, width, 1000), Qt.TextFlag.TextWordWrap, text)
-    return rect.width() <= width and rect.height() <= 2 * metrics.lineSpacing()
+    return rect.width() <= width and rect.height() < 2.5 * metrics.lineSpacing()  # two lines can be a pixel over 2 ×
 
 
 class HeroCard(QFrame):
@@ -742,7 +761,7 @@ class HeroCard(QFrame):
         # What the player says the game shows (WL-148): optional, and the window's own state, never saved or sent. Not named
         # `screen`: that is `QWidget.screen()`.
         self.answer: Screen | None = None
-        lay = QHBoxLayout(self)
+        self.lay = lay = QHBoxLayout(self)
         lay.setContentsMargins(24, 22, 24, 22)
         lay.setSpacing(20)
         left = QVBoxLayout()
@@ -827,7 +846,7 @@ class HeroCard(QFrame):
 
         The width set here is part of the card's own minimum. So it comes from the text and its font alone, never from
         what the label or a layout says: these follow it, and a very narrow card would then change size for ever."""
-        title, card = self.screen_title, self.layout()
+        title, card = self.screen_title, self.lay
         text, metrics = title.text(), title.fontMetrics()
         margins = card.contentsMargins()
         room = self.width() - margins.left() - margins.right() - card.spacing() - self.ring.width()
@@ -1039,7 +1058,7 @@ class RouteStrip(QWidget):
     def paintEvent(self, event: QPaintEvent) -> None:
         p = _painter(self)
         lit, lit_segment, color = self.lit_nodes(), None, TEXT
-        if zone := self.lit_zone():
+        if self.side is not None and (zone := self.lit_zone()):
             lit_segment, color = HIGHLIGHTS[self.side][2], SIDE_COLORS[self.side]
             _draw_round_rect(p, zone, 16, _color(color, 0.10), _color(color, 0.45), dashed=self.side is Side.UNCLEAR)
 
@@ -1294,17 +1313,17 @@ class VerdictCard(QFrame):
         self.lay.addLayout(header)
         self.lay.addSpacing(8)
 
-        self.scroll = Scroll(gap=0)
-        self.lay.addWidget(self.scroll, 1)
+        self.scroll_area = Scroll(gap=0)
+        self.lay.addWidget(self.scroll_area, 1)
         self.body = QWidget()
-        body = QVBoxLayout(self.body)
+        self.body_lay = body = QVBoxLayout(self.body)
         body.setContentsMargins(0, 0, 0, 0)
         self.placeholder, self.answer = QWidget(), QWidget()
         self._fill_placeholder()
         self._fill_answer()
         body.addWidget(self.placeholder, 1)
         body.addWidget(self.answer, 1)
-        self.scroll.set_content(self.body)
+        self.scroll_area.set_content(self.body)
         self.inline = False
 
         line = QFrame()
@@ -1386,14 +1405,14 @@ class VerdictCard(QFrame):
             return
         self.inline = inline
         if inline:
-            self.scroll.takeWidget()
-            self.body.layout().setContentsMargins(0, 0, 0, 0)
-            self.lay.insertWidget(self.lay.indexOf(self.scroll), self.body)
+            self.scroll_area.takeWidget()
+            self.body_lay.setContentsMargins(0, 0, 0, 0)
+            self.lay.insertWidget(self.lay.indexOf(self.scroll_area), self.body)
             self.body.show()
         else:
             self.lay.removeWidget(self.body)
-            self.scroll.set_content(self.body)
-        self.scroll.setVisible(not inline)
+            self.scroll_area.set_content(self.body)
+        self.scroll_area.setVisible(not inline)
 
     def set_report_enabled(self, enabled: bool) -> None:
         self.copy_btn.setEnabled(enabled)
@@ -1415,7 +1434,7 @@ class VerdictCard(QFrame):
         self.placeholder.setVisible(verdict is None)
         for widget in (self.outcomes, *self.outcome_chips.values()):
             widget.setVisible(not failed)  # no answer is possible any more
-        self.scroll.verticalScrollBar().setValue(0)
+        self.scroll_area.verticalScrollBar().setValue(0)
         self.retranslate()
         self.update()
 
@@ -1665,10 +1684,10 @@ class MainWindow(QMainWindow):
         for card in (self.hero, self.tiles, self.route, self.checks_card):
             self.column.addWidget(card)
         self.column.addStretch(1)
-        self.scroll = Scroll(gap=SCROLLBAR + SCROLLBAR_GAP)
-        self.scroll.set_content(content)
+        self.scroll_area = Scroll(gap=SCROLLBAR + SCROLLBAR_GAP)
+        self.scroll_area.set_content(content)
 
-        backdrop = Backdrop()
+        self.backdrop = backdrop = Backdrop()
         root = QVBoxLayout(backdrop)
         root.setContentsMargins(0, MARGIN_Y, 0, 0)
         root.setSpacing(COLUMN_GAP)
@@ -1677,10 +1696,10 @@ class MainWindow(QMainWindow):
         top.addWidget(self.topbar)
         root.addLayout(top)
         self.columns = QHBoxLayout()
-        self.columns.setSpacing(COLUMN_GAP - self.scroll.gap)  # the rest of the gap is the scroll area's own
+        self.columns.setSpacing(COLUMN_GAP - self.scroll_area.gap)  # the rest of the gap is the scroll area's own
         self.side_column = QVBoxLayout()  # empty in a narrow window
         self.side_column.setContentsMargins(0, 0, 0, MARGIN_Y)
-        self.columns.addWidget(self.scroll, 1)
+        self.columns.addWidget(self.scroll_area, 1)
         self.columns.addLayout(self.side_column)
         root.addLayout(self.columns, 1)
         self.setCentralWidget(backdrop)
@@ -1714,7 +1733,7 @@ class MainWindow(QMainWindow):
             card.setMinimumWidth(0)
             card.setMaximumWidth(16777215)  # QWIDGETSIZE_MAX: no fixed width any more
             self.column.insertWidget(1, card)
-            self.columns.setContentsMargins(MARGIN_X, 0, MARGIN_X - self.scroll.gap, MARGIN_Y)
+            self.columns.setContentsMargins(MARGIN_X, 0, MARGIN_X - self.scroll_area.gap, MARGIN_Y)
             margins.setBottom(0)
         else:
             self.column.removeWidget(card)
@@ -1729,14 +1748,14 @@ class MainWindow(QMainWindow):
         self.tiles.arrange()
 
         # Tab goes as the eye does: the verdict's buttons before the checks in one column, after them in two.
-        answer = [card.scroll, self.copy_btn, self.save_btn, card.steamstat_btn, self.isdown_btn]
+        answer = [card.scroll_area, self.copy_btn, self.save_btn, card.steamstat_btn, self.isdown_btn]
         checks = [row.toggle for row in self.rows.values()]
         order = [self.about_btn, *self.lang_buttons.values(), *self.hero.games.buttons.values(), self.hero.screen_btn, self.run_btn,
-                 *(answer + checks if narrow else checks + answer), self.scroll]
+                 *(answer + checks if narrow else checks + answer), self.scroll_area]
         for first, second in pairwise(order):
             QWidget.setTabOrder(first, second)
-        if focused is card.scroll and narrow:
-            focused = self.scroll  # the card's own scroll area is hidden now
+        if focused is card.scroll_area and narrow:
+            focused = self.scroll_area  # the card's own scroll area is hidden now
         if focused:
             focused.setFocus()
 
@@ -1798,7 +1817,7 @@ class MainWindow(QMainWindow):
         was pressed, to a button nobody chose, and Enter would press that one; a window with no focus gives it to its first
         button when the user comes back to it. (Not hasFocus(): the window may be in the background.)"""
         if self.focusWidget() in going:
-            self.centralWidget().setFocus()
+            self.backdrop.setFocus()
 
     def _forget_run(self) -> None:
         """The window as before the first run: nothing measured, no verdict, nothing to copy."""
@@ -1880,7 +1899,7 @@ class MainWindow(QMainWindow):
     def _on_thread_end(self) -> None:
         """The thread is over, and `all_done` came before this. When it didn't, something outside the checks crashed: the run
         ends with the results so far and no verdict, in place of "Checking…" for ever."""
-        if self.running and not self.worker.isRunning():  # not a late signal of the run before
+        if self.running and self.worker and not self.worker.isRunning():  # not a late signal of the run before
             self._on_all_done(self.results, None)
 
     def _on_game(self, game: Game) -> None:
@@ -1998,7 +2017,9 @@ def _dark_title_bar(win: QWidget) -> None:
 def _application() -> QApplication:
     """The one QApplication, with the app's name and icon (the window, the message box and the taskbar)."""
     _own_taskbar_button()  # first: Windows wants the app ID set before the process makes any window
-    app = QApplication.instance() or QApplication(sys.argv)
+    app = QApplication.instance()
+    if not isinstance(app, QApplication):  # none yet
+        app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(app_icon())
     return app

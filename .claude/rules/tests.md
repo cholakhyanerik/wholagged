@@ -9,8 +9,12 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 
 - Offline only: never touch the real network. The tests that really ping stay inside the computer: 127.0.0.1 through the ICMP
   socket (WL-169), and on Windows through `IcmpSendEcho` 127.0.0.1 (a reply), 127.255.255.255 (nobody answers: a real
-  timeout) and 240.0.0.1 (no route: refused at once) (WL-170). The whole suite takes 1–2 minutes in one process and under 30 s split into
-  eight (the tests don't need each other; WL-172 makes that the default).
+  timeout) and 240.0.0.1 (no route: refused at once) (WL-170).
+- **Parallel by itself (WL-172):** `addopts` holds `-n auto --maxprocesses 8` (pytest-xdist), split by single tests: about 20 s here,
+  66 s in one process; twelve were slower than eight. So a test needs no other one and no order, and leaves nothing behind.
+  - `-n0` for one process: `--pdb`, `-s`, a `print()`, and a single small file (the processes take 1.5 s to start).
+  - `-x` stops at the first failure too; tests that already run in the other processes still end.
+  - `tmp_path` is longer there (`popen-gw3`): a test that builds a folder name from its own path passed Windows' 260 characters.
 - `tests/fakes.py::FakeNet` replaces `tcp_probe`, `_resolve`, `http_get_json`, `icmp.ping` and `time.sleep`.
 - FakeNet plays a Windows PC on every OS: `install()` pins `sys.platform` from `FakeNet(platform="win32")`, or the advice keys
   would depend on the runner (WL-169). Another system's advice: `FakeNet(platform="darwin")`, or a `VerdictCase` with
@@ -98,20 +102,26 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   the focus, the cached background and the dark title bar's call. Results
   are made on FakeNet in the test's thread and handed to the window's slots (`_on_started`, `_on_done`,
   `_on_all_done`) as the worker's signals would; `CheckWorker.start` is replaced by a no-op, so `start()`
-  runs no thread and no network. Windows only until WL-172: on the Linux runner Qt lacks system libraries
-  and may abort the process instead of raising. Compare with the real catalogues (`EN`, `HY`), and check
+  runs no thread and no network. Compare with the real catalogues (`EN`, `HY`), and check
   that no Armenian letter is left in any label or button but the switcher's, nor in what the ring and the route paint
   (`texts()`, `_armenian()`). Resize events arrive only in a shown window, and wrapped texts settle after a few
   `processEvents()`. It also loads
   `make_screenshots.py` and checks, for every language and scenario, that `_texts()` is what the window holds
   (`_widget_texts()`), so a changed label in `gui.py` stales the Store screenshots' texts visibly (WL-130).
+  - On Windows and Linux (WL-172), not on a Mac yet (`gui.md`; WL-174). A bare Linux needs `libegl1 libgl1 libxkbcommon0 libfontconfig1
+    libdbus-1-3 libglib2.0-0t64` (Ubuntu 26.04) and a font; without them the file is skipped, but fails where `CI` is set.
+  - Windows has its Segoe UI, Linux whatever font there is: what depends on the font's width asks `SEGOE_UI` first. After a layout
+    change run it with a wide font too (Docker, `ubuntu:26.04`, `fonts-dejavu-core`, then `fonts-noto-core`), with the system's own
+    `/etc/fonts/conf.d`: it makes letters fractions of a pixel wide.
+  - `on_linux` tests what Qt does there itself: its own file window (`_when_a_window_opens()` answers it and closes what is left
+    open) and the settings file. `config` moves Qt's settings to `tmp_path`; Windows' registry can't be moved.
   - Its autouse `settings` fixture puts the window's `QSettings` into a file in `tmp_path`: no test reads or changes this
     computer's. `_start_app()` runs `run_gui()` with a function in place of the event loop.
   - Keys go to the shown, active window (`_active()`): a `QShortcut` hears nothing in a hidden one. `started` counts the runs.
 - `test_console.py` (WL-171): `--help` and `--version` through `main()`, and `wait_for_enter()` on a fake console (`pc`). It needs no Qt.
 - `test_claude_hooks.py` tests the guard hook, the session check (with scratch files and recorded answers) and the copy
-  of an edited rule file; `test_antigravity.py` the same hooks as Gemini gets them; `test_claude_md.py` checks the three
-  rule files, `.claude/` and `.agents/`: sizes, headers, twins, and that nothing is there for one agent only.
+  of an edited rule file, and what the Stop hook runs (`_stop()`); `test_antigravity.py` the same hooks as Gemini gets
+  them; `test_claude_md.py` checks the three rule files, `.claude/` and `.agents/`: sizes, headers, twins, and that nothing is there for one agent only.
 - `test_docs.py` keeps README commands to its reviewed lists (`ALLOWED`, `HARMLESS`); every list entry
   must still be used. It reads the `dota-netcheck` package's README too (its PyPI page). Add a lookalike
   that should be caught to `BAD` (checked in five Markdown forms) rather than loosening `FETCHES` or the
@@ -121,6 +131,8 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   It also checks each README's language bar (`LANGUAGES`, in the bar's order) and that every `](#anchor)`
   link matches a heading's GitHub anchor (`_anchors()`: plain ATX headings, fenced code skipped, repeats
   numbered like GitHub). A new language is one more `LANGUAGES` entry.
+  The translations keep `README.md`'s structure (`_structure()`: headings, list items, table rows, quotes, fences, in order) and its
+  code blocks but for the comments, and the project structure's names (WL-172).
   The website's pages (`web/public/**/*.html`) go through the same lists: `_HtmlCode` reads each `<pre>` line
   as a command block and `<code>` / `<kbd>` / `<samp>` as inline code, entities decoded first (`page=True`).
 - `test_web.py` checks the website offline: `_headers` (CSP `default-src 'none'` and the rest), that pages have
@@ -185,7 +197,7 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   tile icon, poster and box art have no twin, so `png_rgba()` decodes them and `_shape_check()` compares their pixels
   with the SVG's geometry, for the window PNGs too (`packaging.md`, App icon). Its lists change together with
   `packaging/icon/make_icons.py`.
-- `test_workflows.py` reads `.github/workflows/*.yml` as text (no YAML parser in the standard library):
+- `test_workflows.py` reads `.github/workflows/*.yml` and `dependabot.yml` as text (no YAML parser in the standard library):
   `_scripts()` collects each `run:` script, inline or block, so a `${{ }}` pasted into one fails. It checks
   the ci-workflow skill's rules in every workflow and the Store workflow's triggers, jobs, environment, secrets,
   hand-over and gating (`.claude/rules/ci.md`), and that `id-token: write` sits only in the two publishing jobs

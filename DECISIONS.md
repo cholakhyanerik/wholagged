@@ -5,6 +5,22 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-31
 
+- **The tests run in at most eight processes, split by single tests (WL-172).** On 16 cores eight took about 20 s and twelve 25 s, against
+  66 s in one. GitHub's runners have four cores and use them all.
+- **ty checks what ships and what guards the repo, not the tests (WL-172).** Of its 301 findings 250 were in the tests, nearly all of
+  them fakes of the wrong type on purpose or values a test knows are there. Those lines run on every push anyway. The app, the packaging scripts and the
+  hooks have no exception but one wrong stub of PySide6's.
+- **No `ruff format` (WL-172).** It would rewrite 45 of 95 files, 4,600 lines in for 1,700 out: tables of settings and test cases
+  that are laid out by hand become one word per line, and `git blame` ends at that commit. What it would guard is checked by the lint:
+  stray whitespace (`W`) now too.
+- **On Linux a wide font is drawn smaller, in one place (WL-172).** The other way was to widen the card, shorten the padding and give the
+  question a fourth line, each for one font and one language. DejaVu's letters are bigger at the same size, so it reads the same.
+- **The window's tests stay off macOS (WL-172).** GitHub's Mac freezes in any Qt window that gets the focus; WL-174 looks at a real one.
+- **Dependabot's pull request is a notice, not something to merge (WL-172).** Its new commits aren't on the repo's allow-list, so its
+  checks fail, and allowing them first would mean trusting a pull request before it was read. A session checks the pins and
+  commits them itself with the list; Dependabot then closes its own.
+- **The Store gets no new version for 0.18.1 (WL-172).** Nothing changes for a player on Windows, so "What's new" stays as it is, and
+  the release job then sends nothing.
 - **Only a click in the window is remembered (WL-171).** `--lang` and `--game` count for one start: a shortcut with `--game cs2` must
   not change what the next plain start opens with. What the player said the game shows isn't kept: it is about one moment.
 - **The terminal program doesn't read the remembered choice (WL-171).** The settings are Qt's, and `--cli` has to work without

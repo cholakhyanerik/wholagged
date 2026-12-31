@@ -55,8 +55,8 @@ description: "The window: threads, text safety, design tokens, UX principles, ta
 - `main()` passes `run_gui()` what was typed, None for what wasn't. The player's answer to "What does Dota show?" is never
   kept. Something new to keep: the privacy policy first (`web.md`).
 - Qt keeps something by itself: a `QFileDialog` writes the last folder into `HKCU\Software\QtProject` (its own on Linux and Mac) when
-  it is destroyed, even one that was never shown, and Windows' file window has its own list. The policy says so. So no test makes
-  a real one (`test_gui.py` has a stand-in): it would write to the developer's registry.
+  it is destroyed, even one that was never shown, and Windows' file window has its own list. The policy says so. So only the Linux
+  tests make a real one, with Qt's settings moved to `tmp_path`; elsewhere a stand-in, or it would write to the developer's registry.
 
 ## A run always ends (WL-171)
 - `_verdict()` is `decide()`, or None when a rule crashes (the traceback goes to the terminal). `_on_all_done(results, None)` then
@@ -102,6 +102,11 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 | micro: chips, small headings | 8.25, `micro` (capitals, +8 % tracking) | 700 |
 
 - The points are the design's px × 0.75, for 96 px to the inch. Qt on macOS counts 72, so `FONT_SCALE` enlarges them there.
+- Each Linux has its own font, often a wider one: DejaVu Sans by 14 %, Noto Sans by 7 %. `_fitting()` measures the languages' names
+  against Segoe's (`SEGOE_WIDTHS`) and makes the points that much smaller, so every text keeps the room it has here (WL-172: buttons
+  and the lit zone were cut off). Windows and macOS are left alone.
+- Widths of a text are fractions there. Compare a widget's width with its `sizeHint()` before shortening: `elidedText()` cuts for a tenth of a
+  pixel.
 - `_font()` also sets the `opsz` axis to the size: without it the offscreen platform draws the letters too wide.
   `"Segoe UI Variable Text"` has no semibold (Qt takes the bold), so it isn't used.
 

@@ -142,6 +142,7 @@ uv run wholagged              # բացում է պատուհանը
 uv run wholagged --cli        # terminal-ում, առանց պատուհանի
 uv run pytest                 # test-երը (առանց internet-ի, fake ցանցով)
 uv run ruff check             # կոդի ստուգում (lint)
+uv run ty check               # տիպերի ստուգում
 ```
 
 Եթե repo-ն արդեն clone ես արել, թարմացրու այսպես.
@@ -358,7 +359,7 @@ tests/
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ
   test_console.py     --help-ը և --version-ը, և թե երբ է terminal-ի ծրագիրը սպասում Enter-ի
   test_gui.py         պատուհանը՝ լեզուն փոխելու և խաղն ընտրելու կոճակները, օղակը, թվերը, ճանապարհը, դասավորությունը
-                      (Windows-ում, Qt-ի offscreen պլատֆորմով)
+                      (Windows-ում և Linux-ում, Qt-ի offscreen պլատֆորմով)
   test_claude_hooks.py hook-երը, որոնք ստուգում են AI agent-ի աշխատանքն այս repo-ում
   test_antigravity.py նույն hook-երը՝ այն տեսքով, որով Gemini-ն դրանք ստանում է Antigravity-ում
   test_claude_md.py   ստուգում է, որ CLAUDE.md-ն կարճ է և նույնն է, ինչ AGENTS.md-ն ու GEMINI.md-ն, իսկ կանոնների ֆայլերը՝ ճիշտ կազմված

@@ -36,26 +36,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-172 · Fast and complete quality checks
-`P2` · tests, CI · depends on: — · replaces WL-4, WL-90, WL-91, WL-92, WL-97, WL-162
-
-**Goal.** Every check runs in seconds, on every system it should, and notices what is only checked by hand today.
-
-**To do**
-- [ ] `uv run pytest -q` runs in parallel by itself, here and on CI (measured 2026-12-31 on 16 cores: 63 s in one process, 34 s
-      split by file into six, 15 s split by single tests into twelve, so split by tests, not files); the Stop hook still stops
-      at the first failure and shows it
-- [ ] the window tests run on the Linux runner too (`libegl1`, `libxkbcommon0`; a bare Debian also needed `libgl1`,
-      `libfontconfig1`, `libdbus-1-3` and `libglib2.0-0` to open the window, 2026-12-31; the budget in `ci.md`); there they
-      also cover what differs from Windows: Qt's own file window for *Save report*, the settings file
-- [ ] a test that `README.hy.md` and `README.ru.md` keep the structure and the code blocks of `README.md`
-- [ ] type checking with `ty` in CI and the Stop hook; a decision on `ruff format`, carried out
-- [ ] Dependabot for GitHub Actions: monthly, one grouped PR; merging one updates `ALLOWED_ACTIONS` and the setting first
-
-**Done when**
-- [ ] CI is green on Windows, Linux and macOS, and each job is faster than before, measured
-- [ ] `tests.md`, `ci.md` and the test-engineer's brief describe it
-
 ### WL-173 · The guard closes its known gaps
 `P2` · tooling, security · depends on: — · replaces WL-114, WL-164, WL-165
 
@@ -83,7 +63,7 @@ _Nothing in progress._
 - [ ] the app icon in the window's orange (gradient `#ff7a4d` → `#e5482f`) everywhere at once: `wholagged.svg`,
       `make_icons.py`, `test_icons.py`, the Store's logos
 - [ ] a 16:9 hero image for the Store from the same icon, without text (`PromotionalArt16x9` in `submit.py`)
-- [ ] CONTRIBUTING.md: the rules (uv, tests, languages) and a CLA, so commercial licenses can still be sold; a checkbox in
+- [ ] CONTRIBUTING.md: the rules (uv, tests, `ruff`, `ty`, languages) and a CLA, so commercial licenses can still be sold; a checkbox in
       the PR template
 - [ ] every point of the milestone's definition of done above checked in the released app, not only in the tests, and in the
       Store's app also: the remembered choices after an update, *About* → the license texts, `wholagged-cli` from Win+R; the window

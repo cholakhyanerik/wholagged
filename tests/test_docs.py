@@ -59,6 +59,7 @@ HARMLESS = frozenset({
     "uv run wholagged --cli",
     "uv run pytest",
     "uv run ruff check",
+    "uv run ty check",
 })
 KNOWN = ALLOWED | HARMLESS
 
@@ -222,6 +223,54 @@ def test_language_bar_links_every_readme(name):
     base = GITHUB_FILES if name == "README.md" else ""
     bar = " · ".join(f"**{own}**" if file == name else f"[{own}]({base}{file})" for file, own in LANGUAGES)
     assert (ROOT / name).read_text(encoding="utf-8").split("\n", 1)[0] == bar
+
+
+def _structure(markdown: str) -> tuple[list[tuple], list[list[str]]]:
+    """What a translation keeps: the kinds of lines in their order (headings, list items, table rows, quotes, fences), and
+    each code block without what is translated in it: the comments, and in a `text` block (the project structure) all but the
+    names it explains."""
+    lines, blocks = [], []
+    fence = ""
+    for line in markdown.splitlines():
+        if line.startswith("```"):
+            fence = "" if fence else line
+            lines.append(("fence", line))
+            if fence:
+                blocks.append([])
+        elif fence == "```text":
+            if name := re.match(r" {0,2}\S+", line):  # deeper, an explanation goes on
+                blocks[-1].append(name[0])
+        elif fence:
+            blocks[-1].append(line.split("#")[0].rstrip())
+        elif heading := re.match(r"(#+) ", line):
+            lines.append(("heading", len(heading[1])))
+        elif line.startswith("|"):
+            lines.append(("row", len(re.findall(r"(?<!\\)\|", line))))
+        elif item := re.match(r"( *)(- |\d+\. )", line):
+            lines.append(("item", len(item[1]), item[2]))
+        elif line.startswith(">"):
+            lines.append(("quote",))
+    return lines, blocks
+
+
+@pytest.mark.parametrize("name", [name for name, _ in LANGUAGES[1:]])
+def test_translations_keep_the_structure_and_the_code_of_the_english_readme(name):
+    """A section, a list item, an option or a command added to one README only."""
+    lines, blocks = _structure((ROOT / name).read_text(encoding="utf-8"))
+    english_lines, english_blocks = _structure((ROOT / "README.md").read_text(encoding="utf-8"))
+    assert blocks == english_blocks
+    assert lines == english_lines
+
+
+def test_the_structure_is_all_but_the_words():
+    english = "# A\n\n- one\n  - two\n\n| a | b |\n\n```powershell\nuvx x  # opens it\n```\n```text\nsrc/\n  a.py  the a\n        and more\n```\n"
+    lines, blocks = _structure(english)
+    assert lines == [("heading", 1), ("item", 0, "- "), ("item", 2, "- "), ("row", 3), *[("fence", f) for f in (
+        "```powershell", "```", "```text", "```")]]
+    assert blocks == [["uvx x"], ["src/", "  a.py"]]
+    assert _structure(english.replace("opens it", "բացում է").replace("the a", "ա").replace("and more", "և")) == (lines, blocks)
+    for changed in ("# A\n", "  - two\n", "| b |", "uvx x", "  a.py"):
+        assert _structure(english.replace(changed, "")) != (lines, blocks), changed
 
 
 def _anchors(markdown: str) -> set[str]:

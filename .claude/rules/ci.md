@@ -10,10 +10,12 @@ description: "GitHub Actions: what runs and what it costs, the PyPI and Store re
 Every change under `.github/` follows the `ci-workflow` skill (budget rules, template, SHA pins).
 
 ## What runs
-- `.github/workflows/ci.yml`: `uv sync --locked` and pytest on `ubuntu-latest` + `windows-latest`;
-  ruff on Linux only.
+- `.github/workflows/ci.yml`: `uv sync --locked` and pytest (in as many processes as the runner has cores) on `ubuntu-latest` +
+  `windows-latest`; ruff and ty on Linux only. How long each job took before and after WL-172: CHANGELOG 0.18.1.
+  - Linux also installs what the window tests need: Qt's system libraries and DejaVu Sans, a wide font with Armenian letters. The step
+    tries the image's own package lists first and fetches new ones only when that fails.
   - Job `macos` (WL-3): the same steps (`steps: *test-steps`, a YAML anchor) on `macos-26-intel`, never on a push (a
-    macOS minute costs ten Linux ones) and only after job `test` passed. Pull requests run it by themselves. 1 min 50 s.
+    macOS minute costs ten Linux ones) and only after job `test` passed. Pull requests run it by themselves. No window tests there.
   - Start it by hand (`gh workflow run ci.yml --ref main`) after a change to code that behaves differently on macOS:
     `icmp.py`, `gateway.py`, `game_install.py`, `i18n.system_language()`, the fonts in `gui.py`, or a test that uses paths,
     links, processes or bash. Right after a push it replaces the push's run (one `concurrency` group), so it costs one
@@ -110,6 +112,8 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   - The three secrets reach `make_msix.py` only through the step's `env:` and `"$env:NAME"` (pwsh passes an
     empty value as `""`, which `make_msix.py` refuses). Secrets are masked in logs; the artifact's manifest
     holds the identity, which the Store page shows anyway once the app is out.
+- `.github/dependabot.yml` (WL-172): once a month one pull request with all newer actions. It is a notice, never merged:
+  `update-deps`, section 3, says how its pins come in. The session check names it while it is open.
 - `tests/test_workflows.py` reads every workflow as text: SHA pins, no `${{ }}` inside a `run:` script,
   `timeout-minutes: 10`, `persist-credentials: false`, no uv cache, `retention-days: 3`, and the Store
   workflow's triggers, secrets, environment and gating (`_jobs()` splits it into jobs, `_head()` gives a job's
@@ -152,7 +156,7 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
     an old one left in it. A pin bump or a new action changes the workflow, `ALLOWED_ACTIONS` and the setting
     together, after `gh api repos/<owner>/<repo>/compare/<tag>...<sha> --jq .status` prints `identical`:
     `gh api -X PUT repos/cholakhyanerik/wholagged/actions/permissions/selected-actions --input <json>` with all
-    three fields, then read it back. A Dependabot pin PR fails its CI until then.
+    three fields, then read it back. Until then a Dependabot pin PR can't start its CI, or fails it.
   - `actions/permissions/fork-pr-contributor-approval`: `all_external_contributors`, so every fork PR waits for
     the owner's approval before it runs, not only a contributor's first.
   - `immutable-releases`: on. Every release published from 2026-12-14 on (0.9.23 the first) keeps its tag and

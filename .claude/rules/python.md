@@ -11,7 +11,14 @@ description: "Best practices for the project's Python 3.15 (rule 19), ruff, enco
 ## Style and tools
 - Modern typed Python 3.15: `from __future__ import annotations`, dataclasses, `StrEnum`, PEP 695 generics.
 - ruff must be clean. `# noqa: <code> - <reason>` only with a reason.
-- ruff's default rule set is broad (`BLE`, `RUF`, `PLW`, `I`, …); the project adds `S` (security).
+- ruff's default rule set is broad (`BLE`, `RUF`, `PLW`, `I`, …); the project adds `S` (security) and `W` (stray whitespace).
+- No `ruff format` (DECISIONS 2026-12-31): break lines by hand like the code around them, at about 120 characters.
+- **`uv run ty check`** (WL-172) must be clean too: `src`, `packaging`, `.claude/hooks`, not the tests (their fakes are the wrong type on
+  purpose, and every line of theirs runs). `python-platform = "all"` checks the code for each system in one run.
+  - Fix the cause: keep a layout or a widget in an attribute instead of asking Qt for it (`layout()` can be None), narrow a value once
+    with `is not None`. `# ty: ignore[<rule>] - <reason>` only where a stub is wrong: PySide6's `QImage.save()` says `bytes`, but takes
+    only a `str`. So run what a type fix changed.
+  - An attribute with the name of a Qt method (`self.scroll`) hides it: pick another name.
 - `fakes` is configured as a local module for import sorting.
 - uv only: never `pip`, `venv`, `requirements.txt` or a bare `python` (the guard hook blocks them).
 

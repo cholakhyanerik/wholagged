@@ -11,11 +11,10 @@ pointers (rule 17). Details are in `.claude/rules/`: **before changing a file, r
 ("Searching for Game Coordinator"): *is it your internet, your provider, or Valve's servers?*
 - Seven network checks in 10–20 s → whose side the problem is on → practical advice → a plain-text report
   for the provider.
-- **Stack:** Python 3.15 · PySide6 (`pyside6-essentials`) for the window · standard library for all networking · uv · pytest · ruff.
+- **Stack:** Python 3.15 · PySide6 (`pyside6-essentials`) for the window · standard library for all networking · uv · pytest · ruff · ty.
 - **Platforms:** Windows 10/11, macOS and Linux: the same checks and verdict, advice written for each system.
 - **Where players get it:** the Microsoft Store on Windows (rule 18), PyPI (`uvx wholagged`) everywhere; what changes on Windows goes to both.
-- **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
-  deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
+- **Names:** product, repo, package and command are `wholagged`; `dota-netcheck` is a deprecated alias that keeps working. In code: `APP_NAME`.
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
 - **Status:** v0.18.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
@@ -48,7 +47,7 @@ packaging/store/      the Store listing: en-us.md (source), hy-am.md, ru-ru.md; 
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json
 .claude/       rules/, skills/, agents/, hooks/, settings.json: the setup of both agents
 .agents/       Antigravity's pointers into .claude/ (rules.json, skills.json, hooks.json, agents/), nothing of its own
-.github/       workflows: ci.yml (lint + tests; macOS on PRs and by hand only), release.yml (PyPI, Trusted Publishing),
+.github/       dependabot.yml; workflows: ci.yml (lint, types, tests; macOS on PRs and by hand only), release.yml (PyPI, Trusted Publishing),
                store.yml (the Store's MSIX; job submit sends it through Entra ID OIDC, no secret)
 TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md + README.hy.md + README.ru.md
 ```
@@ -68,8 +67,8 @@ repo file through PowerShell (`Set-Content`, `Out-File`, `>`): 5.1 breaks Armeni
 ```powershell
 uv sync                              # install exactly what uv.lock says
 uv run wholagged                     # the window; --cli: the same checks in the terminal (real network)
-uv run pytest -q                     # all tests, offline, 1-2 minutes
-uv run ruff check                    # lint (default rules + security rules)
+uv run pytest -q                     # all tests, offline, in parallel, about 20 s
+uv run ruff check; uv run ty check   # lint (default + security rules); types
 uv add <pkg> / uv add --dev <pkg>    # dependencies: never hand-edit the lists in pyproject.toml
 uv tree --outdated --depth 1 --all-groups   # what is behind;  uv audit  # known vulnerabilities
 uv version --bump patch|minor        # then the same __version__ (__init__.py) and alias version
@@ -179,7 +178,7 @@ changed. Its last line goes into the report, as does an error or no Drive. Never
 
 Skills: `start-task`, `finish-task`, `update-deps` (rules 1–2), `cleanup` (rule 10), `add-check`, `ci-workflow`. Hooks:
 `session_start.py` (what needs attention), `guard.py` (blocks lost work, secrets and force pushes, asks before risky
-calls), `post_edit_lint.py` (ruff, the copy of this file), `stop_check.py` (tests, unshipped work).
+calls), `post_edit_lint.py` (ruff, the copy of this file), `stop_check.py` (ruff, ty, tests, unshipped work).
 
 ## Where the details are: `.claude/rules/`
 

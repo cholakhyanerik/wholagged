@@ -1,0 +1,12 @@
+# New releases of the pinned GitHub Actions: one pull request a month for all of them. It is a notice, never merged as it is:
+# the repo runs only the exact commits on its allow-list, so its checks fail. `update-deps` (section 3) takes the pins over.
+# The Python packages aren't here: the session check and `update-deps` keep them up to date, with the caps in pyproject.toml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]

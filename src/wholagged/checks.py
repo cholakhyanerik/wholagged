@@ -256,7 +256,7 @@ def _within[R](seconds: float, work: Callable[[], R]) -> R:
 def _lookup(name: str, deadline_s: float) -> list[str]:
     """The IPv4 addresses DNS gives for `name`. Raises OSError; TimeoutError when `deadline_s` ran out."""
     infos = _within(deadline_s, lambda: socket.getaddrinfo(name, 443, socket.AF_INET, socket.SOCK_STREAM))
-    return [info[4][0] for info in infos]
+    return [str(info[4][0]) for info in infos]
 
 
 def _is_local(ip: str, router: str | None = None) -> bool:
@@ -339,7 +339,8 @@ class _ShortConnect(http.client.HTTPConnection):
 
     def connect(self) -> None:
         whole = self.timeout
-        if not self._through_proxy:  # connect() also waits for the proxy to reach Valve, which takes its time
+        # Through a proxy, connect() also waits for it to reach Valve, which takes its time.
+        if whole is not None and not self._through_proxy:
             self.timeout = min(TCP_TIMEOUT_S, whole / 2)
         try:
             super().connect()
@@ -522,7 +523,7 @@ def _no_router(route: gateway.Route) -> CheckResult:
     if route.dial_up:
         data["dial_up"] = True
         summary, why = Msg("check.gateway.dial_up"), Msg("check.gateway.dial_up_why")
-    details = [why, Msg("check.gateway.over_vpn")] if route.dial_up and route.vpn else [why]
+    details: list[str] = [why, Msg("check.gateway.over_vpn")] if route.dial_up and route.vpn else [why]
     return CheckResult("gateway", Status.SKIP, summary, details, data=data)
 
 
@@ -823,8 +824,10 @@ def check_dota_gc(ctx: Context) -> CheckResult:
     # The two requests and the read of Steam's files run side by side: the run takes as long as the slowest.
     wait_for_installed = start_client_read(game)
     hint_timeout = min(CLIENT_REQUEST_TIMEOUT_S, ctx.request_s - CLIENT_READ_DEADLINE_S)
-    answer, versions = parallel(lambda job: job(), [lambda: _ask(game.gc_version_url, timeout=ctx.request_s),
-                                                    lambda: _client_versions(game, wait_for_installed, hint_timeout)])
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        asked = pool.submit(_ask, game.gc_version_url, timeout=ctx.request_s)
+        compared = pool.submit(_client_versions, game, wait_for_installed, hint_timeout)
+        answer, versions = asked.result(), compared.result()
     if isinstance(answer, HttpFailure):
         if answer.status is not None and answer.status >= 500:
             return CheckResult("dota_gc", Status.FAIL,
@@ -848,7 +851,7 @@ def check_dota_gc(ctx: Context) -> CheckResult:
     # updates it. A hint only: Steam's files are the user's to edit, so the verdict puts it after every network
     # rule (the row still shows it). Both flags can hold at once; the row then tells the actionable one.
     flags: dict[str, bool] = {}
-    outdated = versions is not None and versions[0] < versions[1]
+    outdated = versions if versions is not None and versions[0] < versions[1] else None
     if outdated:
         flags["client_outdated"] = True
     # The deployed version differs from the running one: Valve is switching the GC to another version. While it
@@ -859,7 +862,7 @@ def check_dota_gc(ctx: Context) -> CheckResult:
     if updating:
         flags["gc_updating"] = True
     if outdated:
-        local, minimum = versions
+        local, minimum = outdated
         return CheckResult("dota_gc", Status.WARN,
                            Msg("check.dota_gc.client_outdated", game=game.short, local=local, minimum=minimum),
                            note, latency_ms=ms, data=flags)
@@ -933,7 +936,8 @@ def check_relays(ctx: Context) -> CheckResult:
     for pop, value in zip(missing, parallel(lambda p: icmp.ping(p.ip), missing, workers=24)):
         rtt[pop] = value
 
-    responding = sorted((p for p in pops if rtt[p] is not None), key=lambda p: rtt[p])
+    answered = {pop: ms for pop, ms in rtt.items() if ms is not None}
+    responding = sorted((p for p in pops if p in answered), key=answered.__getitem__)
     control_ok = any(c is not None for c in control)
     if not responding:
         if control_ok:

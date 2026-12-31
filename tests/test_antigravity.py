@@ -238,7 +238,7 @@ def test_a_session_starts_with_the_check_and_the_memory_both_agents_share(monkey
 
 def test_the_memory_is_the_one_claude_code_keeps_for_this_folder(monkeypatch, tmp_path):
     remember(tmp_path, "c--dev-wholagged", "main\n")
-    monkeypatch.setattr(antigravity, "ROOT", tmp_path / "wt.1" / "wholagged")
+    monkeypatch.setattr(antigravity, "ROOT", Path("/wt.1/wholagged"))  # only its name counts; one in tmp_path is too long
     assert "\n\nmain" in antigravity.shared_memory()  # a worktree without a memory of its own
     own = "".join(char if char.isascii() and char.isalnum() else "-" for char in str(antigravity.ROOT))
     remember(tmp_path, own, "own\n")

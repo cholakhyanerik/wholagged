@@ -35,6 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 from pathlib import Path
+from typing import Literal
 
 from .icmp import LOAD_LIBRARY_SEARCH_SYSTEM32
 
@@ -164,7 +165,7 @@ def _link_linux(interface: str) -> Link:
 
 
 def parse_proc_net_route(
-    text: str, byteorder: str = sys.byteorder, link: Callable[[str], Link] = link_by_name
+    text: str, byteorder: Literal["little", "big"] = sys.byteorder, link: Callable[[str], Link] = link_by_name
 ) -> Route:
     """The default route with the lowest metric in a `/proc/net/route` table; `link(interface)` says what each is.
 

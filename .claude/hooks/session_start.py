@@ -200,6 +200,17 @@ def ci_status() -> str:
     return f"CI: last run {_listed([str(last.get('conclusion') or last.get('status'))])}"
 
 
+def dependabot_status() -> str:
+    """Dependabot's pull request with newer GitHub Actions (`.github/dependabot.yml`), which waits until someone looks. Only
+    that there is one: whoever opens a pull request writes its title."""
+    pulls = gh_api("issues?creator=dependabot%5Bbot%5D&state=open&per_page=1")  # GitHub filters: others can't push it off
+    authors = [pull.get("user") for pull in pulls if isinstance(pull, dict)] if isinstance(pulls, list) else []
+    if not any(isinstance(author, dict) and author.get("login") == "dependabot[bot]" for author in authors):
+        return ""
+    return ("ACTION (rule 2): Dependabot has an open pull request. Never merge it as it is: update-deps, section 3, says how "
+            "to take its pins over.")
+
+
 REPO = "cholakhyanerik/wholagged"  # lower case, as compared
 REPO_API = f"repos/{REPO}"  # fixed, as in .claude/rules/ci.md: GH_REPO or a remote can't redirect it
 RELEASE_ENVIRONMENTS = ("pypi", "store", "store-submit")  # only `v*` tags may deploy to them (.claude/rules/ci.md)
@@ -383,8 +394,8 @@ def allowed_actions() -> list[str] | None:
     value = plain.get("ALLOWED_ACTIONS")
     if not isinstance(value, ast.Tuple | ast.List):
         return None
-    read = [_string(item, plain) for item in value.elts]
-    return None if None in read else read
+    read = [text for item in value.elts if (text := _string(item, plain)) is not None]
+    return read if len(read) == len(value.elts) else None  # one it can't read: never a guess
 
 
 def _string(node: ast.expr | None, plain: dict[str, ast.expr]) -> str | None:
@@ -584,7 +595,7 @@ def safe(probe: Callable[[], str]) -> str:
     try:
         return probe() or ""  # a bare `return` is no line
     except Exception as exc:  # noqa: BLE001 - a broken probe must not break the session
-        return f"{probe.__name__}: failed ({type(exc).__name__})"
+        return f"{getattr(probe, '__name__', 'a probe')}: failed ({type(exc).__name__})"
 
 
 def main() -> int:
@@ -593,7 +604,7 @@ def main() -> int:
     os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     lines = ["[wholagged session check - .claude/hooks/session_start.py]"]
     probes = (python_status, deps_status, web_deps_status, build_backend_status, git_status, ci_status,
-              repo_settings_status, private_guard_status, claude_md_status, tasks_status)
+              dependabot_status, repo_settings_status, private_guard_status, claude_md_status, tasks_status)
     # All at once: the network probes wait on uv, npm and GitHub, and one after another their timeouts could
     # add up past the hook's own limit, which would lose the whole status. The lines keep their order.
     with ThreadPoolExecutor(max_workers=len(probes)) as pool:  # a probe may give several lines, split at "\n" only

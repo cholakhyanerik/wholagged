@@ -119,8 +119,8 @@ from where, and how it calls these hooks: `antigravity.md`.
     sandbox.
 - Documents and spreadsheets (pdf, docx, xlsx, csv) are not committed unless listed in
   `.claude/hooks/allowed-documents.txt`.
-- `stop_check.py` runs the tests when code, a rule file, `.claude/`, `.agents/`, a README, `SECURITY.md`, `alias/`,
-  `packaging/` or `web/` changed.
+- `stop_check.py` runs ruff, ty and the tests (`CHECKS`; all of them, as the next stop checks nothing) when code, a rule file, `.claude/`, `.agents/`, a
+  README, `SECURITY.md`, `alias/`, `packaging/`, `web/` or `.github/` changed.
 - `session_start.py` reports CLAUDE.md growing past ~200 lines, and AGENTS.md or GEMINI.md that no longer say the same.
 - One text in three files (WL-163): after an edit of CLAUDE.md, AGENTS.md or GEMINI.md, `post_edit_lint.py` copies it to
   the other two and says so.
@@ -143,6 +143,8 @@ from where, and how it calls these hooks: `antigravity.md`.
 - `fetch_json()` reads the hook's public files (that list, the release, Wrangler's newest version) with `urlopen`, no
   gh login: a byte limit (`run()` can't cap what `gh api` prints) and `FETCH_SECONDS` for the whole call, in a daemon
   thread left behind when late, as `urlopen`'s timeout counts anew per address and read.
+- `dependabot_status()` (WL-172): an ACTION while Dependabot has a pull request open. The author's login alone decides (nobody else can
+  have one with `[bot]`), and nothing of the pull request is shown.
 - `session_start.py`'s `repo_settings_status()` reads GitHub's release settings (WL-135) and Actions settings
   (WL-136) with `gh api repos/cholakhyanerik/wholagged/…` (the repo fixed, so `GH_REPO` or an `upstream` remote
   can't point it elsewhere; every endpoint in one parallel round (22 today), 10 s each, then the ruleset by the id

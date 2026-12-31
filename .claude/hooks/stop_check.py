@@ -1,8 +1,8 @@
 """Stop hook: don't end a turn with broken code or unshipped work (CLAUDE.md rules 4, 7, 8, 17).
 
 1. If Python code, pyproject.toml, uv.lock, CLAUDE.md, AGENTS.md, GEMINI.md, .claude/, .agents/, a README, SECURITY.md,
-   alias/, LICENSE, packaging/ or web/ changed, or a file was deleted or renamed (a rules-file glob may now match
-   nothing): run the tests and ruff. tests/test_claude_md.py checks the rule files, .claude/ and .agents/;
+   alias/, LICENSE, packaging/, web/ or .github/ changed, or a file was deleted or renamed (a rules-file glob may now match
+   nothing): run ruff, ty and the tests. tests/test_claude_md.py checks the rule files, .claude/ and .agents/;
    tests/test_docs.py the READMEs' and SECURITY.md's commands; tests/test_alias.py the dota-netcheck package;
    tests/test_windows_build.py the Windows build's spec.
    On failure Claude is sent back (exit code 2) with the output.
@@ -25,7 +25,12 @@ CODE_FILES = (".py", "pyproject.toml", "uv.lock")
 # (tests/test_alias.py, its README) and the LICENSE it ships a copy of; the Windows build's spec
 # (tests/test_windows_build.py); the website (tests/test_web.py and the site part of tests/test_docs.py)
 TESTED_DOCS = ("CLAUDE.md", "AGENTS.md", "GEMINI.md", ".claude/", ".agents/", ".gitattributes", "README", "SECURITY.md",
-               "alias/", "LICENSE", "packaging/", "web/")
+               "alias/", "LICENSE", "packaging/", "web/", ".github/")
+CHECKS = (  # the tests stop at their first failure and take some 20 s, the other two a second
+    ("ruff reports problems.", ("ruff", "check", "--output-format", "concise")),
+    ("ty reports type errors.", ("ty", "check", "--output-format", "concise")),
+    ("Tests fail. New code must not break old code (CLAUDE.md).", ("pytest", "-q", "-x")),
+)
 
 
 def run(*args: str, timeout: float = 300) -> tuple[int, str]:
@@ -62,14 +67,13 @@ def main() -> int:
 
     moved = any(code in line[:2] for line in status.splitlines() for code in "DR")
     if moved or any(name.endswith(CODE_FILES) or name.startswith(TESTED_DOCS) for name in changed):
-        code, out = run("uv", "run", "--frozen", "--quiet", "pytest", "-q", "-x")
-        if code != 0:
-            print("Tests fail. New code must not break old code (CLAUDE.md). Fix this first:\n" + tail(out),
-                  file=sys.stderr)
-            return 2
-        code, out = run("uv", "run", "--frozen", "--quiet", "ruff", "check", "--output-format", "concise")
-        if code != 0:
-            print("ruff reports problems. Fix them first:\n" + tail(out), file=sys.stderr)
+        failures = []
+        for problem, command in CHECKS:  # all of them: the next stop checks nothing, so what isn't said now never is
+            code, out = run("uv", "run", "--frozen", "--quiet", *command)
+            if code != 0:
+                failures.append(f"{problem} Fix this first:\n{tail(out)}")
+        if failures:
+            print("\n\n".join(failures), file=sys.stderr)
             return 2
 
     parts = []
