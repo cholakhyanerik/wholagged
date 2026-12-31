@@ -7,6 +7,10 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 - **The tests run in at most eight processes, split by single tests (WL-172).** On 16 cores eight took about 20 s and twelve 25 s, against
   66 s in one. GitHub's runners have four cores and use them all.
+- **The Linux job on GitHub is no faster, and stays so (WL-172).** The epic wanted every job faster. On equal cores the tests take
+  half as long (38 s → 18 s, 23 s with the window's), but GitHub's Linux runner is two real cores, its speed varies by half from run
+  to run, and the job now does more. What was wasted is gone: `apt-get install` took 25 s for one library of 30 kB, which now
+  comes from Launchpad by its hash. Splitting the job would cost more minutes than it saves.
 - **ty checks what ships and what guards the repo, not the tests (WL-172).** Of its 301 findings 250 were in the tests, nearly all of
   them fakes of the wrong type on purpose or values a test knows are there. Those lines run on every push anyway. The app, the packaging scripts and the
   hooks have no exception but one wrong stub of PySide6's.

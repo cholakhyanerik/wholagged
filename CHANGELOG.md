@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - For contributors: the tests run in parallel by themselves, about 20 seconds instead of a minute; the window's tests run on Linux
   too; `uv run ty check` checks the types, on GitHub as well; a test keeps the Armenian and Russian READMEs in step with the
   English one. (WL-172)
+- GitHub's checks, whole jobs before → after: Windows 72–126 s → 73–84 s, macOS 145–179 s → 79–81 s. Linux took 27–38 s and takes
+  about 41 s, now with 200 window tests and the types. (WL-172)
 
 ### Dependencies
 - Development only: pytest-xdist 3.9.0 and ty 1.5.0 added. Once a month Dependabot reports new versions of the GitHub Actions in use.
