@@ -126,8 +126,8 @@ def _macos_user_languages() -> list[str]:
             with open(os.path.expanduser(path), "rb") as f:
                 data = f.read(_MACOS_PREFERENCES_MAX_BYTES + 1)
             preferences = plistlib.loads(data) if len(data) <= _MACOS_PREFERENCES_MAX_BYTES else None
-        except (OSError, ValueError):  # no such file, or not a property list (plistlib's own error is a ValueError)
-            continue
+        except Exception:  # noqa: BLE001 - no such file, or a damaged one (expat's errors too): the next may name it
+            preferences = None
         languages = preferences.get("AppleLanguages") if isinstance(preferences, dict) else None
         if isinstance(languages, list) and languages:
             return [name for name in languages[:_USER_LANGUAGES_SHOWN] if isinstance(name, str)]

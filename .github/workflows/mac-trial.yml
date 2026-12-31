@@ -19,4 +19,12 @@ jobs:
           require-checksums: true
           enable-cache: false
       - run: uv sync --locked
-      - run: uv run python live_check.py
+      - run: uv run python live_check.py mac-en.png en
+      - if: always()
+        run: uv run python live_check.py mac-hy.png hy
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window
+          path: "*.png"
+          retention-days: 1

@@ -254,7 +254,7 @@ def _ping_socket(sock: socket.socket, ip: str, timeout_ms: int) -> float | None:
             sock.setsockopt(socket.SOL_SOCKET, stamps.option, 1)
     try:
         sock.settimeout(limit_s)
-        sock.connect((ip, 0))  # macOS then passes on this address's packets only; Linux reports "unreachable" at once
+        sock.connect((ip, 0))  # macOS then passes on this address's packets only; Linux reports some "unreachable" errors at once
         sent_at = _wall_clock()
         start = _perf_counter()
         sock.send(request)

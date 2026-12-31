@@ -336,12 +336,30 @@ MESSAGES: dict[str, str] = {
     "advice.reconnect_dialup": (
         "Եթե համակարգիչդ միանում է login-ով և գաղտնաբառով (PPPoE) կամ USB modem-ով, նորից միացիր"
     ),
+    # The plain key is Windows' text; `.macos` and `.linux` are the same step there (verdict.SYSTEM_TEXTS).
     "advice.dns_change": "Փոխիր DNS-ը 1.1.1.1 և 8.8.8.8 (Windows → Network adapter → IPv4 → DNS)",
+    "advice.dns_change.macos": (
+        "Փոխիր DNS-ը 1.1.1.1 և 8.8.8.8 (System Settings → Network → քո կապը → Details → DNS)"
+    ),
+    "advice.dns_change.linux": "Փոխիր DNS-ը 1.1.1.1 և 8.8.8.8 (ցանցի կարգավորումներ → քո կապը → IPv4 → DNS)",
     "advice.dns_flush": "Cmd-ում գործարկիր՝ ipconfig /flushdns",
+    "advice.dns_flush.macos": (
+        "Terminal-ում գործարկիր՝ sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
+    ),
+    "advice.dns_flush.linux": (
+        "Terminal-ում գործարկիր՝ resolvectl flush-caches (եթե սխալ տա, բաց թող այս քայլը. քո համակարգն այդպիսի "
+        "cache չի պահում)"
+    ),
     "advice.dns_vpn_adblock": "Անջատիր VPN-ը կամ ad-blocker DNS-ը (օր.՝ AdGuard, Pi-hole), եթե ունես",
     "advice.dns_hosts_file": (
         "Բացիր hosts ֆայլը (Windows՝ C:\\Windows\\System32\\drivers\\etc\\hosts) և ջնջիր Steam-ի հասցեներով "
         "տողերը, եթե կան"
+    ),
+    "advice.dns_hosts_file.macos": (
+        "Բացիր hosts ֆայլը (Terminal-ում՝ sudo nano /etc/hosts) և ջնջիր Steam-ի հասցեներով տողերը, եթե կան"
+    ),
+    "advice.dns_hosts_file.linux": (
+        "Բացիր hosts ֆայլը root իրավունքով (օրինակ՝ sudo nano /etc/hosts) և ջնջիր Steam-ի հասցեներով տողերը, եթե կան"
     ),
     "advice.cert_clock": (
         "Ստուգիր համակարգչի ժամը, ամսաթիվը և ժամային գոտին. սխալ ժամի դեպքում սերտիֆիկատները չեն ընդունվում"
@@ -349,6 +367,7 @@ MESSAGES: dict[str, str] = {
     "advice.cert_antivirus": "Ժամանակավորապես անջատիր antivirus-ի HTTPS / SSL ստուգումը (web shield) և նորից ստուգիր",
     "advice.cert_captive_portal": "Եթե հյուրանոցի կամ սրճարանի Wi-Fi ես, բաց արա browser-ը և մուտք գործիր ցանցի էջով",
     "advice.cert_macos_python": "Եթե Python-ը python.org-ից է, գործարկիր «Install Certificates.command»-ը",
+    "advice.cert_linux_package": "Համոզվիր, որ ca-certificates package-ը տեղադրված է և թարմացված",
     "advice.steamstat_wait": "{steamstat}. եթե այնտեղ էլ կարմիր է, ուղղակի սպասիր",
     "advice.valve_recovers": "Սովորաբար Valve-ը վերականգնում է րոպեներից մինչև մեկ ժամվա ընթացքում",
     "advice.after_patch": "Patch-ից հետո առաջին ժամին այսպիսի բան հաճախ է լինում",
@@ -358,8 +377,19 @@ MESSAGES: dict[str, str] = {
     "advice.steamstat_all_red": "{steamstat}. եթե ամեն ինչ կարմիր է, խնդիրը Valve-ինն է",
     "advice.if_green_hotspot": "Եթե այնտեղ կանաչ է → {hotspot}",
     "advice.vpn_firewall_off": "Անջատիր VPN-ը և ժամանակավորապես antivirus-ի firewall-ը",
+    "advice.vpn_firewall_off.macos": (
+        "Անջատիր VPN-ը և ժամանակավորապես firewall ծրագիրը (օրինակ՝ Little Snitch կամ LuLu), եթե ունես"
+    ),
+    "advice.vpn_firewall_off.linux": "Անջատիր VPN-ը և ժամանակավորապես firewall-ը, եթե այն կարգավորել ես",
     # {process} is the game's program: dota2.exe, cs2.exe or deadlock.exe.
     "advice.firewall_allow": "Windows Firewall-ում թույլատրիր steam.exe և {process} ծրագրերը",
+    "advice.firewall_allow.macos": (
+        "Եթե firewall ծրագիր ունես (օրինակ՝ Little Snitch կամ LuLu), դրանում թույլատրիր Steam-ը և {title} խաղը"
+    ),
+    "advice.firewall_allow.linux": (
+        "Եթե firewall ես կարգավորել (օրինակ՝ ufw կամ OpenSnitch), համոզվիր, որ այն չի արգելափակում Steam-ը կամ "
+        "{title} խաղը"
+    ),
     "advice.vpn_proxy_off": "Անջատիր VPN-ը / proxy-ն",
     "advice.gaming_vpn": "Gaming VPN-ը (route optimizer) երբեմն շրջանցում է վատ route-ը",
     "advice.use_cable": "Wi-Fi-ի փոխարեն միացիր cable-ով",
@@ -387,8 +417,13 @@ MESSAGES: dict[str, str] = {
     ),
     "advice.network_hog": "Ստուգիր՝ արդյոք մեկ ուրիշը ցանցը չի ծանրաբեռնում",
     "advice.steam_restart": "Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր",
+    "advice.steam_restart.macos": "Steam-ից ամբողջությամբ դուրս արի (Steam → Quit Steam) և նորից մտիր",
     "advice.client_update": (
         "Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր. Steam-ը ինքնուրույն կթարմացնի {game} "
+        "խաղը։ Սպասիր թարմացման ավարտին, հետո նոր բաց արա խաղը"
+    ),
+    "advice.client_update.macos": (
+        "Steam-ից ամբողջությամբ դուրս արի (Steam → Quit Steam) և նորից մտիր. Steam-ը ինքնուրույն կթարմացնի {game} "
         "խաղը։ Սպասիր թարմացման ավարտին, հետո նոր բաց արա խաղը"
     ),
     "advice.verify_files": "{title} → Properties → Installed Files → Verify integrity of game files",
@@ -400,6 +435,10 @@ MESSAGES: dict[str, str] = {
     ),
     "advice.run_during_lag": (
         "Նորից ստուգիր հենց lag-ի պահին (Alt+Tab-ով դուրս արի խաղից). կարճ պոռթկումը մինչև հաջորդ ստուգումը "
+        "կարող է արդեն անցած լինել"
+    ),
+    "advice.run_during_lag.macos": (
+        "Նորից ստուգիր հենց lag-ի պահին (Cmd+Tab-ով դուրս արի խաղից). կարճ պոռթկումը մինչև հաջորդ ստուգումը "
         "կարող է արդեն անցած լինել"
     ),
     "advice.gc_unchecked": "GC-ն ուղղակիորեն ստուգել չհաջողվեց. {steamstat}",

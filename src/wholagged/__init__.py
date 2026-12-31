@@ -11,7 +11,7 @@ if TYPE_CHECKING:  # imported only where they are used: the entry point stays li
     from .games import Game
     from .models import Screen
 
-__version__ = "0.15.0"
+__version__ = "0.16.0"
 APP_NAME = "wholagged"  # the product name shown in the window, the CLI and the report
 
 
