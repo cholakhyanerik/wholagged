@@ -19,12 +19,20 @@ jobs:
           require-checksums: true
           enable-cache: false
       - run: uv sync --locked
-      - run: uv run python live_check.py mac-en.png en
-      - if: always()
-        run: uv run python live_check.py mac-hy.png hy
+      - run: |
+          source .venv/bin/activate
+          mkdir out
+          python tiny.py > out/tiny.txt 2>&1 &
+          python live_check.py out/mac-en.png en > out/en.txt 2>&1 & live=$!
+          sleep 25
+          screencapture -x out/screen.png || true
+          sample $live 2 -file out/sample.txt > /dev/null 2>&1 || true
+          sleep 18
+          cat out/tiny.txt out/en.txt
+          head -70 out/sample.txt || true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: window
-          path: "*.png"
+          path: out
           retention-days: 1

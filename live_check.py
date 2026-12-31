@@ -1,19 +1,27 @@
 """The real window on a real display (WL-169): start a live check, wait for the verdict, take a picture."""
-import sys, time
+import faulthandler, sys, time
+faulthandler.dump_traceback_later(40, exit=True)
+T0 = time.monotonic()
+def say(*a): print(f"{sys.argv[2]} {time.monotonic() - T0:5.1f}", *a, flush=True)
 from PySide6.QtCore import QTimer
 from wholagged import gui, i18n
 
 i18n.set_language(sys.argv[2] if len(sys.argv) > 2 else "en")
+say("imported")
 app = gui.style_app(gui._application())
-win = gui.MainWindow()
+say("app", app.platformName())
+win = gui.MainWindow(); say("window made")
 gui._fit_to_screen(win)
-win.show()
+win.show(); say("shown")
 began, done = time.monotonic(), []
 finish = win._on_all_done
 win._on_all_done = lambda results, verdict: (finish(results, verdict), done.append((results, verdict)))
-QTimer.singleShot(500, win.start)
+QTimer.singleShot(500, lambda: (say("starting"), win.start(), say("started")))
+row = win._on_done
+win._on_done = lambda res: (row(res), say("row", res.key))
 
 def look():
+    if int(time.monotonic() - T0) % 5 == 0: say("tick")
     if done:
         results, verdict = done[0]
         print("platform:", app.platformName(), "| visible:", win.isVisible(), "| exposed:", win.windowHandle().isExposed(),
