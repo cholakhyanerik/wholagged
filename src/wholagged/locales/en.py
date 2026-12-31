@@ -37,7 +37,19 @@ MESSAGES: dict[str, str] = {
         "Your computer has no default route through a router: it isn't connected to a network, "
         "or it connects to the internet itself (PPPoE, a mobile modem) or through a VPN"
     ),
+    # Why there is no router to measure, when the routing table says it.
+    "check.gateway.no_route_why": (
+        "Your computer's routing table has no way to the internet: it isn't connected to a network, "
+        "the router gave it no address, or the connection it dials itself (PPPoE, a mobile modem) is down"
+    ),
+    "check.gateway.vpn_why": "All traffic goes into a VPN, and the router under it can't be seen",
+    "check.gateway.dial_up": "Can't see a router: your computer dials its connection itself",
+    "check.gateway.dial_up_why": "It's PPPoE, L2TP, a mobile modem or a built-in VPN; a router behind it, if any, can't be seen",
     "check.gateway.address": "Router: {ip}",
+    # How the computer reaches the router. Each is a line of its own under the router's address.
+    "check.gateway.over_wifi": "Your computer is on Wi-Fi",
+    "check.gateway.over_cable": "Your computer is on a cable",
+    "check.gateway.over_vpn": "Traffic to the internet goes through a VPN",
     "check.gateway.address_hidden": (
         "The first hop isn't a home router (its address isn't shown): "
         "your computer is connected straight to the provider or through a VPN"
@@ -125,11 +137,33 @@ MESSAGES: dict[str, str] = {
         "is off or not connected. If your computer dials the internet itself (PPPoE, a USB modem) or uses a VPN, "
         "that connection may be down, or the provider behind it."
     ),
+    # The same, when the routing table tells which one it is.
+    "verdict.no_route.headline": "Your computer isn't connected: it has no way out to the internet",
+    "verdict.no_route.explanation": (
+        "Usually the network cable is unplugged, or the Wi-Fi is off or not connected. It also happens when the router "
+        "gave your computer no address, or when the connection your computer dials itself (PPPoE, a USB modem) is down."
+    ),
+    "verdict.dial_up.headline": "PPPoE, modem or VPN connected, but there's no internet",
+    "verdict.dial_up.explanation": (
+        "Your computer dials its connection itself (PPPoE, a mobile modem or a built-in VPN). That connection is up, "
+        "but no server answers through it: it's stuck, or the provider (or the VPN) behind it is down."
+    ),
+    "verdict.vpn_down.headline": "No internet through your VPN",
+    "verdict.vpn_down.explanation": (
+        "All your traffic goes into a VPN, and no server answers through it. Either the VPN has lost its connection "
+        "(many then block the internet on purpose), or there's no internet under it."
+    ),
     "verdict.isp_down.headline": "The internet stops on the provider's side",
+    "verdict.isp_down.headline_vpn": "The internet stops in your VPN or at the provider under it",
     "verdict.isp_down.explanation": (
         "Your router answers, so your home network works up to it. But no server past it answers: "
         "the connection breaks on the provider's line, between the router and the provider, or in a VPN if you "
         "use one."
+    ),
+    "verdict.isp_down.explanation_vpn": (
+        "Your router answers, so your home network works up to it. But your traffic goes through a VPN, and no server "
+        "answers: either the VPN has lost its connection (many then block the internet on purpose), or the "
+        "connection breaks on the provider's line under it."
     ),
     "verdict.isp_down.explanation_first_hop": (
         "The first hop answers (the provider's equipment, or a VPN's), but no server past it does: "
@@ -196,11 +230,29 @@ MESSAGES: dict[str, str] = {
         "so it starts right where your computer connects to the provider. The one exception is a line filled "
         "from home: downloads, updates or streams on this or other devices."
     ),
+    # The same, when the system says how the computer reaches the router.
+    "verdict.home_network.headline_wifi": "The trouble starts at home: most likely it's your Wi-Fi",
+    "verdict.home_network.explanation_wifi": (
+        "{problem} Pings to your router show the trouble too, and your computer reaches it over Wi-Fi: a weak signal "
+        "or too many networks around you cause this most often. Less often it's the router itself."
+    ),
+    "verdict.home_network.headline_cable": "The trouble starts at home: most likely it's the cable or the router",
+    "verdict.home_network.explanation_cable": (
+        "{problem} Pings to your router show the trouble too, although your computer is on a cable: so it's the "
+        "cable, the port it's plugged into, the router itself or a device between them. If the cable comes straight from the provider, "
+        "without a router of your own, it's the provider's first hop."
+    ),
     "verdict.past_router.headline": "The trouble is on the provider's side, not in your home network",
+    "verdict.past_router.headline_vpn": "The trouble is in your VPN or at the provider, not in your home network",
     "verdict.past_router.explanation": (
         "{problem} Your router answers quickly and without loss, so the trouble starts past it: on the "
         "provider's line, on its route to Valve, or in a VPN if you use one. The one exception is a line filled "
         "from home: downloads, updates or streams on other devices."
+    ),
+    "verdict.past_router.explanation_vpn": (
+        "{problem} Your router answers quickly and without loss, so the trouble starts past it: in the VPN your "
+        "traffic goes through, or on the provider's line under it. The one exception is a line filled from home: "
+        "downloads, updates or streams on other devices."
     ),
     "verdict.past_router.explanation_first_hop": (
         "{problem} The first hop (the provider's equipment, or a VPN's) answers quickly and without loss, so the "
@@ -304,6 +356,12 @@ MESSAGES: dict[str, str] = {
         "now and then, suspect the Wi-Fi first; if {game} is stuck while it connects, it's most often Valve's "
         "Game Coordinator (look at steamstat.us), otherwise your computer or the Steam client."
     ),
+    "verdict.router_uneven.explanation_cable": (
+        "The internet, DNS, Steam and Valve's game network answer without trouble. Only pings to the router itself "
+        "were uneven: many routers answer them last, so this alone may be nothing. If the game lags now and then, "
+        "suspect the cable or the router first; if {game} is stuck while it connects, it's most often Valve's Game "
+        "Coordinator (look at steamstat.us), otherwise your computer or the Steam client."
+    ),
     "verdict.router_uneven.explanation_first_hop": (
         "The internet, DNS, Steam and Valve's game network answer without trouble. Only pings to the first hop "
         "itself (the provider's equipment, or a VPN's) were uneven: such equipment often answers them last, so "
@@ -326,8 +384,11 @@ MESSAGES: dict[str, str] = {
     "advice.report_to_isp": 'Click "Copy report" and send it to your provider\'s support: it\'s evidence, not a complaint',
     "advice.router_power_cycle": "Check the router: turn it off for 30 seconds, then turn it back on",
     "advice.wifi_try_cable": "If you're on Wi-Fi, try a cable or move closer to the router",
+    "advice.wifi_to_cable": "You're on Wi-Fi: connect with a cable or move closer to the router, then check again",
     "advice.call_isp": "If there's still no internet after restarting the router, call your provider",
     "advice.check_connected": "Check that the network cable is plugged in, or that the Wi-Fi is on and connected",
+    "advice.redial": "Disconnect your internet connection and connect it again; unplug a USB modem and plug it back in",
+    "advice.call_isp_dialup": "Still no internet after that? Call your provider or mobile operator",
     "advice.reconnect_dialup": (
         "If your computer connects with a login and password (PPPoE) or through a USB modem, connect again"
     ),
@@ -400,6 +461,7 @@ MESSAGES: dict[str, str] = {
     "advice.restart_router": "Restart the router",
     "advice.report_if_loss_on_cable": "Packet loss on a cable too? {report_to_isp}",
     "advice.report_if_same_on_cable": "Same on a cable too? {report_to_isp}",
+    "advice.report_if_still": "Still the same after that? {report_to_isp}",
     "advice.nearest_region": (
         "Pick the nearest region in Dota's matchmaking (see the relay list under Valve's game network)"
     ),
@@ -427,6 +489,7 @@ MESSAGES: dict[str, str] = {
     "advice.verify_files": "{title} → Properties → Installed Files → Verify integrity of game files",
     "advice.clear_launch_options": "{title} → Properties → clear the Launch Options",
     "advice.vpn_off": "Turn off your VPN if it's on",
+    "advice.vpn_off_known": "Your traffic goes through a VPN: turn it off and check again",
     "advice.steam_online": "Make sure Steam itself is online and signed in: {game} reaches the Game Coordinator through it",
     "advice.run_during_lag": (
         "Run the check again while the lag is happening (Alt+Tab out of the game): a short burst may be over by "

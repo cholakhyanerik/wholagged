@@ -28,7 +28,10 @@ and it sends nothing about you to its author or to anyone else.</p>
 <p>To find out where a problem is, each check sends a few small network requests:</p>
 <ul>
   <li><strong>Your router:</strong> pings to the first device your connection passes through (normally your router),
-    which the app finds in your computer's routing table.</li>
+    which the app finds in your computer's routing table. To name the right cause, the app also reads from your
+    computer's list of network adapters what kind of connection leads there: Wi-Fi, a cable, a dial-up connection or a VPN.
+    It keeps and shows only the kind: never an adapter's name or hardware address, nor the name of your Wi-Fi network or
+    of your VPN.</li>
   <li><strong>Public internet services:</strong> a connection test to port 443 of 1.1.1.1 (Cloudflare), 8.8.8.8 (Google)
     and 9.9.9.9 (Quad9), and pings to 1.1.1.1 and 8.8.8.8. The app only checks that these connections open: it sends
     nothing over them.</li>
@@ -55,7 +58,8 @@ does it, with filler data of its own. As with any connection, the servers see yo
     check results (they name the Valve servers nearest to you, so they hint at your region;
     when your Dota 2 or Deadlock is out of date, they also give its version number), the game you picked, the date and time with your time zone,
     your system's name and version (for example, Windows 11) and the app's version. Your router's address is in it
-    only when it is a private one (like 192.168.1.1); a public address would point to you, so it is never shown.</li>
+    only when it is a private one (like 192.168.1.1); a public address would point to you, so it is never shown. It also says
+    whether your computer is on Wi-Fi, a cable, a dial-up connection or a VPN, when the app can tell.</li>
   <li>To pick its language, the app reads your computer's language settings (on a Mac they can be in your preferences file, from
     which it takes only the list of languages). They never leave your computer.</li>
   <li>When you check Dota 2 or Deadlock, the app looks whether that game is up to date: it finds Steam's folder (on

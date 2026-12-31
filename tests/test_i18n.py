@@ -1729,6 +1729,13 @@ RUN_EN = {
         "No default route through a router: the PC isn't connected, "
         "or it dials the internet itself (PPPoE) or through a VPN"
     ),
+    "check.gateway.no_route_why": "There is no way to the internet in the routing table: no network, or the dial-up is down",
+    "check.gateway.vpn_why": "Everything goes into a VPN; the router under it isn't visible",
+    "check.gateway.dial_up": "No router: this PC dials the internet itself",
+    "check.gateway.dial_up_why": "PPPoE, L2TP, a modem or a built-in VPN, with no router in between",
+    "check.gateway.over_wifi": "The PC is on Wi-Fi",
+    "check.gateway.over_cable": "The PC is on a cable",
+    "check.gateway.over_vpn": "The traffic goes through a VPN",
     "check.gateway.address": "Router: {ip}",
     "check.gateway.address_hidden": (
         "The first hop isn't a home router: the PC is plugged straight into the provider or uses a VPN "
@@ -1837,6 +1844,29 @@ RUN_EN = {
     # Where the trouble starts, from the home network check (WL-52). {problem} is a relay verdict's whole explanation.
     "verdict.not_connected.headline": "Your PC isn't on any network",
     "verdict.not_connected.explanation": "No router to reach the internet through: no cable, no Wi-Fi, or the dial-up is down.",
+    # What the routing table and the adapter tell about the link (WL-170).
+    "verdict.no_route.headline": "Your PC has no network",
+    "verdict.no_route.explanation": "There is no way out: the cable, the Wi-Fi or the dial-up connection is off.",
+    "verdict.dial_up.headline": "The dial-up connection has no internet",
+    "verdict.dial_up.explanation": "Your PC dials the internet itself, and nothing answers: that link, or the provider.",
+    "verdict.vpn_down.headline": "Your VPN has no internet",
+    "verdict.vpn_down.explanation": "Everything goes into a VPN, and nothing answers: the VPN, or the internet under it.",
+    "verdict.isp_down.headline_vpn": "The internet stops in the VPN or at the provider",
+    "verdict.isp_down.explanation_vpn": "Your router answers, but nothing does through the VPN: it, or the provider's line.",
+    "verdict.home_network.headline_wifi": "It starts at home: the Wi-Fi",
+    "verdict.home_network.explanation_wifi": "{problem} The router answers badly too, and you reach it over Wi-Fi.",
+    "verdict.home_network.headline_cable": "It starts at home: the cable or the router",
+    "verdict.home_network.explanation_cable": "{problem} The router answers badly too, although you're on a cable.",
+    "verdict.past_router.headline_vpn": "It's past your home network, in the VPN or at the provider",
+    "verdict.past_router.explanation_vpn": "{problem} Your router is fine, so it's the VPN or the line under it.",
+    "verdict.router_uneven.explanation_cable": (
+        "Routers answer their own pings last; lags now and then? The cable. A {game} that hangs is most often Valve's GC."
+    ),
+    "advice.wifi_to_cable": "You're on Wi-Fi: use a cable or sit closer to the router",
+    "advice.redial": "Disconnect that connection and connect it again",
+    "advice.call_isp_dialup": "Still nothing? Call your provider or mobile operator",
+    "advice.report_if_still": "Still the same? {report_to_isp}",
+    "advice.vpn_off_known": "Your traffic goes through a VPN: turn it off and check again",
     "verdict.isp_down.headline": "The internet stops at your provider",
     "verdict.isp_down.explanation": "Your router answers, but nothing past it does: the provider's line is down.",
     "verdict.isp_down.explanation_first_hop": "The first hop answers, but nothing past it does: the provider or a VPN.",
@@ -2606,6 +2636,7 @@ SYSTEMS = {"darwin": "macos", "linux": "linux"}  # sys.platform -> the last part
 NESTED = {"steamstat": "advice.steamstat", "hotspot": "advice.hotspot", "report_to_isp": "advice.report_to_isp"}
 WIFI_EN = RUN_EN["advice.wifi_try_cable"]
 VPN_OFF_EN = RUN_EN["advice.vpn_off"]
+VPN_KNOWN_EN = RUN_EN["advice.vpn_off_known"]
 CLOSE_EVERYWHERE_EN = RUN_EN["advice.close_downloads_everywhere"]
 POWER_CYCLE_EN = RUN_EN["advice.router_power_cycle"]
 CALL_ISP_EN = RUN_EN["advice.call_isp"]
@@ -2937,6 +2968,136 @@ VERDICT_CASES = {
             CALL_ISP_EN,
         ],
     ),
+    "no-route": VerdictCase(
+        _all(_set("internet", False), _set("gateway", None), _set("no_route", True)),
+        Side.YOU,
+        "no_route",
+        ["advice.check_connected", "advice.reconnect_dialup", "advice.vpn_off", "advice.router_power_cycle",
+         "advice.call_isp"],
+        [
+            "Your PC has no network",
+            "There is no way out: the cable, the Wi-Fi or the dial-up connection is off.",
+            "Check that the cable is in, or that the Wi-Fi is on and connected",
+            "Log in with PPPoE or a USB modem? Connect again",
+            VPN_OFF_EN,
+            POWER_CYCLE_EN,
+            CALL_ISP_EN,
+        ],
+    ),
+    "dial-up-down": VerdictCase(
+        _all(_set("internet", False), _set("gateway", None), _set("dial_up", True)),
+        Side.YOU,
+        "dial_up",
+        ["advice.redial", "advice.vpn_off", "advice.call_isp_dialup"],
+        [
+            "The dial-up connection has no internet",
+            "Your PC dials the internet itself, and nothing answers: that link, or the provider.",
+            "Disconnect that connection and connect it again",
+            VPN_OFF_EN,
+            "Still nothing? Call your provider or mobile operator",
+        ],
+    ),
+    "vpn-down": VerdictCase(
+        _all(_set("internet", False), _set("gateway", None), _set("vpn", True)),
+        Side.YOU,
+        "vpn_down",
+        ["advice.vpn_off_known", "advice.check_connected", "advice.router_power_cycle", "advice.call_isp"],
+        [
+            "Your VPN has no internet",
+            "Everything goes into a VPN, and nothing answers: the VPN, or the internet under it.",
+            VPN_KNOWN_EN,
+            "Check that the cable is in, or that the Wi-Fi is on and connected",
+            POWER_CYCLE_EN,
+            CALL_ISP_EN,
+        ],
+    ),
+    "isp-down-behind-a-vpn": VerdictCase(
+        _all(_set("internet", False), _set("vpn", True)),
+        Side.ISP,
+        "isp_down",
+        ["advice.vpn_off_known", "advice.router_power_cycle", "advice.call_isp"],
+        [
+            "The internet stops in the VPN or at the provider",
+            "Your router answers, but nothing does through the VPN: it, or the provider's line.",
+            VPN_KNOWN_EN,
+            POWER_CYCLE_EN,
+            CALL_ISP_EN,
+        ],
+        headline="headline_vpn",
+        explanation="explanation_vpn",
+    ),
+    "home-wifi": VerdictCase(
+        _all(_set("loss_every", 4), LOSSY_ROUTER, _set("wifi", True)),
+        Side.YOU,
+        "home_network",
+        ["advice.wifi_to_cable", "advice.restart_router", "advice.close_downloads_torrents", "advice.vpn_off",
+         "advice.report_if_same_on_cable"],
+        [
+            "It starts at home: the Wi-Fi",
+            f"{LOSSY_EN} The router answers badly too, and you reach it over Wi-Fi.",
+            "You're on Wi-Fi: use a cable or sit closer to the router",
+            "Restart the router",
+            "Close downloads, torrents and streams",
+            VPN_OFF_EN,
+            f"The same on a cable? {REPORT_EN}",
+        ],
+        params={"loss": 20.0},
+        problem="lossy",
+        headline="headline_wifi",
+        explanation="explanation_wifi",
+    ),
+    "home-cable": VerdictCase(
+        _all(_set("loss_every", 4), LOSSY_ROUTER, _set("wifi", False)),
+        Side.YOU,
+        "home_network",
+        ["advice.check_cable", "advice.restart_router", "advice.close_downloads_torrents", "advice.vpn_off",
+         "advice.report_if_still"],
+        [
+            "It starts at home: the cable or the router",
+            f"{LOSSY_EN} The router answers badly too, although you're on a cable.",
+            "Check the network cable: firmly in at both ends, not bent",
+            "Restart the router",
+            "Close downloads, torrents and streams",
+            VPN_OFF_EN,
+            f"Still the same? {REPORT_EN}",
+        ],
+        params={"loss": 20.0},
+        problem="lossy",
+        headline="headline_cable",
+        explanation="explanation_cable",
+    ),
+    "past-router-in-a-vpn": VerdictCase(
+        _all(_set("relay_jitter_ms", 40.0), _set("vpn", True), _set("wifi", False)),
+        Side.ISP,
+        "past_router",
+        ["advice.vpn_off_known", "advice.close_downloads_everywhere", "advice.hotspot", "advice.report_to_isp"],
+        [
+            "It's past your home network, in the VPN or at the provider",
+            f"{JITTERY_EN} Your router is fine, so it's the VPN or the line under it.",
+            VPN_KNOWN_EN,
+            CLOSE_EVERYWHERE_EN,
+            HOTSPOT_EN,
+            REPORT_EN,
+        ],
+        params={"jitter": "40 ms"},
+        problem="jittery",
+        headline="headline_vpn",
+        explanation="explanation_vpn",
+    ),
+    "router-uneven-on-a-cable": VerdictCase(
+        _all(LOSSY_ROUTER, _set("wifi", False)),
+        Side.ROUTER,
+        "router_uneven",
+        ["advice.check_cable", GC_FIRST, *PC_ADVICE],
+        [
+            "Valve answers fine; only your router answered unevenly",
+            "Routers answer their own pings last; lags now and then? The cable. A Dota that hangs is most often Valve's GC.",
+            "Check the network cable: firmly in at both ends, not bent",
+            GC_FIRST_EN,
+            *PC_ADVICE_EN,
+        ],
+        explanation="explanation_cable",
+    ),
     "isp-down": VerdictCase(
         _set("internet", False),  # the router still answers
         Side.ISP,
@@ -3255,8 +3416,9 @@ def _verdict_texts(made: models.Verdict) -> list[str]:
 def test_verdict_cases_cover_every_rule_and_every_piece_of_advice():
     hy = _messages("hy")
     rules = {key.split(".")[1] for key in hy if key.startswith("verdict.")}
-    # 11, the GC switching versions (WL-145), an outdated Dota (WL-155), and the router's six (WL-52)
-    assert len(rules) == 19
+    # 11, the GC switching versions (WL-145), an outdated Dota (WL-155), the router's six (WL-52), and what the routing
+    # table says when there is no router (WL-170)
+    assert len(rules) == 22
     assert {case.rule for case in VERDICT_CASES.values()} == rules
     shown = {case.own(f"verdict.{case.rule}.{part}") for case in VERDICT_CASES.values() for part in (case.headline, case.explanation)}
     assert shown == {key for key in hy if key.startswith("verdict.")}  # the first hop's own wordings too

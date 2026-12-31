@@ -36,9 +36,10 @@ Free for noncommercial use. Dota 2, Counter-Strike 2, Deadlock and Steam are nam
 ## What's new in this version
 
 ```text
-New: Counter-Strike 2 and Deadlock, next to Dota 2. Pick your game at the top of the window: the check, the verdict, the advice and the report are then about that game.
-New: when your Deadlock is older than Valve's servers accept, the verdict says so and how to update it, as it already did for Dota 2.
-New: in the terminal, wholagged-cli --game cs2 or --game deadlock checks that game.
+New: the verdict names what you really use. It says your Wi-Fi, your cable, your dial-up connection or your VPN when Windows tells which one it is, instead of listing them all, and the first step fits it.
+New: with no internet, the app tells a computer that isn't connected to a network apart from a dial-up connection or a VPN that has stopped working.
+Fixed: with a VPN that uses a TAP adapter (OpenVPN's classic driver), the home network check now measures your router, not the VPN.
+Fixed: a router that took a moment to answer could be counted as packet loss. Windows stops waiting up to half a second too early, and the app now allows for it.
 ```
 
 ## Short description
@@ -71,7 +72,7 @@ One caption per line, for the images in `screenshots/en-us/` in file order (`<n>
 
 ```text
 Your router answers quickly and without loss, but packets get lost past it: the trouble is on the provider's side, and here is what to try
-Packets get lost on the way to the router already: the trouble starts at home, most often with Wi-Fi, the cable or the router itself
+Packets get lost on the way to the router already, and the PC is on Wi-Fi: the trouble starts at home, and the first step is a cable test
 Valve's Web API says Dota 2's Game Coordinator isn't answering: the problem is most likely on Valve's side, not in your connection
 Every check passes: your network is fine all the way to Valve. If Deadlock still can't connect, check the Steam Status site first, then the PC and the Steam client
 ```

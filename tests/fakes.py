@@ -122,6 +122,12 @@ class FakeNet:
         # The router (the default gateway). It answers whatever the internet does: `internet = False` is the
         # provider's side. None: no default route with a router (not connected, PPPoE dialled by the PC).
         self.gateway: str | None = ROUTER
+        # What else the routing table says (`gateway.Route`). By default it doesn't say how the PC reaches the router, nor
+        # why there is none, so the texts name every possibility.
+        self.wifi: bool | None = None  # True: Wi-Fi, False: a cable
+        self.dial_up = False  # the PC dials the internet itself; goes with `gateway = None`
+        self.vpn = False  # the traffic enters a VPN; `gateway` is the router under it, or None
+        self.no_route = False  # the table has no way to the internet; goes with `gateway = None`
         self.router_ok = True  # False: the router ignores ping (or the Wi-Fi is gone)
         self.router_loss_every: int | None = None  # drop every Nth ping to the router
         self.router_extra_ms = 0.0
@@ -142,10 +148,13 @@ class FakeNet:
         monkeypatch.setattr(checks, "http_get_json", self.http_get_json)
         monkeypatch.setattr(icmp, "ping", self.ping)
         monkeypatch.setattr(game_install, "client_version", self.client_version)
-        monkeypatch.setattr(gateway, "default_gateway", lambda platform=None: self.gateway)
+        monkeypatch.setattr(gateway, "default_route", lambda platform=None: self.route())
         monkeypatch.setattr(icmp.time, "sleep", self._sleep)
         monkeypatch.setattr(icmp, "_monotonic", lambda: self.clock)
         return self
+
+    def route(self) -> gateway.Route:
+        return gateway.Route(self.gateway, self.wifi, self.dial_up, self.vpn, self.no_route)
 
     def client_version(self, game: Game, roots=None):
         self.clients_read.append(game.id)

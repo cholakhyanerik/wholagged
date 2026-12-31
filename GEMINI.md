@@ -17,7 +17,7 @@ pointers (rule 17). Details are in `.claude/rules/`: **before changing a file, r
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.16.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **Status:** v0.17.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
 
@@ -28,7 +28,7 @@ src/wholagged/
   games.py     Game: what differs between the games (Valve's addresses, names, process, screens, own texts)
   checks.py    the seven checks (CHECKS, the router first) + run_checks(); standard library only
   icmp.py      ping: IcmpSendEcho via ctypes on Windows, an ICMP socket elsewhere (the `ping` command if refused)
-  gateway.py   default_gateway(): the router's IPv4 address from the routing table; sends nothing
+  gateway.py   default_route(): the router's IPv4 address, and Wi-Fi / cable / dial-up / VPN; reads only, sends nothing
   game_install.py  client_version(game): the installed game's version from Steam's files; reads only, sends nothing
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)
   report.py    plain-text report

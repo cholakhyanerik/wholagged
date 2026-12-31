@@ -87,12 +87,10 @@ What to do
 1
 Close downloads, updates and streams on every device at home, then check again
 2
-If you're on Wi-Fi, try a cable or move closer to the router
-3
 Turn off your VPN if it's on
-4
+3
 Hotspot test: connect your computer to your phone's mobile internet and check again. If it works over the hotspot, the problem is with your home provider
-5
+4
 Click "Copy report" and send it to your provider's support: it's evidence, not a complaint
 Copy report
 steamstat.us

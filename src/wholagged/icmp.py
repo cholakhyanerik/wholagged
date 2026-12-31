@@ -13,6 +13,7 @@ Where the system refuses one (Linux: the user's group is outside
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import ipaddress
 import os
 import re
@@ -20,6 +21,7 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 from typing import NamedTuple
 
@@ -78,6 +80,38 @@ def ping_series(
 # Windows: IcmpSendEcho via ctypes
 # --------------------------------------------------------------------------- #
 _iphlpapi = None
+_INVALID_HANDLE = ctypes.c_void_p(-1).value
+_IP_SUCCESS = 0
+# Windows checks for a timeout only every half second, so IcmpSendEcho gives up as much as this *before* the time it was
+# given. Asked for 500 ms, it lost 14 of 48 pings to a server 155 ms away, some after 20 ms (measured 2026-12-31).
+_TICK_MS = 500
+
+
+# Fixed-size types (ULONG is 32 bits on Windows), so the tests check the 64-bit layout on every system.
+class IP_OPTION_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("Ttl", ctypes.c_uint8),
+        ("Tos", ctypes.c_uint8),
+        ("Flags", ctypes.c_uint8),
+        ("OptionsSize", ctypes.c_uint8),
+        ("OptionsData", ctypes.c_void_p),
+    ]
+
+
+class ICMP_ECHO_REPLY(ctypes.Structure):
+    _fields_ = [
+        ("Address", ctypes.c_uint32),
+        ("Status", ctypes.c_uint32),
+        ("RoundTripTime", ctypes.c_uint32),
+        ("DataSize", ctypes.c_uint16),
+        ("Reserved", ctypes.c_uint16),
+        ("Data", ctypes.c_void_p),
+        ("Options", IP_OPTION_INFORMATION),
+    ]
+
+
+# The reply, the echoed data, 8 bytes for an ICMP error and some slack.
+_REPLY_BYTES = ctypes.sizeof(ICMP_ECHO_REPLY) + len(_PAYLOAD) + 8 + 64
 
 
 def _load_iphlpapi():
@@ -85,7 +119,6 @@ def _load_iphlpapi():
     if _iphlpapi is not None:
         return _iphlpapi
 
-    import ctypes
     from ctypes import wintypes
 
     lib = ctypes.WinDLL("iphlpapi.dll", use_last_error=True, winmode=LOAD_LIBRARY_SEARCH_SYSTEM32)
@@ -93,7 +126,7 @@ def _load_iphlpapi():
     lib.IcmpCreateFile.restype = wintypes.HANDLE
     lib.IcmpSendEcho.argtypes = [
         wintypes.HANDLE,  # IcmpHandle
-        ctypes.c_ulong,  # DestinationAddress (IPAddr, network byte order)
+        ctypes.c_uint32,  # DestinationAddress (IPAddr, network byte order)
         ctypes.c_void_p,  # RequestData
         wintypes.WORD,  # RequestSize
         ctypes.c_void_p,  # RequestOptions (NULL)
@@ -108,65 +141,57 @@ def _load_iphlpapi():
     return lib
 
 
-def _echo_reply_struct():
-    import ctypes
+class _IcmpHandle:
+    """An open ICMP handle, closed when its thread ends: the thread's own storage holds the only reference."""
 
-    class IP_OPTION_INFORMATION(ctypes.Structure):
-        _fields_ = [
-            ("Ttl", ctypes.c_ubyte),
-            ("Tos", ctypes.c_ubyte),
-            ("Flags", ctypes.c_ubyte),
-            ("OptionsSize", ctypes.c_ubyte),
-            ("OptionsData", ctypes.c_void_p),
-        ]
+    def __init__(self, lib) -> None:
+        self._lib, self.value = lib, None  # before the call: __del__ runs even when it raises
+        self.value = lib.IcmpCreateFile()
 
-    class ICMP_ECHO_REPLY(ctypes.Structure):
-        _fields_ = [
-            ("Address", ctypes.c_ulong),
-            ("Status", ctypes.c_ulong),
-            ("RoundTripTime", ctypes.c_ulong),
-            ("DataSize", ctypes.c_ushort),
-            ("Reserved", ctypes.c_ushort),
-            ("Data", ctypes.c_void_p),
-            ("Options", IP_OPTION_INFORMATION),
-        ]
+    def __bool__(self) -> bool:
+        return self.value not in {None, 0, _INVALID_HANDLE}
 
-    return ICMP_ECHO_REPLY
+    def __del__(self) -> None:
+        if self:
+            self._lib.IcmpCloseHandle(self.value)
 
 
-_ECHO_REPLY = None
+_thread = threading.local()  # `.icmp`: opening and closing a handle for each ping took half as long as a quick ping
+
+
+def _icmp_handle(lib) -> _IcmpHandle:
+    """This thread's handle. One that couldn't be opened isn't kept, so the next ping tries again."""
+    handle = getattr(_thread, "icmp", None)
+    if handle is None:
+        handle = _IcmpHandle(lib)
+        if handle:
+            _thread.icmp = handle
+    return handle
+
+
+def _asked_timeout(timeout_ms: int) -> int:
+    """The time to give Windows so that it waits `timeout_ms` at least, up to half a second. A wait of a second or more
+    stays as it is: it lasts half a second at least, and every silent relay would hold the run up for longer."""
+    return max(timeout_ms, min(timeout_ms + _TICK_MS, DEFAULT_TIMEOUT_MS))
 
 
 def _ping_windows(ip: str, timeout_ms: int) -> float | None:
-    import ctypes
-
-    global _ECHO_REPLY
-    if _ECHO_REPLY is None:
-        _ECHO_REPLY = _echo_reply_struct()
-
     lib = _load_iphlpapi()
-    handle = lib.IcmpCreateFile()
-    invalid = ctypes.c_void_p(-1).value
-    if not handle or handle == invalid:
+    handle = _icmp_handle(lib)
+    if not handle:
         return None
-    try:
-        request = ctypes.create_string_buffer(_PAYLOAD, len(_PAYLOAD))
-        # reply struct + echoed data + 8 bytes for an ICMP error + some slack
-        reply_size = ctypes.sizeof(_ECHO_REPLY) + len(_PAYLOAD) + 8 + 64
-        reply_buf = ctypes.create_string_buffer(reply_size)
-        # IPAddr is the 4 address bytes in network order, read as a native ULONG
-        dest = int.from_bytes(socket.inet_aton(ip), "little")
-        count = lib.IcmpSendEcho(
-            handle, dest, request, len(_PAYLOAD), None, reply_buf, reply_size, timeout_ms
-        )
-        if count == 0:
-            return None
-        reply = _ECHO_REPLY.from_buffer(reply_buf)
-        if reply.Status != 0:  # IP_SUCCESS
-            return None
-        return float(reply.RoundTripTime)
-    finally:
-        lib.IcmpCloseHandle(handle)
+    reply_buf = ctypes.create_string_buffer(_REPLY_BYTES)
+    # IPAddr is the 4 address bytes in network order, read as a native ULONG
+    dest = int.from_bytes(socket.inet_aton(ip), "little")
+    wait_ms = _asked_timeout(timeout_ms)
+    if not lib.IcmpSendEcho(handle.value, dest, _PAYLOAD, len(_PAYLOAD), None, reply_buf, _REPLY_BYTES, wait_ms):
+        return None  # no reply in time, or no way there
+    reply = ICMP_ECHO_REPLY.from_buffer(reply_buf)
+    if reply.Status != _IP_SUCCESS:  # an answer, but not from the address: "unreachable", "expired in transit"
+        return None
+    if reply.RoundTripTime > timeout_ms:  # it came in the time that was only added for Windows
+        return None
+    return float(reply.RoundTripTime)
 
 
 # --------------------------------------------------------------------------- #

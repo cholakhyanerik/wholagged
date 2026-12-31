@@ -35,6 +35,7 @@ Warning
 2 ms
 Details ▾
 Router: 192.168.1.1
+Your computer is on Wi-Fi
 Pings sent: 10, loss 20%, average 2 ms, jitter <1 ms
 2
 Internet connection
@@ -83,11 +84,11 @@ Frankfurt: pings sent 10, loss 30%, average 52 ms, jitter <1 ms
 Stockholm: pings sent 10, loss 30%, average 58 ms, jitter <1 ms
 VERDICT
 YOUR SIDE
-The trouble starts at home: between your computer and the router
-About 30% of packets get lost on the way to Valve's relay servers. That's exactly what causes lag, disconnects and losing the connection to the GC. Pings to your router show the trouble too, so it starts before the connection even leaves your home: most often it's the Wi-Fi, a cable or the router itself. If your computer is plugged straight into the provider's cable, without a router of your own, it's the provider's first hop.
+The trouble starts at home: most likely it's your Wi-Fi
+About 30% of packets get lost on the way to Valve's relay servers. That's exactly what causes lag, disconnects and losing the connection to the GC. Pings to your router show the trouble too, and your computer reaches it over Wi-Fi: a weak signal or too many networks around you cause this most often. Less often it's the router itself.
 What to do
 1
-If you're on Wi-Fi, try a cable or move closer to the router
+You're on Wi-Fi: connect with a cable or move closer to the router, then check again
 2
 Restart the router
 3

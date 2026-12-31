@@ -1,4 +1,8 @@
-"""The default gateway: the address filters, /proc/net/route, `route -n get`, the Windows route structs and types."""
+"""The way to the internet: the address filters, /proc/net/route, sysfs, `route -n get`, the Windows structs and types.
+
+Most tests are about the router's address alone and go through the four small functions below the imports. What else a
+`Route` says (Wi-Fi, a cable, a dial-up link, a VPN, no way out) is in the "what the router is reached through" parts.
+"""
 
 from __future__ import annotations
 
@@ -21,22 +25,41 @@ from wholagged.gateway import (
     IF_TYPE_TUNNEL,
     IF_TYPE_WWANPP,
     IF_TYPE_WWANPP2,
+    MIB_IF_ROW2,
     MIB_IPFORWARD_ROW2,
     MIB_IPFORWARD_TABLE2,
     MIB_IPINTERFACE_ROW,
     NO_ERROR,
+    Link,
+    Route,
     gateway_ip,
     interface_type,
     is_rfc1918,
-    parse_proc_net_route,
-    parse_route_get,
-    pick_gateway,
     route_gateway,
 )
 
 AF_INET6 = 23  # Windows' value (ws2def.h)
 ERROR_INVALID_PARAMETER = 87
 ERROR_NOT_FOUND = 1168  # what GetIpInterfaceEntry returns for a LUID it doesn't know
+ERROR_FILE_NOT_FOUND = 2  # what GetIfEntry2 returns for one
+
+
+def default_gateway(platform: str = sys.platform) -> str | None:
+    return gateway.default_route(platform).gateway
+
+
+def parse_proc_net_route(*args, **kwargs) -> str | None:
+    return gateway.parse_proc_net_route(*args, **kwargs).gateway
+
+
+def parse_route_get(text: str) -> str | None:
+    return gateway.parse_route_get(text).gateway
+
+
+def pick_gateway(rows, interface_metric) -> str | None:
+    ways = gateway.ways_out(rows, interface_metric)
+    return ways[0][1].gateway if ways else None
+
 
 # --------------------------------------------------------------------------- #
 # gateway_ip()
@@ -421,7 +444,7 @@ def test_linux_route_file_with_a_5000_digit_metric_still_finds_the_router(monkey
     huge = f"wlan0 00000000 {_proc_hex('10.0.0.1', sys.byteorder)} 0003 0 0 {'0' * 5000} 00000000 0 0 0"
     route.write_bytes(_proc_table(huge, eth0).encode("ascii"))
     monkeypatch.setattr(gateway, "PROC_NET_ROUTE", str(route))
-    assert gateway.default_gateway(platform="linux") == "192.168.1.1"
+    assert default_gateway(platform="linux") == "192.168.1.1"
 
 
 @pytest.mark.parametrize(
@@ -592,8 +615,8 @@ BSD_PLATFORMS = pytest.mark.parametrize("platform", ["darwin", "freebsd14"])
 @BSD_PLATFORMS
 def test_bsd_runs_a_fixed_route_command_without_a_shell(monkeypatch, platform):
     calls = _fake_route(monkeypatch)
-    assert gateway.default_gateway(platform=platform) == "192.168.1.1"
-    assert len(calls) == 1
+    assert default_gateway(platform=platform) == "192.168.1.1"
+    assert len(calls) == (2 if platform == "darwin" else 1)  # macOS's second one asks what the interface is
     args, kwargs = calls[0]
     assert args == gateway.ROUTE_COMMAND == ["/sbin/route", "-n", "get", "default"]
     assert not kwargs.get("shell")
@@ -606,7 +629,7 @@ def test_bsd_runs_a_fixed_route_command_without_a_shell(monkeypatch, platform):
 @BSD_PLATFORMS
 def test_bsd_failed_route_command_gives_none(monkeypatch, platform):
     _fake_route(monkeypatch, returncode=1)  # stdout still holds a gateway: the return code decides
-    assert gateway.default_gateway(platform=platform) is None
+    assert default_gateway(platform=platform) is None
 
 
 @BSD_PLATFORMS
@@ -617,7 +640,7 @@ def test_bsd_failed_route_command_gives_none(monkeypatch, platform):
 )
 def test_bsd_route_command_that_cannot_run_gives_none(monkeypatch, platform, error):
     _fake_route(monkeypatch, error)
-    assert gateway.default_gateway(platform=platform) is None
+    assert default_gateway(platform=platform) is None
 
 
 GATEWAY_LINE = "    gateway: 192.168.1.1\n"
@@ -636,7 +659,7 @@ def test_bsd_reads_only_the_first_4096_characters_of_the_route_output(monkeypatc
     output = "x" * padding + "\n" + GATEWAY_LINE
     assert parse_route_get(output) == "192.168.1.1"  # read whole, the line would be found
     _fake_route(monkeypatch, output)
-    assert gateway.default_gateway(platform=platform) == expected
+    assert default_gateway(platform=platform) == expected
 
 
 # --------------------------------------------------------------------------- #
@@ -649,7 +672,7 @@ def test_linux_reads_the_route_file(monkeypatch, tmp_path):
     row = f"eth0 00000000 {_proc_hex('192.168.1.1', sys.byteorder)} 0003 0 0 100 00000000 0 0 0"
     route.write_bytes(_proc_table(row).encode("ascii"))
     monkeypatch.setattr(gateway, "PROC_NET_ROUTE", str(route))
-    assert gateway.default_gateway(platform="linux") == "192.168.1.1"
+    assert default_gateway(platform="linux") == "192.168.1.1"
 
 
 def test_linux_non_ascii_interface_name_does_not_break_the_read(monkeypatch, tmp_path):
@@ -657,22 +680,330 @@ def test_linux_non_ascii_interface_name_does_not_break_the_read(monkeypatch, tmp
     row = f"wl\xff0 00000000 {_proc_hex('192.168.1.1', sys.byteorder)} 0003 0 0 100 00000000 0 0 0"
     route.write_bytes(_proc_table(row).encode("latin-1"))
     monkeypatch.setattr(gateway, "PROC_NET_ROUTE", str(route))
-    assert gateway.default_gateway(platform="linux") == "192.168.1.1"
+    assert default_gateway(platform="linux") == "192.168.1.1"
 
 
 def test_linux_missing_route_file_gives_none(monkeypatch, tmp_path):
     monkeypatch.setattr(gateway, "PROC_NET_ROUTE", str(tmp_path / "missing"))
-    assert gateway.default_gateway(platform="linux") is None
+    assert default_gateway(platform="linux") is None
 
 
 # --------------------------------------------------------------------------- #
-# default_gateway(): dispatch and errors
+# Linux: what the router is reached through (sysfs, WL-170)
+# --------------------------------------------------------------------------- #
+LINUX_INTERFACES = {  # /sys/class/net/<name>: the lines of its uevent, and what else lies next to it
+    "eth0": ("INTERFACE=eth0\nIFINDEX=2\n", ["device=r8169"]),
+    "eth1": ("INTERFACE=eth1\nIFINDEX=2\n", ["device=cdc_ncm"]),  # a USB network card
+    "eth2": ("INTERFACE=eth2\nIFINDEX=2\n", ["device"]),  # a device without a driver of its own
+    "usb0": ("INTERFACE=usb0\nIFINDEX=2\n", ["device=rndis_host"]),  # an Android phone's USB tethering
+    "enx0": ("INTERFACE=enx0\nIFINDEX=2\n", ["device=ipheth"]),  # an iPhone's
+    "wsl0": ("INTERFACE=wsl0\nIFINDEX=2\n", ["device=hv_netvsc"]),  # WSL: the PC itself may be on Wi-Fi
+    "ens3": ("INTERFACE=ens3\nIFINDEX=2\n", ["device=virtio_net"]),  # a virtual machine
+    "wlan0": ("DEVTYPE=wlan\nINTERFACE=wlan0\nIFINDEX=3\n", ["device", "wireless", "phy80211"]),
+    "wlp3s0": ("DEVTYPE=wlan\nINTERFACE=wlp3s0\nIFINDEX=3\n", ["device", "phy80211"]),  # a kernel without the old API
+    "ra0": ("INTERFACE=ra0\nIFINDEX=3\n", ["device", "wireless"]),  # an old driver without the type
+    "tun0": ("INTERFACE=tun0\nIFINDEX=9\n", ["tun_flags"]),
+    "tap0": ("INTERFACE=tap0\nIFINDEX=9\n", ["tun_flags"]),
+    "wg0": ("DEVTYPE=wireguard\nINTERFACE=wg0\nIFINDEX=9\n", []),
+    "br0": ("DEVTYPE=bridge\nINTERFACE=br0\nIFINDEX=5\n", ["bridge"]),
+    "bnep0": ("DEVTYPE=bluetooth\nINTERFACE=bnep0\nIFINDEX=6\n", ["device"]),  # a phone over Bluetooth
+    "veth1": ("INTERFACE=veth1\nIFINDEX=7\n", []),  # inside a container: no card of its own
+}
+
+
+@pytest.fixture
+def linux(monkeypatch, tmp_path):
+    """A Linux PC with LINUX_INTERFACES; call it with the rows of its routing table for its `Route`."""
+    for name, (uevent, others) in LINUX_INTERFACES.items():
+        folder = tmp_path / "net" / name
+        folder.mkdir(parents=True)
+        (folder / "uevent").write_bytes(uevent.encode("ascii"))
+        for other in others:
+            what, _, driver = other.partition("=")
+            (folder / what).mkdir()
+            if what == "device":
+                lines = f"DRIVER={driver}\nMODALIAS=x\n" if driver else "MODALIAS=x\n"
+                (folder / what / "uevent").write_bytes(lines.encode("ascii"))
+    monkeypatch.setattr(gateway, "SYS_CLASS_NET", str(tmp_path / "net"))
+    monkeypatch.setattr(gateway, "PROC_NET_ROUTE", str(tmp_path / "route"))
+
+    def route(*rows: str) -> Route:
+        (tmp_path / "route").write_bytes(_proc_table(*rows).encode("ascii"))
+        return gateway.default_route(platform="linux")
+
+    return route
+
+
+@pytest.mark.parametrize(
+    ("interface", "link"),
+    [
+        ("eth0", Link.CABLE),
+        ("eth1", Link.CABLE),
+        ("eth2", Link.OTHER),
+        ("usb0", Link.OTHER),
+        ("enx0", Link.OTHER),
+        ("wsl0", Link.OTHER),
+        ("ens3", Link.OTHER),
+        ("wlan0", Link.WIFI),
+        ("wlp3s0", Link.WIFI),
+        ("ra0", Link.WIFI),
+        ("tun0", Link.TUNNEL),
+        ("tap0", Link.TUNNEL),
+        ("wg0", Link.TUNNEL),
+        ("ppp0", Link.DIAL_UP),  # by its name: sysfs isn't read
+        ("wwan0", Link.DIAL_UP),
+        ("br0", Link.OTHER),
+        ("bnep0", Link.OTHER),
+        ("veth1", Link.OTHER),
+        ("gone0", Link.OTHER),  # unplugged meanwhile, or no sysfs
+        ("..", Link.OTHER),
+        (".", Link.OTHER),
+        ("net/eth0", Link.OTHER),
+        ("../net/eth0", Link.OTHER),  # it would lead to a real folder
+        ("", Link.OTHER),
+    ],
+)
+@pytest.mark.usefixtures("linux")
+def test_linux_link_is_what_sysfs_says(interface, link):
+    assert gateway._link_linux(interface) is link
+
+
+VIA_ETH0 = "eth0 00000000 0101A8C0 0003 0 0 100 00000000 0 0 0"  # default via 192.168.1.1
+VIA_WLAN0 = "wlan0 00000000 0101A8C0 0003 0 0 600 00000000 0 0 0"
+VIA_BR0 = "br0 00000000 0101A8C0 0003 0 0 425 00000000 0 0 0"
+VIA_TUN0 = "tun0 00000000 0100080A 0003 0 0 50 00000000 0 0 0"  # NetworkManager's OpenVPN: default via 10.8.0.1
+VIA_TUN0_LAST = "tun0 00000000 0100080A 0003 0 0 900 00000000 0 0 0"
+ON_WG0 = "wg0 00000000 00000000 0001 0 0 50 00000000 0 0 0"
+ON_ETH0 = "eth0 00000000 00000000 0001 0 0 100 00000000 0 0 0"  # an on-link default: no router to name
+VIA_PPP0 = "ppp0 00000000 4040400A 0003 0 0 0 00000000 0 0 0"
+TUN0_DOWN = "tun0 00000000 0100080A 0002 0 0 50 00000000 0 0 0"
+HOME = "192.168.1.1"
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"),
+    [
+        pytest.param([VIA_ETH0, ETH0_LAN], Route(HOME, wifi=False), id="cable"),
+        pytest.param([VIA_WLAN0], Route(HOME, wifi=True), id="wifi"),
+        pytest.param([VIA_WLAN0, VIA_ETH0], Route(HOME, wifi=False), id="both-the-cable-wins"),
+        pytest.param([VIA_BR0], Route(HOME), id="bridge-cant-tell"),
+        pytest.param([VIA_PPP0], Route(dial_up=True), id="dial-up"),
+        pytest.param([VIA_TUN0, VIA_WLAN0], Route(HOME, wifi=True, vpn=True), id="vpn-over-wifi"),
+        pytest.param([VIA_ETH0, VIA_TUN0], Route(HOME, wifi=False, vpn=True), id="vpn-over-a-cable-listed-last"),
+        pytest.param([ON_WG0, VIA_ETH0], Route(HOME, wifi=False, vpn=True), id="wireguard-on-link"),
+        pytest.param([*OPENVPN_DEF1, VIA_ETH0], Route(HOME, wifi=False, vpn=True), id="openvpn-def1-halves"),
+        pytest.param([VIA_TUN0, VIA_PPP0], Route(dial_up=True), id="vpn-loses-to-the-dial-up-default"),
+        pytest.param([*OPENVPN_DEF1, VIA_PPP0], Route(dial_up=True, vpn=True), id="vpn-halves-over-dial-up"),
+        pytest.param([VIA_ETH0, VIA_TUN0_LAST], Route(HOME, wifi=False), id="a-vpn-route-that-loses-isnt-used"),
+        pytest.param([VIA_ETH0, TUN0_DOWN], Route(HOME, wifi=False), id="a-vpn-route-that-is-down"),
+        pytest.param([VIA_TUN0], Route(vpn=True), id="only-the-vpn"),
+        pytest.param([*OPENVPN_DEF1], Route(vpn=True), id="only-the-vpns-halves"),
+        pytest.param([ON_ETH0], Route(), id="on-link-default-cant-tell"),
+        pytest.param([ETH0_LAN], Route(missing=True), id="lan-without-a-way-out"),
+        pytest.param([PPP0_DOWN, TUN0_DOWN], Route(missing=True), id="every-default-is-down"),
+        pytest.param([], Route(missing=True), id="not-connected"),
+    ],
+)
+def test_linux_route_says_how_the_traffic_leaves(linux, rows, expected):
+    assert linux(*rows) == expected
+
+
+def test_linux_empty_route_file_claims_nothing(monkeypatch, tmp_path):
+    (tmp_path / "route").write_bytes(b"")  # a real table has its header even without a route
+    monkeypatch.setattr(gateway, "PROC_NET_ROUTE", str(tmp_path / "route"))
+    assert gateway.default_route(platform="linux") == Route()
+
+
+def test_linux_without_the_route_file_claims_nothing(monkeypatch, tmp_path):
+    monkeypatch.setattr(gateway, "PROC_NET_ROUTE", str(tmp_path / "missing"))
+    assert gateway.default_route(platform="linux") == Route()  # not "no way out": it wasn't read
+
+
+# --------------------------------------------------------------------------- #
+# macOS and FreeBSD: what the router is reached through (WL-170)
+# --------------------------------------------------------------------------- #
+MACOS_PORTS = """
+Hardware Port: Ethernet Adapter (en4)
+Device: en4
+Ethernet Address: 3e:22:fb:00:00:04
+
+Hardware Port: USB 10/100/1000 LAN
+Device: en7
+Ethernet Address: 3e:22:fb:00:00:07
+
+Hardware Port: Thunderbolt Bridge
+Device: bridge0
+Ethernet Address: 3e:22:fb:00:00:01
+
+Hardware Port: iPhone USB
+Device: en8
+Ethernet Address: 3e:22:fb:00:00:08
+
+Hardware Port: Wi-Fi
+Device: en0
+Ethernet Address: 3e:22:fb:00:00:00
+
+VLAN Configurations
+===================
+"""
+
+
+@pytest.mark.parametrize(
+    ("interface", "link"),
+    [
+        ("en0", Link.WIFI),
+        ("en4", Link.CABLE),
+        ("en7", Link.CABLE),
+        ("bridge0", Link.OTHER),
+        ("en8", Link.OTHER),  # an iPhone's hotspot over USB
+        ("en", Link.OTHER),  # the start of a name isn't the name
+        ("en00", Link.OTHER),
+        ("", Link.OTHER),
+    ],
+)
+def test_hardware_ports_name_the_interface(interface, link):
+    assert gateway.parse_hardware_ports(MACOS_PORTS, interface) is link
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "Device: en0\n",  # no port named before it
+        "Hardware Port: Wi-Fi\n",
+        "networksetup: command failed\n",
+        "Hardware Port:\nDevice: en0\n",
+        "x" * 100_000,
+        ":" * 50_000,
+    ],
+    ids=["empty", "device-only", "port-only", "message", "no-name", "one-long-line", "colons"],
+)
+def test_odd_hardware_ports_claim_nothing(text):
+    assert gateway.parse_hardware_ports(text, "en0") is Link.OTHER
+
+
+def _fake_mac(monkeypatch, route: str, ports: str | BaseException = MACOS_PORTS, *, stderr: str = "", code: int = 0):
+    """Both commands' answers; returns the commands that ran."""
+    ran = []
+
+    def fake_run(args, **kwargs):
+        ran.append(args)
+        assert kwargs["timeout"] == 2 and not kwargs.get("shell")
+        if args == gateway.ROUTE_COMMAND:
+            return subprocess.CompletedProcess(args, code, stdout=route, stderr=stderr)
+        assert args == ["/usr/sbin/networksetup", "-listallhardwareports"]
+        if isinstance(ports, BaseException):
+            raise ports
+        return subprocess.CompletedProcess(args, 0, stdout=ports, stderr="")
+
+    monkeypatch.setattr(gateway.subprocess, "run", fake_run)
+    return ran
+
+
+MACOS_VPN_ROUTE_GET = MACOS_ROUTE_GET.replace("interface: en0", "interface: utun4")
+
+
+@pytest.mark.parametrize(
+    ("route", "expected", "asked"),
+    [
+        pytest.param(MACOS_ROUTE_GET, Route(HOME, wifi=True), True, id="wifi"),
+        pytest.param(MACOS_ROUTE_GET.replace("en0", "en4"), Route(HOME, wifi=False), True, id="cable"),
+        pytest.param(MACOS_ROUTE_GET.replace("en0", "en8"), Route(HOME), True, id="iphone-cant-tell"),
+        pytest.param(MACOS_ROUTE_GET.replace("en0", "en9"), Route(HOME), True, id="unknown-interface"),
+        pytest.param(MACOS_PPP_ROUTE_GET, Route(dial_up=True), False, id="dial-up"),
+        pytest.param(MACOS_VPN_ROUTE_GET, Route(vpn=True), False, id="vpn-with-a-next-hop"),
+        pytest.param(MACOS_VPN_ROUTE_GET.replace(HOME, "link#22"), Route(vpn=True), False, id="vpn-on-link"),
+        pytest.param(MACOS_VPN_ROUTE_GET.replace("utun4", "ipsec0"), Route(vpn=True), False, id="built-in-ikev2"),
+        pytest.param(MACOS_ROUTE_GET.replace(HOME, "link#5"), Route(), False, id="on-link-default-cant-tell"),
+    ],
+)
+def test_macos_route_says_how_the_traffic_leaves(monkeypatch, route, expected, asked):
+    ran = _fake_mac(monkeypatch, route)
+    assert gateway.default_route(platform="darwin") == expected
+    assert ran == [gateway.ROUTE_COMMAND, *([gateway.PORTS_COMMAND] if asked else [])]  # only about a found router
+
+
+@pytest.mark.parametrize(
+    "ports",
+    [FileNotFoundError(2, "No such file"), subprocess.TimeoutExpired(gateway.PORTS_COMMAND, 2), ""],
+    ids=["no-networksetup", "timeout", "empty"],
+)
+def test_macos_keeps_the_router_when_the_ports_cant_be_read(monkeypatch, ports):
+    _fake_mac(monkeypatch, MACOS_ROUTE_GET, ports)
+    assert gateway.default_route(platform="darwin") == Route(HOME)
+
+
+def test_macos_ports_of_a_failed_command_are_not_read(monkeypatch):
+    monkeypatch.setattr(gateway, "_run", lambda command: subprocess.CompletedProcess(command, 1, MACOS_PORTS, ""))
+    assert gateway._link_macos("en0") is Link.OTHER
+
+
+def test_a_mac_that_calls_wifi_wlan_is_on_wifi():
+    assert gateway.parse_hardware_ports(MACOS_PORTS.replace("Wi-Fi", "WLAN"), "en0") is Link.WIFI
+
+
+def test_an_undecodable_byte_of_a_command_is_replaced_and_nothing_is_raised():
+    # A real process: `subprocess` decodes, so a fake one would hide it.
+    proc = gateway._run([sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'Hardware Port: \\xff\\nDevice: en0\\n')"])
+    assert proc is not None
+    assert proc.stdout.splitlines() == ["Hardware Port: \N{REPLACEMENT CHARACTER}", "Device: en0"]
+    assert gateway.parse_hardware_ports(proc.stdout, "en0") is Link.OTHER
+
+
+@pytest.mark.parametrize(
+    ("platform", "stderr"),
+    [
+        ("darwin", "route: writing to routing socket: not in table\n"),
+        ("freebsd14", "route: route has not been found\n"),
+    ],
+)
+@pytest.mark.parametrize("code", [0, 1])
+def test_bsd_without_a_default_route_is_not_connected(monkeypatch, platform, stderr, code):
+    ran = _fake_mac(monkeypatch, "", stderr=stderr, code=code)
+    assert gateway.default_route(platform=platform) == Route(missing=True)
+    assert ran == [gateway.ROUTE_COMMAND]
+
+
+@BSD_PLATFORMS
+def test_bsd_route_command_that_fails_for_another_reason_claims_nothing(monkeypatch, platform):
+    _fake_mac(monkeypatch, "", stderr="route: must be root to alter routing table\n", code=1)
+    assert gateway.default_route(platform=platform) == Route()
+
+
+@pytest.mark.parametrize(("interface", "wifi"), [("wlan0", True), ("em0", None), ("lagg0", None)])
+def test_freebsd_knows_wifi_by_its_name_and_runs_nothing_else(monkeypatch, interface, wifi):
+    ran = _fake_mac(monkeypatch, FREEBSD_ROUTE_GET.replace("em0", interface))
+    assert gateway.default_route(platform="freebsd14") == Route("10.0.2.2", wifi=wifi)
+    assert ran == [gateway.ROUTE_COMMAND]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="reads this Mac's own ports")
+def test_macos_ports_of_this_mac_are_read():
+    proc = gateway._run(gateway.PORTS_COMMAND)
+    assert proc is not None and proc.returncode == 0
+    devices = re.findall(r"^Device: (\S+)$", proc.stdout, re.MULTILINE)
+    assert devices, "a Mac lists at least one port"
+    assert {gateway.parse_hardware_ports(proc.stdout, device) for device in devices} & {Link.WIFI, Link.CABLE}
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="asks this Mac's own routing table")
+def test_macos_says_not_in_table_when_there_is_no_route():
+    # The default route itself can't be taken away here, but GitHub's Macs have no IPv6, and an address without a route
+    # gets the same words (100::/64 is the discard-only block, RFC 6666: looked up, never contacted).
+    proc = gateway._run([*gateway.ROUTE_COMMAND[:-1], "-inet6", "100::1"])
+    if proc is None or "gateway:" in proc.stdout or "interface:" in proc.stdout:
+        pytest.skip("this Mac has an IPv6 route")
+    assert any(words in proc.stderr for words in gateway._NO_ROUTE_WORDS)
+
+
+# --------------------------------------------------------------------------- #
+# default_route(): dispatch and errors
 # --------------------------------------------------------------------------- #
 BACKENDS = {
-    "win32": "_gateway_windows",
-    "linux": "_gateway_linux",
-    "darwin": "_gateway_bsd",
-    "freebsd14": "_gateway_bsd",
+    "win32": "_route_windows",
+    "linux": "_route_linux",
+    "darwin": "_route_bsd",
+    "freebsd14": "_route_bsd",
 }
 
 
@@ -684,15 +1015,15 @@ def _must_not_run(*args, **kwargs):
 def test_default_gateway_asks_the_platforms_backend(monkeypatch, platform, backend):
     for name in set(BACKENDS.values()):
         monkeypatch.setattr(gateway, name, _must_not_run)
-    monkeypatch.setattr(gateway, backend, lambda: "192.168.1.1")
-    assert gateway.default_gateway(platform=platform) == "192.168.1.1"
+    monkeypatch.setattr(gateway, backend, lambda *args: gateway.Route("192.168.1.1"))
+    assert default_gateway(platform=platform) == "192.168.1.1"
 
 
 @pytest.mark.parametrize("platform", ["aix", "emscripten", "wasi"])
 def test_unknown_platform_gives_none_and_reads_nothing(monkeypatch, platform):
     for name in set(BACKENDS.values()):
         monkeypatch.setattr(gateway, name, _must_not_run)
-    assert gateway.default_gateway(platform=platform) is None
+    assert default_gateway(platform=platform) is None
 
 
 @pytest.mark.parametrize(("platform", "backend"), BACKENDS.items())
@@ -722,17 +1053,17 @@ def test_unknown_platform_gives_none_and_reads_nothing(monkeypatch, platform):
     ],
 )
 def test_default_gateway_failing_backend_gives_none(monkeypatch, platform, backend, error):
-    def failing():
+    def failing(*args):
         raise error
 
     monkeypatch.setattr(gateway, backend, failing)
-    assert gateway.default_gateway(platform=platform) is None
+    assert gateway.default_route(platform=platform) == gateway.Route()  # nothing is claimed, not even "no route"
 
 
 def test_windows_without_iphlpapi_gives_none(monkeypatch):
     monkeypatch.delattr(gateway.ctypes, "WinDLL", raising=False)
     monkeypatch.setattr(gateway, "_netio", functools.cache(gateway._netio.__wrapped__))  # no cached DLL
-    assert gateway.default_gateway(platform="win32") is None
+    assert default_gateway(platform="win32") is None
 
 
 # --------------------------------------------------------------------------- #
@@ -756,6 +1087,7 @@ needs_netioapi_layout = pytest.mark.skipif(
         (gateway.IP_ADDRESS_PREFIX, 32),
         (MIB_IPFORWARD_ROW2, 104),
         (MIB_IPINTERFACE_ROW, 168),
+        (MIB_IF_ROW2, 1352),
     ],
     ids=lambda value: value.__name__ if isinstance(value, type) else str(value),
 )
@@ -782,6 +1114,11 @@ def test_route_struct_size_matches_netioapi_h(struct, size):
         (MIB_IPINTERFACE_ROW, "Metric", 148),
         (MIB_IPINTERFACE_ROW, "NlMtu", 152),
         (MIB_IPINTERFACE_ROW, "Connected", 156),
+        (MIB_IF_ROW2, "Description", 542),
+        (MIB_IF_ROW2, "Type", 1128),
+        (MIB_IF_ROW2, "PhysicalMediumType", 1140),
+        (MIB_IF_ROW2, "InterfaceAndOperStatusFlags", 1152),
+        (MIB_IF_ROW2, "SpeedsAndCounters", 1192),
     ],
     ids=lambda value: value.__name__ if isinstance(value, type) else str(value),
 )
@@ -838,6 +1175,25 @@ def test_interface_types_are_the_ipifcons_h_values():
 )
 def test_interface_type_is_the_top_16_bits_of_the_luid(luid, expected):
     assert interface_type(luid) == expected
+
+
+def _adapter(name: str, *, hardware: bool, medium: int = 0) -> MIB_IF_ROW2:
+    row = MIB_IF_ROW2()
+    text = name.encode("utf-16-le")
+    ctypes.memmove(ctypes.addressof(row) + MIB_IF_ROW2.Description.offset, text, len(text))
+    row.PhysicalMediumType = medium
+    # The other bits of the byte must not matter: ConnectorPresent and NotMediaConnected are set on real cards too.
+    row.InterfaceAndOperStatusFlags = 0b10101 if hardware else 0b10100
+    return row
+
+
+# As GetIfEntry2 gives them. A real card's name is never looked at, so any will do.
+CABLE_ADAPTER = _adapter("Example Ethernet Controller", hardware=True, medium=14)
+WIFI_ADAPTER = _adapter("Example Wi-Fi Card", hardware=True, medium=9)
+HYPER_V_ADAPTER = _adapter("Hyper-V Virtual Ethernet Adapter #2", hardware=False)
+BRIDGE_ADAPTER = _adapter("Microsoft Network Adapter Multiplexor Driver", hardware=False)
+TAP_ADAPTER = _adapter("TAP-Windows Adapter V9", hardware=False)
+PHONE_ADAPTER = _adapter("Remote NDIS based Internet Sharing Device", hardware=True)  # its medium isn't named
 
 
 CONNECTED = {luid: (metric, True) for luid, metric in INTERFACE_METRICS.items()}  # for _FakeIphlpapi
@@ -1159,7 +1515,7 @@ def _fake_windows(
 
 def test_windows_default_best_route_skips_the_table(monkeypatch):
     calls, lib = _fake_windows(monkeypatch, best=_row(ROUTER), table=None)
-    assert gateway.default_gateway(platform="win32") == "192.168.1.1"
+    assert default_gateway(platform="win32") == "192.168.1.1"
     assert calls == ["best"]
     assert lib.interface_calls == []  # GetBestRoute2 has applied the interface metrics already
 
@@ -1174,20 +1530,20 @@ def test_windows_default_best_route_skips_the_table(monkeypatch):
 )
 def test_windows_falls_back_to_the_table(monkeypatch, best):
     calls, lib = _fake_windows(monkeypatch, best=best, table=TABLE_BEHIND_VPN)
-    assert gateway._gateway_windows() == "192.168.1.1"
+    assert gateway._route_windows().gateway == "192.168.1.1"
     assert calls == ["best", "table"]
     assert [call[2:] for call in lib.interface_calls if call[0] == "get"] == [(AF_INET, ETHERNET)]
 
 
 def test_windows_table_without_a_default_gives_none(monkeypatch):
     _fake_windows(monkeypatch, best=_row(prefix_length=1), table=[_row(prefix_length=1)])
-    assert gateway.default_gateway(platform="win32") is None
+    assert default_gateway(platform="win32") is None
 
 
 def test_windows_table_with_every_interface_down_gives_none(monkeypatch):
     calls, lib = _fake_windows(monkeypatch, best=None, table=[WIFI_DEFAULT, ETHERNET_DEFAULT])
     lib.interfaces = {WIFI: (55, False), ETHERNET: (25, False)}
-    assert gateway._gateway_windows() is None
+    assert gateway._route_windows().gateway is None
     assert calls == ["best", "table"]
 
 
@@ -1206,7 +1562,7 @@ def test_windows_best_route_on_a_dial_up_link_gives_none_without_reading_the_tab
     # often the provider's LAN, and the peer is the provider's or the operator's.
     best = _row(route["next_hop"], luid=dial_up, prefix_length=route.get("prefix_length", 0))
     calls, lib = _fake_windows(monkeypatch, best=best, table=None)  # reading the table would fail the test
-    assert gateway.default_gateway(platform="win32") is None
+    assert default_gateway(platform="win32") is None
     assert calls == ["best"]
     assert lib.interface_calls == []
 
@@ -1216,21 +1572,22 @@ def test_windows_best_route_with_a_next_hop_on_a_virtual_or_tunnel_adapter_falls
     # WireGuard's own default via its peer: the router the tunnel runs over is in the table, on Ethernet.
     tunnel_default = _row((10, 8, 0, 1), luid=luid)
     calls, lib = _fake_windows(monkeypatch, best=tunnel_default, table=[tunnel_default, ETHERNET_DEFAULT])
-    assert gateway._gateway_windows() == "192.168.1.1"
+    assert gateway._route_windows().gateway == "192.168.1.1"
     assert calls == ["best", "table"]
     assert [call[2:] for call in lib.interface_calls if call[0] == "get"] == [(AF_INET, ETHERNET)]
 
 
 def test_windows_best_route_on_wifi_is_taken_without_the_table(monkeypatch):
     calls, lib = _fake_windows(monkeypatch, best=WIFI_DEFAULT, table=None)
-    assert gateway._gateway_windows() == "10.0.0.1"
+    assert gateway._route_windows().gateway == "10.0.0.1"
     assert calls == ["best"]
     assert lib.interface_calls == []
 
 
 class _FakeIphlpapi:
-    # Stands in for iphlpapi.dll: GetIpForwardTable2 hands out a table it owns, FreeMibTable wipes it, and
-    # GetIpInterfaceEntry answers from `interfaces` (LUID -> (metric, connected)).
+    # Stands in for iphlpapi.dll: GetIpForwardTable2 hands out a table it owns, FreeMibTable wipes it,
+    # GetIpInterfaceEntry answers from `interfaces` (LUID -> (metric, connected)), and GetIfEntry2 from `adapters`
+    # (LUID -> an `_adapter()`; any other one is a network card with a cable; None: it isn't found).
     def __init__(
         self,
         rows: list[MIB_IPFORWARD_ROW2],
@@ -1238,6 +1595,7 @@ class _FakeIphlpapi:
         *,
         null: bool = False,
         interfaces: dict[int, tuple[int, bool]] | None = None,
+        adapters: dict[int, MIB_IF_ROW2 | None] | None = None,
     ):
         self.rows, self.status, self.null = rows, status, null
         self.families: list[int] = []
@@ -1246,6 +1604,8 @@ class _FakeIphlpapi:
         self.probes: list[tuple[int, bytes]] = []
         self.interfaces = interfaces or {}
         self.interface_calls: list[tuple] = []  # ("init", row address) / ("get", row address, family, luid)
+        self.adapters = adapters or {}
+        self.adapters_asked: list[int] = []
         row_size = ctypes.sizeof(MIB_IPFORWARD_ROW2)
         size = max(MIB_IPFORWARD_TABLE2.Table.offset + len(rows) * row_size, ctypes.sizeof(MIB_IPFORWARD_TABLE2))
         self.buffer = (ctypes.c_uint64 * (size // 8 + 1))()  # 8-aligned, like the DLL's heap
@@ -1293,6 +1653,20 @@ class _FakeIphlpapi:
             return ERROR_NOT_FOUND  # the row keeps Initialize's values, Connected 0xFF included
         row.Metric, connected = self.interfaces[row.InterfaceLuid]
         row.Connected = int(connected)
+        return NO_ERROR
+
+
+    def GetIfEntry2(self, row_ref):
+        row = row_ref._obj
+        assert isinstance(row, MIB_IF_ROW2)
+        luid = row.InterfaceLuid
+        assert luid, "the caller names the adapter by its LUID"
+        self.adapters_asked.append(luid)
+        known = self.adapters.get(luid, CABLE_ADAPTER)
+        if known is None:
+            return ERROR_FILE_NOT_FOUND
+        ctypes.memmove(ctypes.addressof(row), ctypes.addressof(known), ctypes.sizeof(row))
+        row.InterfaceLuid = luid
         return NO_ERROR
 
 
@@ -1381,7 +1755,7 @@ def test_windows_fallback_through_the_dll_ranks_by_interface_metric(monkeypatch)
     lib = _FakeIphlpapi(table, interfaces=CONNECTED)
     lib.best = table[0]  # GetBestRoute2 picks the VPN's half
     monkeypatch.setattr(gateway, "_netio", lambda: lib)
-    assert gateway._gateway_windows() == "192.168.1.1"
+    assert gateway._route_windows().gateway == "192.168.1.1"
     assert lib.probes == [(AF_INET, bytes((1, 1, 1, 1)))]
     assert lib.families == [AF_INET]
     assert lib.freed == [ctypes.addressof(lib.buffer)]
@@ -1411,7 +1785,7 @@ def test_windows_wireguard_over_a_dial_up_link_gives_none(monkeypatch, wireguard
     lib = _FakeIphlpapi(table, interfaces=CONNECTED)
     lib.best = wireguard
     monkeypatch.setattr(gateway, "_netio", lambda: lib)
-    assert gateway._gateway_windows() is None
+    assert gateway._route_windows().gateway is None
     assert lib.probes == [(AF_INET, bytes((1, 1, 1, 1)))]
     assert lib.families == [AF_INET]  # the table was read
     assert lib.freed == [ctypes.addressof(lib.buffer)]
@@ -1426,7 +1800,158 @@ def test_windows_wireguard_over_ethernet_with_a_disconnected_dial_up_link_finds_
     lib = _FakeIphlpapi(table, interfaces={**CONNECTED, dial_up: (1, False)})
     lib.best = table[0]
     monkeypatch.setattr(gateway, "_netio", lambda: lib)
-    assert gateway._gateway_windows() == "192.168.1.1"
+    assert gateway._route_windows().gateway == "192.168.1.1"
+
+
+# --------------------------------------------------------------------------- #
+# Windows: what the router is reached through (GetIfEntry2, WL-170)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("adapter", "link"),
+    [
+        pytest.param(CABLE_ADAPTER, Link.CABLE, id="network-card"),
+        pytest.param(WIFI_ADAPTER, Link.WIFI, id="wifi-that-calls-itself-ethernet"),
+        pytest.param(PHONE_ADAPTER, Link.OTHER, id="phone-over-usb"),
+        pytest.param(_adapter("Bluetooth Device", hardware=True, medium=10), Link.OTHER, id="bluetooth"),
+        pytest.param(HYPER_V_ADAPTER, Link.OTHER, id="hyper-v"),
+        pytest.param(BRIDGE_ADAPTER, Link.OTHER, id="network-bridge"),
+        pytest.param(TAP_ADAPTER, Link.SOFTWARE, id="tap"),
+        pytest.param(_adapter("My Hyper-V Virtual Ethernet Adapter", hardware=False), Link.SOFTWARE, id="not-the-start"),
+        pytest.param(_adapter("TAP", hardware=False, medium=14), Link.SOFTWARE, id="tap-that-names-a-cable"),
+        pytest.param(_adapter("", hardware=False), Link.SOFTWARE, id="nameless"),
+        pytest.param(_adapter("\N{REPLACEMENT CHARACTER}" * 257, hardware=False), Link.SOFTWARE, id="name-without-an-end"),
+    ],
+)
+def test_ethernet_link_tells_what_an_ethernet_adapter_is(adapter, link):
+    assert gateway.ethernet_link(adapter) is link
+
+
+@pytest.mark.parametrize(
+    ("luid", "link"),
+    [(WIFI, Link.WIFI), (PPP, Link.DIAL_UP), (WWAN, Link.DIAL_UP), (WWAN2, Link.DIAL_UP), (VPN_TUNNEL, Link.TUNNEL),
+     (IP_TUNNEL, Link.TUNNEL), (LOOPBACK, Link.OTHER)],
+    ids=["wifi", "ppp", "wwanpp", "wwanpp2", "prop-virtual", "tunnel", "loopback"],
+)
+def test_only_ethernets_type_needs_a_look_at_the_adapter(luid, link):
+    lib = _FakeIphlpapi([])
+    assert gateway._link_windows(lib, luid) is gateway.link_by_type(luid) is link
+    assert lib.adapters_asked == []
+
+
+def test_an_adapter_windows_doesnt_find_is_unknown():
+    lib = _FakeIphlpapi([], adapters={ETHERNET: None})
+    assert gateway._link_windows(lib, ETHERNET) is Link.OTHER
+    assert lib.adapters_asked == [ETHERNET]
+
+
+TAP = _luid(6, 7)  # OpenVPN's classic adapter: Ethernet's own type
+HYPER_V = _luid(6, 8)
+BRIDGE = _luid(6, 9)
+PHONE = _luid(6, 10)
+WINDOWS_ADAPTERS = {
+    ETHERNET: CABLE_ADAPTER, ETHERNET_2: CABLE_ADAPTER, TAP: TAP_ADAPTER, HYPER_V: HYPER_V_ADAPTER, BRIDGE: BRIDGE_ADAPTER,
+    PHONE: PHONE_ADAPTER,
+}
+WINDOWS_INTERFACES = {**CONNECTED, TAP: (3, True), HYPER_V: (15, True), BRIDGE: (15, True), PHONE: (25, True)}
+VPN_HOP = (10, 8, 0, 1)
+LOOPBACK_ROUTE = _row(ON_LINK, luid=LOOPBACK, prefix_length=8, metric=256)
+TAP_DEFAULT = _row(VPN_HOP, luid=TAP)  # 0 + 3: beats every real adapter
+TAP_HALF = _row(VPN_HOP, luid=TAP, prefix_length=1)
+WG_DEFAULT = _row(ON_LINK, luid=VPN_TUNNEL)
+SERVER_VIA_ETHERNET = _row(ROUTER, luid=ETHERNET, prefix_length=32)  # the VPN's own way to its server
+SERVER_VIA_WIFI = _row(ROUTER, luid=WIFI, prefix_length=32)
+LAN_HOST = _row(ON_LINK, luid=ETHERNET, prefix_length=32)  # every adapter's own address has such a route
+PPP_DEFAULT = _row(ON_LINK, luid=PPP)
+SERVER_VIA_PPP = _row((10, 64, 64, 64), luid=PPP, prefix_length=32)
+HOST_VIA_TAP = _row((10, 9, 0, 1), luid=TAP, prefix_length=32)
+TEAM_DEFAULT = _row(ROUTER, luid=TAP)  # a team of an unknown maker: software, like a TAP, but it leads to the router
+WIFI_HOME = _row(ROUTER, luid=WIFI)
+HYPER_V_DEFAULT = _row(ROUTER, luid=HYPER_V)
+BRIDGE_DEFAULT = _row(ROUTER, luid=BRIDGE)
+NO_TABLE = None  # the table must not be read
+
+
+@pytest.mark.parametrize(
+    ("best", "table", "expected"),
+    [
+        # The common case: one look at the best route, and for Ethernet's type one at its adapter.
+        pytest.param(ETHERNET_DEFAULT, NO_TABLE, Route(HOME, wifi=False), id="cable"),
+        pytest.param(WIFI_HOME, NO_TABLE, Route(HOME, wifi=True), id="wifi"),
+        pytest.param(_row(ROUTER, luid=PHONE), NO_TABLE, Route(HOME), id="phone-over-usb-cant-tell"),
+        pytest.param(HYPER_V_DEFAULT, NO_TABLE, Route(HOME), id="hyper-v-switch-leads-to-the-router"),
+        pytest.param(BRIDGE_DEFAULT, NO_TABLE, Route(HOME), id="network-bridge-leads-to-the-router"),
+        pytest.param(PPP_DEFAULT, NO_TABLE, Route(dial_up=True), id="dial-up"),
+        # A full-tunnel VPN on a TAP adapter: its own next hop isn't the router.
+        pytest.param(TAP_DEFAULT, [TAP_DEFAULT, ETHERNET_DEFAULT], Route(HOME, wifi=False, vpn=True), id="tap-over-a-cable"),
+        pytest.param(TAP_DEFAULT, [WIFI_HOME, TAP_DEFAULT], Route(HOME, wifi=True, vpn=True), id="tap-over-wifi"),
+        pytest.param(TAP_HALF, [TAP_HALF, WIFI_HOME], Route(HOME, wifi=True, vpn=True), id="tap-with-split-routes"),
+        pytest.param(TAP_DEFAULT, [TAP_DEFAULT, HYPER_V_DEFAULT], Route(HOME, vpn=True), id="tap-over-a-hyper-v-switch"),
+        pytest.param(TAP_DEFAULT, [TAP_DEFAULT, PPP_DEFAULT, ETHERNET_DEFAULT], Route(dial_up=True, vpn=True),
+                     id="tap-over-dial-up"),
+        # It took the default route away: the route to its own server still goes through the router.
+        pytest.param(TAP_DEFAULT, [LAN_HOST, TAP_DEFAULT, SERVER_VIA_WIFI], Route(HOME, wifi=True, vpn=True),
+                     id="tap-in-place-of-the-default-route"),
+        pytest.param(WG_DEFAULT, [WG_DEFAULT, SERVER_VIA_ETHERNET], Route(HOME, wifi=False, vpn=True),
+                     id="tunnel-in-place-of-the-default-route"),
+        # Nothing real under it: a bridge or a team we don't know. Its next hop is the router, as before.
+        pytest.param(TAP_DEFAULT, [LOOPBACK_ROUTE, LAN_HOST, TAP_DEFAULT], Route("10.8.0.1"), id="software-adapter-alone"),
+        pytest.param(TAP_DEFAULT, [TAP_DEFAULT, _row(VPN_HOP, luid=TAP, prefix_length=32)], Route("10.8.0.1"),
+                     id="its-own-host-route-proves-nothing"),
+        pytest.param(TAP_DEFAULT, [], Route("10.8.0.1"), id="software-adapter-and-an-unreadable-table"),
+        pytest.param(TEAM_DEFAULT, [TEAM_DEFAULT, WIFI_HOME], Route(HOME), id="a-team-beside-the-wifi-to-one-router"),
+        pytest.param(TAP_DEFAULT, [TAP_DEFAULT, SERVER_VIA_ETHERNET, _row((10, 0, 0, 1), luid=WIFI)],
+                     Route("10.0.0.1", wifi=True, vpn=True), id="a-default-route-ranks-before-a-host-route"),
+        # A VPN that carries the probe address alone (1.1.1.1 as its DNS): the rest of the traffic doesn't enter it.
+        *(pytest.param(_row(VPN_HOP, luid=luid, prefix_length=length), [_row(VPN_HOP, luid=luid, prefix_length=length), WIFI_HOME],
+                       Route(HOME, wifi=True), id=f"split-tunnel-{name}-{length}")
+          for name, luid in (("wintun", VPN_TUNNEL), ("tap", TAP), ("ppp", PPP)) for length in (32, 24, 9)),
+        pytest.param(_row(VPN_HOP, luid=VPN_TUNNEL, prefix_length=32), [LOOPBACK_ROUTE], Route(), id="split-tunnel-alone"),
+        # Everything in wide pieces: WireGuard without the home network's addresses, a proxy's own set of routes.
+        *(pytest.param(_row(ON_LINK, luid=VPN_TUNNEL, prefix_length=length), [WIFI_HOME], Route(HOME, wifi=True, vpn=True),
+                       id=f"vpn-in-pieces-{length}") for length in (1, 5, 8)),
+        # WireGuard and other tunnels.
+        pytest.param(WG_DEFAULT, [WG_DEFAULT, SERVER_VIA_PPP], Route(vpn=True), id="a-host-route-over-dial-up-isnt-used"),
+        pytest.param(WG_DEFAULT, [WG_DEFAULT, HOST_VIA_TAP], Route(vpn=True), id="a-host-route-over-software-isnt-used"),
+        pytest.param(WG_DEFAULT, [WG_DEFAULT, WIFI_HOME], Route(HOME, wifi=True, vpn=True), id="wireguard-over-wifi"),
+        pytest.param(WG_DEFAULT, [WG_DEFAULT, PPP_DEFAULT], Route(dial_up=True, vpn=True), id="wireguard-over-dial-up"),
+        pytest.param(WG_DEFAULT, [WG_DEFAULT, TAP_DEFAULT], Route("10.8.0.1", vpn=True), id="wireguard-over-an-unknown-bridge"),
+        pytest.param(WG_DEFAULT, [WG_DEFAULT, TAP_DEFAULT, WIFI_HOME], Route(HOME, wifi=True, vpn=True),
+                     id="wireguard-beside-an-idle-tap"),
+        pytest.param(WG_DEFAULT, [LOOPBACK_ROUTE, WG_DEFAULT], Route(vpn=True), id="only-the-vpn"),
+        # A route of its own to the probe address on a real adapter is no VPN.
+        pytest.param(_row(ROUTER, luid=ETHERNET, prefix_length=8), [ETHERNET_DEFAULT], Route(HOME, wifi=False),
+                     id="static-route-on-a-cable"),
+        # No way to the internet at all.
+        pytest.param(None, [LOOPBACK_ROUTE], Route(missing=True), id="not-connected"),
+        pytest.param(None, [LOOPBACK_ROUTE, SERVER_VIA_ETHERNET], Route(missing=True), id="a-host-route-is-no-way-out"),
+        pytest.param(None, [], Route(), id="table-not-read-claims-nothing"),
+        pytest.param(_row(prefix_length=1), [_row(prefix_length=1)], Route(), id="a-way-out-without-a-default-route"),
+    ],
+)
+def test_windows_route_says_how_the_traffic_leaves(monkeypatch, best, table, expected):
+    lib = _FakeIphlpapi(table or [], interfaces=WINDOWS_INTERFACES, adapters=WINDOWS_ADAPTERS)
+    lib.best = best
+    monkeypatch.setattr(gateway, "_netio", lambda: lib)
+    assert gateway.default_route(platform="win32") == expected
+    assert lib.families == ([] if table is NO_TABLE else [AF_INET])
+    assert len(lib.adapters_asked) == len(set(lib.adapters_asked))  # each adapter once
+    assert {interface_type(luid) for luid in lib.adapters_asked} <= {6}
+
+
+def test_windows_dropped_connection_is_no_way_out(monkeypatch):
+    # The cable is out: a default route typed in by hand stays in the table, on an adapter without a link.
+    lib = _FakeIphlpapi([LOOPBACK_ROUTE, ETHERNET_DEFAULT], interfaces={ETHERNET: (25, False)})
+    monkeypatch.setattr(gateway, "_netio", lambda: lib)
+    assert gateway.default_route(platform="win32") == Route(missing=True)
+
+
+def test_windows_keeps_the_router_when_the_adapter_cant_be_read(monkeypatch):
+    lib = _FakeIphlpapi([], interfaces=CONNECTED, adapters={ETHERNET: None})
+    lib.best = ETHERNET_DEFAULT
+    monkeypatch.setattr(gateway, "_netio", lambda: lib)
+    assert gateway.default_route(platform="win32") == Route(HOME)
 
 
 # --------------------------------------------------------------------------- #
@@ -1487,8 +2012,28 @@ windows_only = pytest.mark.skipif(sys.platform != "win32", reason="reads the Win
 
 @windows_only
 def test_windows_default_gateway_is_none_or_a_strict_ipv4_address():
-    found = gateway.default_gateway()
+    found = default_gateway()
     assert found is None or gateway_ip(found) == found
+
+
+@windows_only
+def test_windows_adapter_row_lines_up_with_the_api():
+    # Every interface with a route: its type is in the LUID too, and the MTU and the flags sit on both sides of the
+    # fields that are read.
+    lib = gateway._netio()
+    luids = {row.InterfaceLuid for row in gateway._forward_table(lib)}
+    assert luids
+    for luid in luids:
+        row = MIB_IF_ROW2()
+        row.InterfaceLuid = luid
+        assert lib.GetIfEntry2(ctypes.byref(row)) == NO_ERROR
+        assert (row.InterfaceLuid, row.Type) == (luid, interface_type(luid))
+        assert 0 <= row.PhysicalMediumType < 64
+        assert row.AdminStatus in (1, 2, 3)  # NET_IF_ADMIN_STATUS
+        name = bytes(row.Description).decode("utf-16-le").split("\0")[0]
+        assert name.isprintable()
+        if interface_type(luid) == 24:  # the loopback interface is on every PC, and is no device
+            assert name and not row.InterfaceAndOperStatusFlags & gateway.HARDWARE_INTERFACE
 
 
 @windows_only

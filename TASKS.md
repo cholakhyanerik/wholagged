@@ -36,27 +36,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-170 · The home network named exactly
-`P2` · checks, verdict · depends on: — · replaces WL-54, WL-95, WL-109, WL-110, WL-111
-
-**Goal.** The verdict says "your Wi-Fi", "your cable or router", "your dial-up connection" or "your VPN" where today it has
-to list them all.
-
-**To do**
-- [ ] `data["wifi"]` from the default route's interface (Windows: `interface_type(luid) == 71`; Linux:
-      `/sys/class/net/<if>/wireless`; macOS where possible): the `home_network` verdict names the Wi-Fi, and its advice
-      starts with the cable test
-- [ ] `data["dial_up"]` when the winning default route is a dial-up link: no internet + `dial_up` is "the dial-up connection
-      or the provider behind it", and a true "no route" is "not connected"
-- [ ] a full-tunnel VPN on a TAP adapter (type 6) isn't taken for the router: `GetIfEntry2`, `HardwareInterface` false and
-      not Hyper-V's vEthernet
-- [ ] Windows ping: one ICMP handle per thread instead of one per ping, and a loopback test of the real `IcmpSendEcho` on
-      the Windows runner (a reply, a timeout, an unreachable address); a fake reply buffer if the runner blocks loopback ICMP
-
-**Done when**
-- [ ] sample routing tables for each case on all three systems; nothing raises, and old flags are unchanged
-- [ ] the README's verdict rules and the TAP known issue are updated in three languages
-
 ### WL-171 · The window and the terminal finished for 1.0
 `P2` · window, terminal · depends on: — · replaces WL-33, WL-70, WL-71, WL-72, WL-74, WL-75, WL-86, WL-108, WL-112, WL-113
 
@@ -84,8 +63,9 @@ to list them all.
 **Goal.** Every check runs in seconds, on every system it should, and notices what is only checked by hand today.
 
 **To do**
-- [ ] `uv run pytest -q` runs in parallel by itself, here and on CI (measured 2026-12-29: 1:56 in one process, 29 s in
-      eight, the same 5,504 tests); the Stop hook still stops at the first failure and shows it
+- [ ] `uv run pytest -q` runs in parallel by itself, here and on CI (measured 2026-12-31: 54 s in one process, 24 s split by
+      file into six, where the hooks' tests alone take 23 s; so split those too); the Stop hook still stops at the first
+      failure and shows it
 - [ ] the window tests run on the Linux runner too (`libegl1`, `libxkbcommon0`; a bare Debian also needed `libgl1`,
       `libfontconfig1`, `libdbus-1-3` and `libglib2.0-0` to open the window, 2026-12-31; the budget in `ci.md`)
 - [ ] a test that `README.hy.md` and `README.ru.md` keep the structure and the code blocks of `README.md`

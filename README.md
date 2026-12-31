@@ -36,7 +36,8 @@ It runs on Windows ([get it from the Microsoft Store](https://apps.microsoft.com
   - four numbers: ping to your router, ping to Valve, packet loss and jitter;
   - *Where the problem is*: the path from your PC to Valve with the problem spot lit up (nothing is lit when the
     network is fine).
-- **Your Wi-Fi or your provider?** Pings to your router show whether lag starts at home or past it.
+- **Your Wi-Fi or your provider?** Pings to your router show whether lag starts at home or past it, and the verdict names
+  your Wi-Fi, your cable, your dial-up connection or your VPN when your system says which one you use.
 - **Say what the game shows (optional).** Above *Start check*, pick the game's own message, such as "Searching…" /
   "Connecting…" in Dota 2, or "Lag in a match". When every check passes, the explanation and the first steps fit that
   screen; it is never saved or sent, and it never overrules what the checks found. In the terminal,
@@ -155,7 +156,7 @@ uv sync
 
 | # | Check | How | What it tells you |
 |---|---|---|---|
-| 1 | Home network | Finds your router in the routing table, then 10 pings to it | Ping, packet loss and jitter on your own Wi-Fi or cable: is a problem at home or past it? |
+| 1 | Home network | Finds your router in the routing table and whether Wi-Fi or a cable leads to it, then 10 pings to it | Ping, packet loss and jitter on your own Wi-Fi or cable: is a problem at home or past it? |
 | 2 | Internet connection | TCP connection to port 443 on 1.1.1.1, 8.8.8.8 and 9.9.9.9 (plain IPs, no DNS) | Are you online at all? |
 | 3 | DNS | Resolves `api.steampowered.com`, `steamcommunity.com` and `google.com` | Can your DNS find Steam? |
 | 4 | Steam Web API | `ISteamDirectory/GetCMListForConnect` | Can you reach Valve, and does Valve answer normally? |
@@ -168,7 +169,9 @@ uv sync
 - Your router's address is shown only when it is a private one (like `192.168.1.1`). A public address
   would point to you, so it is never shown or put in the report.
 - The router ignores ping, or no router is found: the home network check is skipped, and the verdict is
-  the same as without it. The one exception: no internet and no router means your computer isn't connected.
+  the same as without it. The one exception is no internet and no router: then the routing table says whether your computer
+  isn't connected, or its dial-up connection or VPN has no internet.
+- Your system doesn't say whether you're on Wi-Fi or a cable: the texts name both.
 - The CM server list can't be fetched or has no usable server: check 5 tests Steam's web servers instead.
 - Valve's data that doesn't look right (a malformed address, an odd name, a huge list) is skipped, and
   never blamed on you or your provider.
@@ -179,9 +182,15 @@ uv sync
 The rules in [`verdict.py`](src/wholagged/verdict.py) are checked from top to bottom, and the first one that matches decides the verdict:
 
 1. No internet:
-   - no router found → **your side**: not connected (cable, Wi-Fi), or your PPPoE / modem / VPN connection
-     is down
-   - the router answers without loss → **your provider** (the internet stops past your router, or in a VPN)
+   - no router found → **your side**:
+     - no way to the internet in the routing table → your computer isn't connected (cable, Wi-Fi, no address from the
+       router, or a PPPoE / modem connection that is down)
+     - your computer dials its connection itself (PPPoE, a modem, a built-in VPN) → that connection, or the provider
+       behind it
+     - all traffic goes into a VPN → the VPN, or the internet under it
+     - the system doesn't say → the advice covers all of these
+   - the router answers without loss → **your provider** (the internet stops past your router), or your VPN if the traffic
+     goes through one
    - the router doesn't answer, or loses packets → **your side** (can't tell more)
 2. DNS can't resolve Steam, or gives a local address instead of the real one for most login servers (an ad blocker, a
    changed hosts file, the provider's DNS) → **your side (DNS)**
@@ -191,20 +200,20 @@ The rules in [`verdict.py`](src/wholagged/verdict.py) are checked from top to bo
 6. Only some Steam servers are reachable → **provider, firewall or VPN**
 7. Steam is reachable and 1.1.1.1 answers ping, but Valve's relays don't → **your provider's route to Valve**
 8. Packet loss > 5%, ping > 150 ms or jitter > 30 ms to Valve's relays:
-   - the router shows loss, a slow ping or jitter too → **your home network** (Wi-Fi, cable or router; or the
-     provider's first hop if your computer is plugged straight into the provider's cable)
+   - the router shows loss, a slow ping or jitter too → **your home network**: your Wi-Fi if your computer is on it, the
+     cable or the router if it's on a cable (or the provider's first hop if that cable comes straight from the provider)
    - the first hop isn't a home router (a public or CGNAT address) and shows it too → **your provider**
      (unless downloads fill the line)
-   - the router answers quickly with no loss → **your provider** (unless downloads at home fill the line;
-     on Wi-Fi, a cable test confirms it). For packet loss only from 21% on: less can slip past the router's
-     10 pings
+   - the router answers quickly with no loss → **your provider**, or your VPN if the traffic goes through one (unless
+     downloads at home fill the line; on Wi-Fi, a cable test confirms it). For packet loss only from 21% on: less can
+     slip past the router's 10 pings
    - otherwise (the router wasn't measured, or lost one reply) → **connection quality** (your side)
 9. No network rule above matched, but the Dota 2 or Deadlock installed on your PC is older than the GC accepts → **your computer**
    (the GC doesn't let the game in until Steam updates it; the advice starts with restarting Steam)
 10. No network rule above matched, but the GC's deployed version differs from the running one → **Valve's side**
     (Valve is switching the GC to another version, and logins can hang while it restarts)
 11. Only the router row warns → **only the router** (or the first hop) answered unevenly, and nothing past it showed a
-    problem (many routers answer ping last); for a home router the advice starts with the Wi-Fi tip
+    problem (many routers answer ping last); for a home router the advice starts with the Wi-Fi or the cable
 12. Everything passes → **the network is fine**. A Game Coordinator that still hangs is most often Valve's
     (overloaded or restarting, which can't be seen from outside), so the advice starts with steamstat.us; if
     it's green there, the PC or the Steam client. If you said what the game shows, only this verdict's explanation
@@ -238,7 +247,10 @@ Each verdict comes with practical advice, for example:
 - **A connection that stalls:** each step has a time limit, and once Steam's DNS or Valve stops answering, the later
   requests wait less. The run then usually ends in under half a minute; on a very slow line it can take up to a minute.
 - **No router to measure:** a PC that dials the internet itself (PPPoE, L2TP, a mobile broadband modem) or
-  uses Windows' built-in VPN has no router the app can name, so the home network check is skipped.
+  uses Windows' built-in VPN has no router the app can name, so the home network check is skipped. The same goes for a Mac
+  whose VPN takes all traffic.
+- **A VPN isn't always visible:** some VPN programs, WireGuard on Linux among them, don't show in the main routing table.
+  The verdict then still names a VPN as one of the possible causes.
 
 ## Platform support
 
@@ -252,8 +264,6 @@ The checks and the verdict are the same on every platform; the advice is written
 
 ### Known issues (fixes planned)
 
-- **A VPN on a TAP adapter** (OpenVPN's classic driver) that sends all traffic through itself: the home
-  network check measures the VPN's tunnel instead of your router. WireGuard-type VPNs are handled.
 - **A Linux that keeps ping from ordinary users** (`net.ipv4.ping_group_range` leaves your group out): the app uses the
   `ping` command instead, so that has to be installed.
 - **The window on a Mac** has been tried on GitHub's test Macs only, not on a player's own. If it freezes as it opens, start
@@ -279,7 +289,7 @@ src/wholagged/
   games.py      the games: what differs between Dota 2, CS2 and Deadlock (Valve's addresses, names, screens)
   checks.py     the seven network checks (standard library only)
   icmp.py       ping: IcmpSendEcho on Windows (ctypes), an ICMP socket on macOS and Linux
-  gateway.py    finds your router's address in the routing table
+  gateway.py    finds your router in the routing table, and whether Wi-Fi, a cable, a dial-up link or a VPN is in use
   game_install.py finds the installed game's version in Steam's files (reads only, sends nothing)
   verdict.py    turns the check results into a verdict
   report.py     plain-text report
@@ -295,7 +305,7 @@ tests/
   test_parsing.py     parsing of Valve's API responses
   test_net_helpers.py HTTP error handling, ping (the echo packet, the socket, the command), version sync
   test_net_limits.py  deadlines, redirects, answers cut off in the middle, local addresses from DNS
-  test_gateway.py     finding the router address on Windows, Linux and macOS
+  test_gateway.py     finding the router, Wi-Fi, a dial-up link and a VPN on Windows, Linux and macOS
   test_game_install.py finding a game's version in sample Steam folders, never opening a network path
   test_docs.py        README, SECURITY.md and website commands are on a reviewed list; language, section and report links work
   test_web.py         the website: security headers, no scripts, the privacy policy names every host

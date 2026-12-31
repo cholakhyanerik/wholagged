@@ -6,6 +6,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-31
+
+### Added
+- The verdict names what you really use. When the trouble starts at home, it says your Wi-Fi, or your cable and router,
+  instead of listing them all, and the first step fits: a cable test on Wi-Fi, a look at the cable on a cable. (WL-170)
+- With no internet and no router, the app tells three cases apart: your computer isn't connected to a network, the
+  connection it dials itself (PPPoE, a modem) has no internet, or your VPN has none. (WL-170)
+- When your traffic goes through a VPN, the verdict says so where the VPN may be the cause, and turning it off is the first
+  step. (WL-170)
+- The home network row and the report say whether your computer is on Wi-Fi or a cable, and whether a VPN is on, when the
+  system tells. (WL-170)
+
+### Changed
+- On a cable, the advice no longer talks about Wi-Fi. (WL-170)
+- The privacy policy says that the app reads what kind of connection leads to your router, and that the report names it. (WL-170)
+- On Windows, one check opens a handful of ping handles instead of one per ping. (WL-170)
+
+### Fixed
+- With a VPN on a TAP adapter (OpenVPN's classic driver) that takes all traffic, the home network check measured the VPN
+  instead of your router. The same happened on Linux with NetworkManager's OpenVPN. (WL-170)
+- On Windows, a router that took a moment to answer could be counted as packet loss, and the verdict could then blame your home
+  network. Windows stops waiting for a ping up to half a second too early; the app now allows for that. A router that ignores
+  ping takes about 3 seconds of the check now, instead of 1.7. (WL-170)
+
 ## [0.16.0] - 2026-12-31
 
 ### Added
@@ -1204,7 +1228,8 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
-[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.9...v0.14.0

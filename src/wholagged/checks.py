@@ -77,7 +77,7 @@ GATEWAY_PINGS = 10
 GATEWAY_TIMEOUT_MS = 500
 GATEWAY_GIVE_UP = 3
 GATEWAY_MIN_LOST = 2  # with 10 pings one lost reply is 10%: a single Wi-Fi hiccup is not packet loss yet
-GATEWAY_DEADLINE_S = 2.5  # a lossy Wi-Fi waits out a timeout per lost reply: about 1 s normally, 3 s at most
+GATEWAY_DEADLINE_S = 2.5  # a lossy Wi-Fi waits out a timeout per lost reply: about 1 s normally, 3.5 s at most
 GATEWAY_HIGH_PING_MS = 50.0
 
 
@@ -445,23 +445,29 @@ def rtt_stats(got: list[float]) -> tuple[float | None, float | None]:
 # 0. Home network: ping, packet loss and jitter to the router (the default gateway)
 # --------------------------------------------------------------------------- #
 def check_gateway(ctx: Context) -> CheckResult:
-    # Only reads the routing table, but `route` can take up to 2 s on macOS: this runs in the worker thread.
-    ip = gateway.default_gateway()
+    # Only reads the routing table, but macOS runs two commands for it, 2 s each at most: this is the worker thread.
+    route = gateway.default_route()
+    ip = route.gateway
     if ip is None:
-        return CheckResult("gateway", Status.SKIP, Msg("check.gateway.not_found"), [Msg("check.gateway.not_found_why")],
-                           data={"no_gateway": True})
+        return _no_router(route)
     private = gateway.is_rfc1918(ip)
     ctx.router = ip if private else None
     # A public or CGNAT next hop is the provider's equipment or a VPN's, and it narrows down the user's public
     # address: it is never shown, in the window, the report or the CLI.
-    where = Msg("check.gateway.address", ip=ip) if private else Msg("check.gateway.address_hidden")
+    where = [Msg("check.gateway.address", ip=ip) if private else Msg("check.gateway.address_hidden")]
     data: dict[str, Any] = {"private": private}
+    if route.wifi is not None:  # missing when the system doesn't say
+        where.append(Msg("check.gateway.over_wifi") if route.wifi else Msg("check.gateway.over_cable"))
+        data["wifi"] = route.wifi
+    if route.vpn:
+        where.append(Msg("check.gateway.over_vpn"))
+        data["vpn"] = True
 
     try:
         rtts = icmp.ping_series(ip, GATEWAY_PINGS, GATEWAY_TIMEOUT_MS, give_up_after=GATEWAY_GIVE_UP,
                                 deadline_s=GATEWAY_DEADLINE_S)
     except Exception as exc:  # noqa: BLE001 - not via run_checks(): str(exc) can carry the hidden address
-        return CheckResult("gateway", Status.SKIP, Msg("check.internal_error", error=type(exc).__name__), [where],
+        return CheckResult("gateway", Status.SKIP, Msg("check.internal_error", error=type(exc).__name__), where,
                            data=data)
     got = [r for r in rtts if r is not None]
     # The summaries name "the router" only for a private address; else "the first hop", whoever's it is.
@@ -469,7 +475,7 @@ def check_gateway(ctx: Context) -> CheckResult:
     if not got:
         # Many routers ignore ping: that says nothing about the network, so nobody is blamed.
         summary = Msg("check.gateway.no_reply") if private else Msg("check.gateway.first_hop_no_reply")
-        return CheckResult("gateway", Status.SKIP, summary, [where], data=data | {"no_reply": True})
+        return CheckResult("gateway", Status.SKIP, summary, where, data=data | {"no_reply": True})
 
     avg, jitter = rtt_stats(got)
     avg = avg or 0.0
@@ -479,7 +485,7 @@ def check_gateway(ctx: Context) -> CheckResult:
     loss = 100.0 * lost / len(rtts)
     jit = fmt_ms(jitter) if jitter is not None else "—"
     jitter = jitter or 0.0
-    details = [where, Msg("check.gateway.quality", sent=len(rtts), loss=loss, avg=fmt_ms(avg), jitter=jit)]
+    details = [*where, Msg("check.gateway.quality", sent=len(rtts), loss=loss, avg=fmt_ms(avg), jitter=jit)]
     data |= {"loss": round(loss, 1), "avg_ms": round(avg, 1), "median_ms": round(typical, 1),
              "jitter": round(jitter, 1)}
 
@@ -501,6 +507,23 @@ def check_gateway(ctx: Context) -> CheckResult:
     ms = fmt_ms(typical)  # the summary's ping is the typical one, as for "slow"; the detail line has the average
     return result(Status.OK, Msg("check.gateway.ok", ms=ms, loss=loss, jitter=jit) if private
                   else Msg("check.gateway.first_hop_ok", ms=ms, loss=loss, jitter=jit))
+
+
+def _no_router(route: gateway.Route) -> CheckResult:
+    """No router to measure: the row says why, as far as the routing table tells. Nobody is blamed for it."""
+    data = {"no_gateway": True}
+    summary, why = Msg("check.gateway.not_found"), Msg("check.gateway.not_found_why")
+    if route.missing:
+        data["no_route"] = True
+        why = Msg("check.gateway.no_route_why")
+    if route.vpn:
+        data["vpn"] = True
+        why = Msg("check.gateway.vpn_why")
+    if route.dial_up:
+        data["dial_up"] = True
+        summary, why = Msg("check.gateway.dial_up"), Msg("check.gateway.dial_up_why")
+    details = [why, Msg("check.gateway.over_vpn")] if route.dial_up and route.vpn else [why]
+    return CheckResult("gateway", Status.SKIP, summary, details, data=data)
 
 
 # --------------------------------------------------------------------------- #

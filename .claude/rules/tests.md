@@ -7,7 +7,9 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 
 # Tests
 
-- Offline only: never touch the real network (one test really pings, 127.0.0.1 through the ICMP socket; WL-169). The whole suite takes 1–2 minutes in one process and under 30 s split into
+- Offline only: never touch the real network. The tests that really ping stay inside the computer: 127.0.0.1 through the ICMP
+  socket (WL-169), and on Windows through `IcmpSendEcho` 127.0.0.1 (a reply), 127.255.255.255 (nobody answers: a real
+  timeout) and 240.0.0.1 (no route: refused at once) (WL-170). The whole suite takes 1–2 minutes in one process and under 30 s split into
   eight (the tests don't need each other; WL-172 makes that the default).
 - `tests/fakes.py::FakeNet` replaces `tcp_probe`, `_resolve`, `http_get_json`, `icmp.ping` and `time.sleep`.
 - FakeNet plays a Windows PC on every OS: `install()` pins `sys.platform` from `FakeNet(platform="win32")`, or the advice keys
@@ -18,7 +20,9 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   out of time), `local_hosts` (DNS gives only a local address) and `refused_hosts` (sets of names), `tcp_ok`, `cert_ok`, `relays_ok`, `control_ok`, `loss_every`,
   `relay_extra_ms`, `relay_jitter_ms` (every 2nd relay ping slower), `http[url]` (a JSON answer, an int
   HTTP status, or an exception raised as is to crash a check). Add a knob instead of patching ad hoc.
-- The router: `gateway` (the address `default_gateway()` gives, `ROUTER` = `192.168.1.1`; None for no
+- The link: `wifi` (True, False = a cable, None), `vpn`, and for `gateway = None` also `dial_up` and `no_route`: together the
+  `gateway.Route` that `default_route()` gives. By default nothing is known, so the texts name every possibility.
+- The router: `gateway` (its address, `ROUTER` = `192.168.1.1`; None for no
   router), `router_ok`, `router_loss_every`, `router_extra_ms`, `router_jitter_ms`, or `router_rtts` (its
   replies in order, None = lost; a ping past the end is lost; it overrides the others), and `router_error`
   (raised by its ping). It answers whatever `internet` is (that knob is the provider's side). It is pinged
@@ -58,7 +62,10 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   on the real system; it must pass on macOS and skips on a Linux that refuses the socket.
 - Helpers are tested in `test_parsing.py` and `test_net_helpers.py`; the router address in `test_gateway.py`
   (sample routing tables, the ctypes struct layouts, and a fake `iphlpapi` whose
-  `InitializeIpInterfaceEntry` sets the real defaults; four Windows-only tests read the real tables). The
+  `InitializeIpInterfaceEntry` sets the real defaults; five Windows-only tests read the real tables). What the router is
+  reached through: `linux` (a sysfs in `tmp_path` and a routing table → its `Route`), `_fake_mac()` (both commands'
+  answers) and `_FakeIphlpapi(adapters=…)`; a new kind of adapter is an `_adapter()` there. The old tests go through
+  small functions that give the address alone. The
   fake DLL reads `byref(x)._obj`, a private ctypes attribute: if a Python upgrade breaks it, fix the fake,
   not `gateway.py`. The DLL-load tests replace `ctypes.WinDLL` (`raising=False`: Linux has none).
 - `test_net_limits.py` tests what bounds and guards the network code (WL-167). Its `web` fixture gives canned bytes to
@@ -189,8 +196,8 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 - `test_packaging.py` keeps each runtime dependency at `name>=A.B[.C…],<A.B+1`, matching the minor in
   `uv.lock`, and `shiboken6` locked at PySide6's version (WL-104).
 - Don't weaken an assertion to make a change pass: a failing old test means old behaviour broke.
-- The Windows CI job runs the same tests. FakeNet replaces `icmp.ping`, so the ctypes ping isn't covered
-  yet (WL-170).
+- The Windows CI job runs the same tests. FakeNet replaces `icmp.ping`; the ctypes ping has its own in `test_net_helpers.py`:
+  `_IcmpDll` writes the reply buffer on every system, and the three live ones above run on Windows.
 
 ## Pitfalls
 - A test of who gets how much of a time limit replaces the module's `time` with a clock of its own: a real `sleep(0.1)` took

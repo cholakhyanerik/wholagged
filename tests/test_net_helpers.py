@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ctypes
 import errno
+import gc
 import http.client
 import io
 import ipaddress
@@ -16,6 +18,7 @@ import struct
 import subprocess
 import sys
 import sysconfig
+import threading
 import time
 import tomllib
 import urllib.error
@@ -768,3 +771,168 @@ def test_every_system_dll_loads_from_system32_only():
                 assert modes and modes[0].endswith("LOAD_LIBRARY_SEARCH_SYSTEM32"), f"{path.name}: {ast.unparse(node)}"
                 loads.append(path.name)
     assert {"icmp.py", "gateway.py", "i18n.py", "gui.py"} <= set(loads)  # the scan does see them
+
+
+# --------------------------------------------------------------------------- #
+# Windows: IcmpSendEcho (WL-170), through a fake DLL on every system
+# --------------------------------------------------------------------------- #
+IP_REQ_TIMED_OUT = 11010
+IP_DEST_HOST_UNREACHABLE = 11003
+IP_TTL_EXPIRED_TRANSIT = 11013
+ERROR_NETWORK_UNREACHABLE = 1231
+
+
+@pytest.mark.skipif(ctypes.sizeof(ctypes.c_void_p) != 8, reason="the 64-bit layout of ipexport.h")
+def test_the_echo_reply_is_laid_out_as_in_ipexport_h():
+    reply = icmp.ICMP_ECHO_REPLY
+    assert ctypes.sizeof(reply) == 40
+    assert [getattr(reply, name).offset for name in ("Status", "RoundTripTime", "DataSize", "Data", "Options")] == [
+        4, 8, 12, 16, 24
+    ]
+
+
+class _IcmpDll:
+    """Stands in for iphlpapi.dll: `answers` are the (Status, RoundTripTime) of each ping's reply, None for no reply."""
+
+    def __init__(self, *answers, handles=None):
+        self.answers = list(answers)
+        self.handles = list(handles) if handles is not None else None
+        self.opened: list[int] = []
+        self.closed: list[int] = []
+        self.sent: list[tuple] = []
+
+    def IcmpCreateFile(self):
+        if self.handles is not None:
+            return self.handles.pop(0)
+        self.opened.append(0x100 + len(self.opened))  # list.append is atomic: one per pinging thread
+        return self.opened[-1]
+
+    def IcmpCloseHandle(self, handle):
+        self.closed.append(handle)
+        return 1
+
+    def IcmpSendEcho(self, handle, dest, data, size, options, reply_buf, reply_size, timeout):
+        self.sent.append((handle, dest.to_bytes(4, "little"), bytes(data[:size]), options, timeout))
+        assert reply_size == ctypes.sizeof(reply_buf) >= ctypes.sizeof(icmp.ICMP_ECHO_REPLY) + size + 8  # as documented
+        answer = self.answers.pop(0) if self.answers else (0, 7)
+        if answer is None:
+            return 0
+        reply = icmp.ICMP_ECHO_REPLY.from_buffer(reply_buf)
+        reply.Status, reply.RoundTripTime = answer
+        return 1
+
+
+@pytest.fixture
+def icmp_dll(monkeypatch):
+    def install(*answers, handles=None) -> _IcmpDll:
+        dll = _IcmpDll(*answers, handles=handles)
+        monkeypatch.setattr(icmp, "_iphlpapi", dll)
+        monkeypatch.setattr(icmp, "_thread", type(icmp._thread)())  # no handle of an earlier test, but the same kind
+        return dll
+
+    return install
+
+
+@pytest.mark.parametrize(
+    ("answer", "ms"),
+    [
+        pytest.param((0, 12), 12.0, id="reply"),
+        pytest.param((0, 0), 0.0, id="under-a-millisecond"),
+        pytest.param(None, None, id="timeout-or-no-route"),
+        pytest.param((IP_REQ_TIMED_OUT, 0), None, id="timeout-in-the-buffer"),
+        pytest.param((IP_DEST_HOST_UNREACHABLE, 3), None, id="unreachable"),  # a router answered, not the address
+        pytest.param((IP_TTL_EXPIRED_TRANSIT, 3), None, id="expired-in-transit"),
+        pytest.param((0, 500), 500.0, id="just-in-time"),
+        pytest.param((0, 501), None, id="later-than-asked"),  # Windows was given more time than the caller gave
+    ],
+)
+def test_windows_ping_reads_the_reply(icmp_dll, answer, ms):
+    dll = icmp_dll(answer)
+    assert icmp._ping_windows("192.168.1.20", 500) == ms
+    (_, dest, payload, options, timeout), = dll.sent
+    assert (dest, payload, options, timeout) == (bytes((192, 168, 1, 20)), icmp._PAYLOAD, None, 1000)
+
+
+@pytest.mark.parametrize(
+    ("wanted", "asked"), [(1, 501), (200, 700), (500, 1000), (700, 1000), (1000, 1000), (2000, 2000)]
+)
+def test_windows_is_asked_to_wait_longer_than_a_short_timeout(icmp_dll, wanted, asked):
+    # It gives up as much as 500 ms early: a router's reply after 100 ms would be lost one time in five.
+    dll = icmp_dll()
+    icmp._ping_windows("192.168.1.1", wanted)
+    assert dll.sent[0][-1] == asked
+
+
+def test_windows_pings_of_one_thread_share_one_handle(icmp_dll):
+    dll = icmp_dll((0, 1), None, (IP_REQ_TIMED_OUT, 0), (0, 2))
+    assert [icmp._ping_windows("192.168.1.1", 100) for _ in range(4)] == [1.0, None, None, 2.0]  # a lost one spoils nothing
+    assert len(dll.opened) == 1
+    assert {sent[0] for sent in dll.sent} == set(dll.opened)
+    assert dll.closed == []
+
+
+def test_each_threads_handle_is_closed_when_the_thread_ends(icmp_dll):
+    dll = icmp_dll()
+    barrier = threading.Barrier(4, timeout=10)
+
+    def work(ip):
+        barrier.wait()  # all four threads are pinging at once
+        return [icmp._ping_windows(ip, 100) for _ in range(5)]
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert list(pool.map(work, [f"192.168.1.{i}" for i in range(4)])) == [[7.0] * 5] * 4
+    gc.collect()
+    assert len(set(dll.opened)) == len(dll.opened) == 4
+    assert sorted(dll.closed) == dll.opened
+    by_address: dict[bytes, set[int]] = {}
+    for handle, dest, *_ in dll.sent:
+        by_address.setdefault(dest, set()).add(handle)
+    assert all(len(handles) == 1 for handles in by_address.values())  # no thread used another's
+
+
+@pytest.mark.parametrize("bad", [None, 0, ctypes.c_void_p(-1).value], ids=["null", "zero", "invalid-handle-value"])
+def test_windows_handle_that_cant_be_opened_is_a_lost_ping_and_is_tried_again(icmp_dll, bad):
+    dll = icmp_dll(handles=[bad, 0x200])
+    assert icmp._ping_windows("192.168.1.1", 100) is None
+    assert dll.sent == []
+    assert dll.closed == []  # nothing was opened
+    assert icmp._ping_windows("192.168.1.1", 100) == 7.0
+    assert [sent[0] for sent in dll.sent] == [0x200]
+
+
+# The real IcmpSendEcho. None of these leaves the computer: 127.0.0.0/8 stays inside it, and Windows has no route to
+# 240.0.0.0/4 at all.
+real_windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows' own ping API")
+
+
+@real_windows
+def test_real_windows_ping_of_this_computer_is_answered():
+    rtts = icmp.ping_series("127.0.0.1", 5, timeout_ms=1000, gap_s=0)
+    assert len(rtts) == 5
+    assert all(type(rtt) is float and 0 <= rtt < 1000 for rtt in rtts)
+
+
+@real_windows
+def test_real_windows_ping_without_an_answer_waits_out_its_timeout():
+    # Windows looks at its clock twice a second, so the pings start at ten points of one tick: a wait that ends early
+    # shows in some of them.
+    def unanswered(delay_s):
+        time.sleep(delay_s)
+        start = time.perf_counter()
+        rtt = icmp.ping("127.255.255.255", 500)  # the loopback network's broadcast address: nobody answers it
+        return rtt, ctypes.get_last_error(), time.perf_counter() - start
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        pings = list(pool.map(unanswered, [i * 0.05 for i in range(10)]))
+    assert {(rtt, error) for rtt, error, _ in pings} == {(None, IP_REQ_TIMED_OUT)}
+    assert min(took for _, _, took in pings) > 0.45
+    assert max(took for _, _, took in pings) < 5
+
+
+@real_windows
+def test_real_windows_ping_of_an_unreachable_address_ends_at_once():
+    start = time.perf_counter()
+    assert icmp.ping("240.0.0.1", 5000) is None
+    assert time.perf_counter() - start < 2.5  # it didn't wait for the timeout
+    assert ctypes.get_last_error() == ERROR_NETWORK_UNREACHABLE
+    assert icmp.ping("127.0.0.1", 1000) is not None  # the thread's handle still works

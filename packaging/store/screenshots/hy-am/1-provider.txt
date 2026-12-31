@@ -87,12 +87,10 @@ PROVIDER / ROUTE
 1
 Փակիր download-ները, update-ները և stream-ները տան բոլոր սարքերում, հետո նորից ստուգիր
 2
-Եթե Wi-Fi ես, փորձիր cable-ով կամ ավելի մոտ router-ին
-3
 Անջատիր VPN-ը, եթե միացված է
-4
+3
 Hotspot թեստ. միացիր հեռախոսի mobile internet-ին և նորից ստուգիր։ Եթե hotspot-ով աշխատում է, խնդիրը տան provider-ի մոտ է
-5
+4
 Սեղմիր «Պատճենել report-ը» և ուղարկիր provider-ի support-ին. դա փաստ է, ոչ թե գանգատ
 Պատճենել report-ը
 steamstat.us

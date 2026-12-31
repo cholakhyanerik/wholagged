@@ -76,7 +76,13 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - Measured 2026-12-29: 5 to 6 s on a working network, 20.1 s with Valve's answers at one byte per 0.5 s.
 
 ## Ping (`icmp.py`)
-- Windows: `IcmpSendEcho`. Elsewhere `_ping_posix()` (WL-169): an unprivileged ICMP socket (`SOCK_DGRAM` + `IPPROTO_ICMP`),
+- Windows: `IcmpSendEcho` through one handle per thread (`_thread.icmp`; opening and closing one takes 0.16 ms, a loopback ping
+  0.3 ms), closed by `_IcmpHandle.__del__` when the thread ends and its local storage goes. Only a reply with status 0 counts:
+  "unreachable" comes back as a reply too, from a router. One that couldn't be opened isn't kept.
+- Windows gives up on a tick of 500 ms, so up to half a second *before* the timeout it was given: at 500 ms a server 155 ms away
+  lost 14 of 48 pings. `_asked_timeout()` asks for up to 500 ms more, never past a second unless the caller did, and a reply
+  slower than the caller's limit is dropped. So a timeout under a second is kept, and a second means 0.5 to 1 s.
+- Elsewhere `_ping_posix()` (WL-169): an unprivileged ICMP socket (`SOCK_DGRAM` + `IPPROTO_ICMP`),
   a new one per ping. The `ping` command runs only when the OS refuses to *create* it (Linux: the group is outside
   `net.ipv4.ping_group_range`; FreeBSD). An error after that (no route, "unreachable", a firewall) is a lost ping.
 - A reply counts by the sequence number and the whole payload (8 random bytes at its end), never by the identifier: Linux
@@ -89,9 +95,13 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   kernel's, 0.4 ms by the command). It is a wall-clock time, so it counts only between the send and our own reading.
   Python's `socket` has no names for the option, hence `_TIMESTAMPS`.
 
-## The router address (`gateway.py`)
-- `default_gateway()` returns the default route's next hop as a strict IPv4 string, or None. It only reads
-  the routing table: no packets, nothing shown or sent. It never raises (`except Exception` → None).
+## The way to the internet (`gateway.py`)
+- `default_route()` returns a `Route`: `gateway` (the default route's next hop as a strict IPv4 string, or None), `wifi` (True,
+  False = a cable, None), `dial_up`, `vpn`, `missing` (WL-170). It only reads the routing table and the list of adapters:
+  no packets, nothing sent. It never raises (`except Exception` → an empty `Route`).
+- **An unset field means "can't tell", never "no"**: a VPN in another routing table (WireGuard on Linux) isn't seen, and
+  `missing` is set only when the table was read. So the texts for an unset one keep naming every possibility.
+- What an interface is, is a `Link`; the parsers take a `link(interface)` function, so sample tables need no real system.
 - Windows: `GetBestRoute2` toward `1.1.1.1` (no packet), so the interface metrics decide as for real
   traffic. If that route isn't `0.0.0.0/0` with a next hop (a VPN's `0/1` + `128/1`, a tunnel's on-link
   default), the default routes with a next hop from `GetIpForwardTable2`, ranked like Windows does.
@@ -112,10 +122,26 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   - Linux: a winning `ppp*` / `ww*` default (`_DIAL_UP_NAMES`), on-link or via its peer, gives None.
     macOS/FreeBSD: the `interface:` line.
   - A phone shared over Wi-Fi or USB tethering is a router (Wi-Fi / Ethernet type) and stays one.
+- The best route counts as the way out only when it is `/8` or wider (`_WAY_OUT_PREFIX`): a VPN that carries 1.1.1.1 alone (its
+  DNS) takes no other traffic, so then the default routes of the table decide.
 - WireGuard / Wintun (53) and tunnel (131) adapters are skipped: the router on a real adapter is found
-  instead, as for split routes.
-- A full-tunnel VPN on a TAP adapter (type 6, like Ethernet) that replaces the default route with its own
-  next hop is still returned as the gateway.
+  instead, as for split routes, and `vpn` is set.
+- Ethernet's type (6) says little: a cable, a TAP adapter (OpenVPN's classic driver), Hyper-V's vEthernet, a bridge. So
+  `_link_windows()` asks `GetIfEntry2` (0.1 ms) for that type only (`ethernet_link()`):
+  - `HardwareInterface` set: `PhysicalMediumType` 14 is a cable, 9 Wi-Fi, anything else (a phone over USB) can't be told;
+  - not set, and the name starts with one of `_BRIDGES`: it leads to the router, link unknown;
+  - not set otherwise: `Link.SOFTWARE`. It counts as a VPN only when a real adapter has a way out under it, since a VPN must
+    reach its server: another default route or, when the VPN took that away (`ways_out(under_vpn=True)`), a route to one
+    address. With nothing under it, or the same router there (a team next to the Wi-Fi), it stays the router as before: a team or a bridge of a maker we don't know.
+- Linux: `/sys/class/net/<interface>`: `DEVTYPE=wlan` in `uevent` or a `wireless` folder is Wi-Fi, `tun_flags` or
+  `DEVTYPE=wireguard` a VPN, a `device` without a `DEVTYPE` a cable, unless its driver is a phone's or a virtual machine's
+  (`_NOT_A_CABLE`: WSL's card says nothing about the host's Wi-Fi). A VPN's default through its own next hop
+  (NetworkManager's OpenVPN: `default via 10.8.0.1 dev tun0`) is skipped too, and `vpn` is set when it, or a `0.0.0.0/1`
+  on a tunnel, beats the router's route.
+- macOS: the interface's name gives a VPN (`utun*`, `ipsec*`: no router then, the one under it isn't looked for) and
+  `networksetup -listallhardwareports` (fixed argv, 2 s) the Wi-Fi, asked only about a found router. No default route is
+  "not in table" on stderr. FreeBSD: `wlan*` is Wi-Fi.
+- An adapter's name, MAC address or a VPN's name is never kept, shown or put into an error.
 - The ctypes structs use fixed-size types (`c_uint32`, not `c_ulong`, which is 64-bit on Linux), so their
   64-bit Windows layout is tested on every OS: `MIB_IPFORWARD_ROW2` is 104 bytes (the table's rows start
   at 8), `MIB_IPINTERFACE_ROW` 168. Check a new struct against the live API once (scratchpad script).
@@ -156,15 +182,18 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 
 ## Home network check (`check_gateway`, key `gateway`)
 - First in `CHECKS` (nearest hop first), so it runs even when the internet check fails.
-- Calls `default_gateway()` itself, so it runs in the worker thread (`route` on macOS can take up to 2 s).
+- Calls `default_route()` itself, so it runs in the worker thread (macOS runs two commands, 2 s each at most).
 - 10 pings (`GATEWAY_PINGS`) with a 500 ms timeout. `ping_series()` stops after 3 silent first pings
   (`give_up_after`) and starts none after 2.5 s (`deadline_s`): a lossy link waits out a timeout per lost
-  reply. About 1 s on a normal router, 1.7 s on a silent one and 3 s at most (about 5 s where Linux needs the `ping`
-  command, which rounds the timeout up to 1 s).
+  reply. About 1 s on a normal router, 1.7 s on a silent one and 3 s at most; on Windows, whose waits are up to twice as
+  long (Ping, above), 3 s and 3.5 s (about 5 s where Linux needs the `ping` command, which rounds the timeout up
+  to 1 s).
 - Its own `try` around the pings: through `run_checks()` a crash would show `str(exc)`, which can carry the
   hidden address (`subprocess.TimeoutExpired` holds the argv). It shows only the exception's type.
-- No gateway → SKIP `no_gateway`; no answer → SKIP `no_reply`. Neither blames anyone.
-- `data`: `private` (RFC 1918, `gateway.is_rfc1918()`), `loss`, `avg_ms`, `median_ms`, `jitter`, and one of
+- No gateway → SKIP `no_gateway`, with `dial_up`, `vpn` or `no_route` next to it when the table says why
+  (`_no_router()`); no answer → SKIP `no_reply`. Neither blames anyone. The row for `no_route` says what the table holds, not
+  "you're offline": Linux can keep the way out in another table, and the internet check settles it.
+- `data`: `wifi` (True / False) and `vpn` (True), left out when unknown; `private` (RFC 1918, `gateway.is_rfc1918()`), `loss`, `avg_ms`, `median_ms`, `jitter`, and one of
   `lossy` (≥ `GATEWAY_MIN_LOST` lost replies and > `LOSS_WARN_PCT`: one of 10 is already 10 %),
   `high_ping` (median > `GATEWAY_HIGH_PING_MS`, 50 ms: one late reply is jitter, not a slow router),
   `jittery` (> `JITTER_WARN_MS`).
@@ -172,7 +201,7 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   or a VPN's and narrows down the user's public IP: `check.gateway.address_hidden`, never the address.
 - The summaries say "the router" only for a private address; otherwise the `check.gateway.first_hop_*`
   keys. Both keys are written out in the code, so the catalogue scan in `test_i18n.py` sees them.
-- The verdict reads it through `private`, `no_gateway`, `lossy`, `loss` and the status (see Verdict below).
+- The verdict reads it through `private`, `no_gateway`, `lossy`, `loss`, the link's flags and the status (see Verdict below).
 
 ## GC check (`check_dota_gc`, key `dota_gc`)
 - One keyless request, `IGCVersion_<app id>/GetServerVersion`. Its answer is live (`response_time` equals the server's
@@ -264,12 +293,20 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   → ISP, `past_router`; for packet loss only when `_router_would_show()` it (≥ ~21 %: 10 clean replies under
   a 10 % chance). Anything else (one lost reply of 10, a smaller loss) → the old verdict: 10 pings can hide a
   few percent of Wi-Fi loss.
-- `no_gateway` is also a PC that dials PPPoE / a modem / a built-in VPN itself: its no-internet verdict
-  names every cause, never "not connected" alone (WL-170 would tell them apart).
-- Every ISP verdict past the first hop names a VPN too (the router is found under a WireGuard tunnel), and
+- No internet without a router (`_offline_without_a_router()`, side YOU): `vpn` → `vpn_down`, `dial_up` → `dial_up` (its route
+  is there, so the link is up: it is stuck, or the provider behind it is down), `no_route` → `no_route` ("isn't connected").
+  None of them → `not_connected`, which names every cause.
+- Every ISP verdict past the first hop names a VPN even when none is seen (some can't be), and
   `first_hop` / `past_router` start with closing downloads (a full line looks the same).
-- "Home network" is said only for a private next hop, and still names the provider's first hop: a cable
-  straight from the provider can have a `10.x` next hop. Telling Wi-Fi from a cable would firm it up (WL-170).
+- "Home network" is said only for a private next hop, and still names the provider's first hop (a cable
+  straight from the provider can have a `10.x` next hop), except on Wi-Fi: that is the user's own.
+- **The link changes words and steps, never the rule or the side** (tested for every rule). `wifi_tip` is the "try a cable"
+  step: firm on Wi-Fi, gone on a cable; `link_tip` puts `advice.check_cable` in its place. No "if you're on Wi-Fi" once it
+  is known. New advice about Wi-Fi, a cable or a VPN goes through these and `vpn_off`.
+- `vpn` moves "turn it off" to the first step wherever the VPN may be the cause (rules 1a, 1b, 1c, 7, 8c, 8d; a VPN that lost its
+  server often blocks the router's pings too, which leads to 1c, and a Mac shows no router under one: 8d), and rules 1b and 8c name
+  the VPN or the provider under it: from outside the two look the same. The side stays ISP, whose label names a VPN.
+- Windows' built-in VPNs share PPP's type, so they are `dial_up`, and its texts name them.
 - The relays' explanation (with its numbers) goes into the new one as the nested `problem` param.
 - Only the router warns → rule 11, `Side.ROUTER` (WL-158; routers often answer ping last, and nothing past it showed
   a problem), with its own headline, chip and report line so a yellow row never sits under "the network is fine";

@@ -5,6 +5,38 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-31
 
+- **What the system doesn't say stays "can't tell" (WL-170).** Each new fact (Wi-Fi, a cable, a dial-up link, a VPN, no route) is
+  used only when it is sure. Else the old texts, which name every cause, stay word for word, and so do the old flags.
+- **The link changes the words and the steps, never whose side it is (WL-170).** Knowing that you're on Wi-Fi doesn't prove the
+  Wi-Fi guilty; the router's pings still decide. A VPN that is on shares the blame with the provider under it: from
+  outside a dead VPN and a dead line look the same, so the side stays "your provider's route, a VPN or a firewall".
+- **Ethernet without a device counts as a VPN only with a real way out under it (WL-170).** The epic asked for "not hardware and
+  not Hyper-V". Bridges and teams of network cards aren't hardware either, and taking one for a VPN would have cost those
+  players their router row. A VPN has to reach its server, so a second route must exist; without it nothing changes.
+- **The router under a VPN that took the default route away is found by the route to the VPN's server (WL-170),** which such a VPN
+  has to leave in place. It is looked at only when the traffic goes into a VPN.
+- **Windows' built-in VPNs count as a dial-up connection (WL-170).** They share PPP's interface type. Asking the Remote Access
+  service would tell them apart, but it hands over the connection's name and more, for a rare case; the text names both.
+- **A dial-up link that is up but has no internet is still "your side" (WL-170),** as before: a stuck link and a provider that is
+  down can't be told apart from here, and reconnecting is the first step for both.
+- **On a Mac, the router under a VPN isn't looked for (WL-170).** The row is skipped and says that a VPN takes the traffic. It
+  was measured as "your router" when the VPN had a next hop of its own, which was wrong.
+- **On Linux the kernel's `uevent` file tells the interface (WL-170),** not only the `wireless` folder the epic named: newer kernels
+  can be built without that folder.
+- **The report says that a VPN is on (WL-170, from the security audit).** A provider reads it, and some players may not want
+  that. But a slow VPN is the first thing its support has to rule out, the row's details hold the same line, and the privacy policy
+  names it.
+- **Windows gets more time for a ping than we want to wait (WL-170, found in the review).** `IcmpSendEcho` looks at the clock
+  twice a second and gives up at the tick *before* its timeout. With the router's 500 ms, a live server 155 ms away lost 14 of
+  48 pings, and one 301 ms away 23; with 1,000 ms none. So it is asked for up to half a second more, and a reply slower than our
+  own limit still counts as lost. The price is a second and a half more for a router that ignores ping. The relays' 1,000 ms stays: it means half a second at least, and more would only slow down
+  a run on a network that blocks ping.
+- **A narrow route to 1.1.1.1 says nothing about the way out (WL-170, found in the review).** A work VPN that hands out 1.1.1.1 as
+  its DNS sends only that address through itself. Only a route of `/8` or wider counts, as VPNs that take everything use.
+- **`default_gateway()` became `default_route()` (WL-170).** It was internal, and its one caller needs all the facts from one
+  reading of the table. The old tests kept their assertions.
+- **The live ping tests use 127.255.255.255 for a timeout and 240.0.0.1 for "unreachable" (WL-170).** Both were tried on Windows 11:
+  no packet leaves the computer, so the suite stays offline.
 - **A ping's answer is told by its payload, not by its identifier or sender (WL-169).** Linux writes its own identifier over ours,
   and macOS hands every ICMP socket the replies to all programs' pings. Eight random bytes in the payload are enough for both.
 - **The kernel's arrival time is used, not Python's (WL-169).** Taking turns with the system's `ping`, our first version showed

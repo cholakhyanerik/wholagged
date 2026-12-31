@@ -2015,7 +2015,11 @@ GC_SWITCHING = {"result": {"success": True, "active_version": 7001, "deploy_vers
 PUBLIC_FIRST_HOP = next(hop for name, hop in FIRST_HOPS.items() if name != "private")
 EVIDENCE = {  # what the checks found, whatever the player says Dota shows: every rule above the last one
     "not-connected (1a)": lambda net: _turn(net, {"internet": False, "gateway": None}),
+    "no-route (1a)": lambda net: _turn(net, {"internet": False, "gateway": None, "no_route": True}),
+    "dial-up-down (1a)": lambda net: _turn(net, {"internet": False, "gateway": None, "dial_up": True}),
+    "vpn-down (1a)": lambda net: _turn(net, {"internet": False, "gateway": None, "vpn": True}),
     "provider-down (1b)": lambda net: _turn(net, {"internet": False}),
+    "provider-or-vpn-down (1b)": lambda net: _turn(net, {"internet": False, "vpn": True}),
     "no-internet-router-silent (1c)": lambda net: _turn(net, {"internet": False, "router_ok": False}),
     "dns (2)": lambda net: _turn(net, {"dns": False}),
     "dns-leads-home (2)": lambda net: _turn(net, {"local_hosts": set(CM_HOSTS)}),
@@ -2026,8 +2030,11 @@ EVIDENCE = {  # what the checks found, whatever the player says Dota shows: ever
     "login-servers-refused (6)": lambda net: _turn(net, {"refused_hosts": set(CM_HOSTS[:-1])}),
     "relays-routing (7)": lambda net: _turn(net, {"relays_ok": False}),
     "home-network (8a)": lambda net: _turn(net, {"loss_every": 3, "router_loss_every": 4}),
+    "home-wifi (8a)": lambda net: _turn(net, {"loss_every": 3, "router_loss_every": 4, "wifi": True}),
+    "home-cable (8a)": lambda net: _turn(net, {"loss_every": 3, "router_loss_every": 4, "wifi": False}),
     "first-hop (8b)": lambda net: _turn(net, {"loss_every": 3, "router_loss_every": 4, "gateway": PUBLIC_FIRST_HOP}),
     "relays-lossy-past-the-router (8c)": lambda net: _turn(net, {"loss_every": 3}),
+    "relays-lossy-past-the-router-in-a-vpn (8c)": lambda net: _turn(net, {"loss_every": 3, "vpn": True}),
     "relays-slow-past-the-router (8c)": lambda net: _turn(net, {"relay_extra_ms": 140.0}),
     "relays-lossy-the-router-cant-tell (8d)": lambda net: _turn(net, {"loss_every": 3, "router_ok": False}),
     "client-outdated (9)": lambda net: _client(net, 7000),
@@ -2103,3 +2110,264 @@ def test_cli_prints_what_the_checks_found_whatever_the_answer(net, capsys, break
     without = _printed_verdict(capsys)
     assert wholagged.run_cli(screen) == 0
     assert _printed_verdict(capsys) == without  # the same words, the same steps: the answer is read by rule 12 only
+
+
+# --- The link to the router, named by the system (WL-170) ------------------------------------------------
+
+LINKS = {"wifi": {"wifi": True}, "cable": {"wifi": False}, "vpn": {"vpn": True}, "wifi-and-vpn": {"wifi": True, "vpn": True},
+         "cable-and-vpn": {"wifi": False, "vpn": True}}
+LINK_LINES = {"wifi": ["check.gateway.over_wifi"], "cable": ["check.gateway.over_cable"], "vpn": ["check.gateway.over_vpn"],
+              "wifi-and-vpn": ["check.gateway.over_wifi", "check.gateway.over_vpn"],
+              "cable-and-vpn": ["check.gateway.over_cable", "check.gateway.over_vpn"]}
+
+
+@pytest.mark.parametrize("link", LINKS)
+@pytest.mark.parametrize("hop", FIRST_HOPS)
+def test_the_routers_row_says_how_the_computer_reaches_it(net, link, hop):
+    net.gateway = FIRST_HOPS[hop]
+    _turn(net, LINKS[link])
+    results, verdict = run(net)
+    router = results["gateway"]
+    where = "check.gateway.address" if hop == "private" else "check.gateway.address_hidden"
+    assert [d.key for d in router.details] == [where, *LINK_LINES[link], "check.gateway.quality"]
+    assert {name: router.data[name] for name in ("wifi", "vpn") if name in router.data} == LINKS[link]
+    assert all(render(line) in build_report(results, verdict) for line in router.details)
+
+
+def test_a_link_the_system_doesnt_name_is_left_out(net):
+    results, _ = run(net)
+    assert not results["gateway"].data.keys() & {"wifi", "vpn", "dial_up", "no_route", "no_gateway"}
+
+
+@pytest.mark.parametrize("link", LINKS)
+def test_a_silent_router_still_says_how_the_computer_reaches_it(net, link):
+    net.router_ok = False
+    _turn(net, LINKS[link])
+    results, _ = run(net)
+    router = results["gateway"]
+    assert router.status == Status.SKIP
+    assert [d.key for d in router.details] == ["check.gateway.address", *LINK_LINES[link]]
+    assert router.data == {"private": True, "no_reply": True} | LINKS[link]
+
+
+CONNECTED_STEPS = ["advice.check_connected", "advice.reconnect_dialup", "advice.vpn_off", "advice.router_power_cycle",
+                   "advice.call_isp"]
+NO_ROUTER = {  # the knobs, the row's summary and lines, and the rule and steps of the verdict when there's no internet
+    "no-route": ({"no_route": True}, "not_found", ["no_route_why"], "no_route", CONNECTED_STEPS),
+    "dial-up": ({"dial_up": True}, "dial_up", ["dial_up_why"], "dial_up",
+                ["advice.redial", "advice.vpn_off", "advice.call_isp_dialup"]),
+    "vpn": ({"vpn": True}, "not_found", ["vpn_why"], "vpn_down",
+            ["advice.vpn_off_known", "advice.check_connected", "advice.router_power_cycle", "advice.call_isp"]),
+    "vpn-over-dial-up": ({"vpn": True, "dial_up": True}, "dial_up", ["dial_up_why", "over_vpn"], "vpn_down",
+                         ["advice.vpn_off_known", "advice.redial", "advice.call_isp_dialup"]),
+    "cant-tell": ({}, "not_found", ["not_found_why"], "not_connected", CONNECTED_STEPS),
+}
+
+
+@pytest.mark.parametrize(("knobs", "summary", "lines", "rule", "steps"), NO_ROUTER.values(), ids=NO_ROUTER.keys())
+def test_no_internet_and_no_router_names_what_the_routing_table_shows(net, knobs, summary, lines, rule, steps):
+    _turn(net, {"internet": False, "gateway": None}, knobs)
+    results, verdict = run(net)
+    router = results["gateway"]
+    assert router.status == Status.SKIP  # nobody is blamed by the row itself
+    assert router.summary.key == f"check.gateway.{summary}"
+    assert [d.key for d in router.details] == [f"check.gateway.{line}" for line in lines]
+    assert router.data == {"no_gateway": True} | knobs
+    assert _keys(verdict) == (Side.YOU, f"verdict.{rule}.headline", f"verdict.{rule}.explanation", steps)
+    assert net.pinged == []
+
+
+@pytest.mark.parametrize("knobs", [case[0] for case in NO_ROUTER.values()], ids=NO_ROUTER.keys())
+def test_no_router_changes_no_verdict_while_the_internet_works(net, knobs):
+    # A routing table can be split over several (Linux): the internet answering proves the PC is connected.
+    _turn(net, {"gateway": None}, knobs)
+    results, verdict = run(net)
+    assert (verdict.side, verdict.headline.key) == (Side.PC, "verdict.pc.headline")
+    off = "advice.vpn_off_known" if knobs.get("vpn") else "advice.vpn_off"
+    assert [tip.key for tip in verdict.advice] == [off if step == "advice.vpn_off" else step for step in PC_ADVICE]
+    assert verdict.explanation == decide(_without_router(results)).explanation
+
+
+def test_no_internet_behind_a_vpn_starts_with_turning_it_off(net):
+    _turn(net, {"internet": False, "vpn": True})
+    _, verdict = run(net)
+    steps = ["advice.vpn_off_known", "advice.router_power_cycle", "advice.call_isp"]
+    assert _keys(verdict) == (Side.ISP, "verdict.isp_down.headline_vpn", "verdict.isp_down.explanation_vpn", steps)
+    net.gateway = PUBLIC_FIRST_HOP
+    results, verdict = run(net)
+    assert _keys(verdict) == (Side.ISP, "verdict.isp_down.headline_vpn", "verdict.isp_down.explanation_first_hop", steps)
+    _assert_verdict_hides(results, verdict, PUBLIC_FIRST_HOP)
+
+
+@pytest.mark.parametrize(("wifi", "step"), [(True, "advice.wifi_to_cable"), (False, "advice.check_cable")])
+def test_no_internet_with_a_silent_router_starts_at_the_link_in_use(net, wifi, step):
+    _turn(net, {"internet": False, "router_ok": False, "wifi": wifi})
+    _, verdict = run(net)
+    assert _keys(verdict) == (Side.YOU, "verdict.no_internet.headline", "verdict.no_internet.explanation",
+                              ["advice.router_power_cycle", step, "advice.call_isp"])
+
+
+HOME_STEPS = ["advice.restart_router", "advice.close_downloads_torrents"]
+
+
+@pytest.mark.parametrize("problem", RELAY_PROBLEMS)
+@pytest.mark.parametrize("flag", ROUTER_WARNINGS)
+@pytest.mark.parametrize("vpn", [False, True], ids=["no-vpn", "vpn"])
+@pytest.mark.parametrize(
+    ("wifi", "variant", "first", "last"),
+    [
+        pytest.param(True, "wifi", "advice.wifi_to_cable", "advice.report_if_same_on_cable", id="wifi"),
+        pytest.param(False, "cable", "advice.check_cable", "advice.report_if_still", id="cable"),
+    ],
+)
+def test_trouble_at_home_names_the_wifi_or_the_cable(net, problem, flag, vpn, wifi, variant, first, last):
+    knobs, params = RELAY_PROBLEMS[problem]
+    _turn(net, knobs, ROUTER_WARNINGS[flag], {"wifi": wifi, "vpn": vpn})
+    results, verdict = run(net)
+    assert _keys(verdict) == (
+        Side.YOU,
+        f"verdict.home_network.headline_{variant}",
+        f"verdict.home_network.explanation_{variant}",
+        [first, *HOME_STEPS, "advice.vpn_off_known" if vpn else "advice.vpn_off", last],
+    )
+    _assert_problem(results, verdict, problem, params)
+
+
+@pytest.mark.parametrize("problem", RELAY_PROBLEMS)
+@pytest.mark.parametrize("link", LINKS)
+@pytest.mark.parametrize("hop", ["private", "public"])
+def test_trouble_past_a_clean_router_fits_its_steps_to_the_link(net, problem, link, hop):
+    knobs, params = RELAY_PROBLEMS[problem]
+    net.gateway = FIRST_HOPS[hop]
+    _turn(net, knobs, LINKS[link])
+    results, verdict = run(net)
+    wifi, vpn = LINKS[link].get("wifi"), "vpn" in link
+    explanation = "explanation_first_hop" if hop == "public" else "explanation_vpn" if vpn else "explanation"
+    steps = [
+        *(["advice.vpn_off_known"] if vpn else []),  # it tells the VPN and the provider apart at once
+        "advice.close_downloads_everywhere",
+        *(["advice.nearest_region"] if problem == "high_ping" else []),
+        *([] if wifi is False else ["advice.wifi_to_cable" if wifi else "advice.wifi_try_cable"]),
+        *([] if vpn else ["advice.vpn_off"]),
+        "advice.hotspot",
+        "advice.report_to_isp",
+    ]
+    assert _keys(verdict) == (
+        Side.ISP, f"verdict.past_router.headline{'_vpn' if vpn else ''}", f"verdict.past_router.{explanation}", steps
+    )
+    assert 3 <= len(steps) <= 6
+    _assert_problem(results, verdict, problem, params)
+
+
+ON_CABLE_ADVICE = {  # rule 8d: "use a cable instead of Wi-Fi" is no step for a computer that is on one
+    "lossy": ["advice.check_cable", "advice.close_downloads_torrents", "advice.restart_router", "advice.report_if_still"],
+    "high_ping": QUALITY_ADVICE["high_ping"],
+    "jittery": ["advice.check_cable", "advice.close_downloads", "advice.restart_router"],
+}
+
+
+@pytest.mark.parametrize("problem", RELAY_PROBLEMS)
+@pytest.mark.parametrize(("wifi", "advice"), [(True, QUALITY_ADVICE), (False, ON_CABLE_ADVICE)], ids=["wifi", "cable"])
+def test_unmeasured_routers_quality_steps_fit_the_link(net, problem, wifi, advice):
+    _turn(net, RELAY_PROBLEMS[problem][0], {"router_ok": False, "wifi": wifi})
+    _, verdict = run(net)
+    assert _keys(verdict) == (Side.YOU, f"verdict.{problem}.headline", f"verdict.{problem}.explanation", advice[problem])
+
+
+def test_a_vpn_is_the_first_suspect_when_only_valves_relays_are_silent(net):
+    _turn(net, {"relays_ok": False, "vpn": True})
+    _, verdict = run(net)
+    assert _keys(verdict) == (
+        Side.ISP, "verdict.routing.headline", "verdict.routing.explanation",
+        ["advice.vpn_off_known", "advice.hotspot", "advice.report_to_isp", "advice.gaming_vpn"],
+    )
+
+
+@pytest.mark.parametrize(
+    ("wifi", "explanation", "step"),
+    [(True, "explanation", "advice.wifi_to_cable"), (False, "explanation_cable", "advice.check_cable")],
+    ids=["wifi", "cable"],
+)
+def test_only_the_router_warning_names_the_link_in_use(net, wifi, explanation, step):
+    _turn(net, {"router_loss_every": 4, "wifi": wifi})
+    results, verdict = run(net)
+    assert _keys(verdict) == (
+        Side.ROUTER, "verdict.router_uneven.headline", f"verdict.router_uneven.{explanation}", [step, *PC_ADVICE]
+    )
+    results["dota_gc"].data["gc_updating"] = True  # rule 10 ends with the same step
+    assert decide(results).advice[-1].key == step
+    results["dota_gc"].data["client_outdated"] = True  # and so does rule 9
+    assert decide(results).advice[-1].key == step
+
+
+@pytest.mark.parametrize("link", LINKS)
+def test_a_lag_on_a_fine_network_gets_steps_for_the_link_in_use(net, link):
+    _turn(net, LINKS[link])
+    results, _ = run(net)
+    wifi, vpn = LINKS[link].get("wifi"), "vpn" in link
+    assert [tip.key for tip in decide(results, Screen.LAG).advice] == [
+        "advice.run_during_lag", "advice.nearest_region", "advice.close_downloads_everywhere",
+        *([] if wifi is False else ["advice.wifi_to_cable" if wifi else "advice.wifi_try_cable"]),
+        "advice.vpn_off_known" if vpn else "advice.vpn_off",
+    ]
+
+
+WITH_ROUTER = {name: breaks for name, breaks in EVIDENCE.items() if "(1a)" not in name}  # without one there is no link to it
+
+
+VPN_SUSPECTED = ("(1b)", "(1c)", "(7)", "(8c)", "(8d)")  # the rules where a VPN may be the cause: turning it off comes first
+
+
+@pytest.mark.parametrize("link", LINKS)
+@pytest.mark.parametrize("name", WITH_ROUTER)
+def test_the_link_changes_words_and_steps_but_never_the_side_or_the_rule(net, name, link):
+    WITH_ROUTER[name](net)
+    results, plain = run(net)
+    results["gateway"].data |= LINKS[link]
+    verdict = decide(results)
+    assert verdict.side == plain.side
+    assert verdict.headline.key.split(".")[1] == plain.headline.key.split(".")[1]
+    steps = [tip.key for tip in verdict.advice]
+    assert len(steps) == len(set(steps)) and 3 <= len(steps) <= 8
+    if "wifi" in LINKS[link]:
+        assert "advice.wifi_try_cable" not in steps  # no "if you're on Wi-Fi" once it is known
+    if LINKS[link].get("wifi") is False:
+        assert not {"advice.wifi_to_cable", "advice.use_cable", "advice.report_if_same_on_cable"} & set(steps)
+    if "vpn" in link:
+        assert not {"advice.vpn_off", "advice.vpn_proxy_off"} & set(steps)
+        assert (steps[0] == "advice.vpn_off_known") is name.endswith(VPN_SUSPECTED)
+
+
+def test_a_mac_behind_a_vpn_with_bad_relays_starts_with_the_vpn(net):
+    _turn(net, {"gateway": None, "vpn": True, "relay_extra_ms": 140.0})  # no router is seen under it there
+    _, verdict = run(net)
+    assert _keys(verdict) == (Side.YOU, "verdict.high_ping.headline", "verdict.high_ping.explanation",
+                              ["advice.vpn_off_known", *QUALITY_ADVICE["high_ping"]])
+
+
+def test_no_internet_behind_a_vpn_that_blocks_the_router_too_starts_with_the_vpn(net):
+    _turn(net, {"internet": False, "router_ok": False, "vpn": True, "wifi": True})  # a VPN's kill switch
+    _, verdict = run(net)
+    assert _keys(verdict) == (
+        Side.YOU, "verdict.no_internet.headline", "verdict.no_internet.explanation",
+        ["advice.vpn_off_known", "advice.router_power_cycle", "advice.wifi_to_cable", "advice.call_isp"],
+    )
+
+
+@pytest.mark.parametrize("screen", [Screen.SEARCHING, Screen.LOGGING_IN])
+def test_a_game_that_hangs_on_a_fine_network_behind_a_vpn_names_the_vpn(net, screen):
+    net.vpn = True
+    results, _ = run(net)
+    steps = [tip.key for tip in decide(results, screen).advice]
+    assert "advice.vpn_off_known" in steps
+    assert "advice.vpn_off" not in steps
+
+
+@pytest.mark.parametrize("link", LINKS)
+def test_a_crash_while_pinging_the_router_keeps_how_the_computer_reaches_it(net, link):
+    net.router_error = RuntimeError("bug")
+    _turn(net, LINKS[link])
+    results, _ = run(net)
+    router = results["gateway"]
+    assert router.data == {"private": True} | LINKS[link]
+    assert [d.key for d in router.details] == ["check.gateway.address", *LINK_LINES[link]]

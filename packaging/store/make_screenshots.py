@@ -50,11 +50,14 @@ QT_OVERRIDES = ("QT_STYLE_OVERRIDE", "QT_FONT_DPI", "QT_SCREEN_SCALE_FACTORS", "
                 "QT_SCALE_FACTOR_ROUNDING_POLICY", "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME")
 
 
+# Windows nearly always says whether the PC is on Wi-Fi or a cable (WL-170), so the images show what a player sees then.
 def _provider(net: FakeNet) -> None:
+    net.wifi = False
     net.loss_every = 3  # 30 % loss to the relays while the router answers every ping: past the home network
 
 
 def _home_network(net: FakeNet) -> None:
+    net.wifi = True
     net.loss_every = 3
     net.router_loss_every = 4  # the router loses pings too: it starts at home
 

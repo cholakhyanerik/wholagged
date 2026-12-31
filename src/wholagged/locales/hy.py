@@ -36,7 +36,21 @@ MESSAGES: dict[str, str] = {
         "Համակարգիչը router-ով default route չունի. կամ ցանցին միացված չէ, "
         "կամ internet-ին միանում է ինքը (PPPoE, mobile internet-ի modem) կամ VPN-ով"
     ),
+    # Why there is no router to measure, when the routing table says it.
+    "check.gateway.no_route_why": (
+        "Քո համակարգչի routing table-ում դեպի internet ճանապարհ չկա. կամ համակարգիչը ցանցին միացված չէ, "
+        "կամ router-ը նրան հասցե չի տվել, կամ ընկած է այն կապը, որով ինքն է միանում internet-ին (PPPoE, mobile internet-ի modem)"
+    ),
+    "check.gateway.vpn_why": "Ամբողջ traffic-ն անցնում է VPN-ով, և դրա հետևում գտնվող router-ը չի երևում",
+    "check.gateway.dial_up": "Router չի երևում. համակարգիչդ կապն ինքն է հաստատում",
+    "check.gateway.dial_up_why": (
+        "Դա PPPoE է, L2TP, mobile internet-ի modem կամ ներկառուցված VPN. եթե այդ կապի հետևում router կա, այն չի երևում"
+    ),
     "check.gateway.address": "Router՝ {ip}",
+    # How the computer reaches the router. Each is a line of its own under the router's address.
+    "check.gateway.over_wifi": "Համակարգիչդ միացած է Wi-Fi-ով",
+    "check.gateway.over_cable": "Համակարգիչդ միացած է cable-ով",
+    "check.gateway.over_vpn": "Internet գնացող traffic-ն անցնում է VPN-ով",
     "check.gateway.address_hidden": (
         "Առաջին hop-ը տան router չէ. համակարգիչը միացած է անմիջապես provider-ին կամ VPN-ով (հասցեն չենք ցույց տալիս)"
     ),
@@ -121,11 +135,35 @@ MESSAGES: dict[str, str] = {
         "կամ Wi-Fi-ն անջատված է կամ ցանցին չի միացել։ Եթե համակարգիչդ internet-ին միանում է ինքը "
         "(PPPoE, USB modem) կամ VPN-ով, կարող է ընկած լինել այդ կապը կամ դրա հետևում գտնվող provider-ը։"
     ),
+    # The same, when the routing table tells which one it is.
+    "verdict.no_route.headline": "Քո համակարգիչը միացված չէ. դեպի internet ճանապարհ չունի",
+    "verdict.no_route.explanation": (
+        "Սովորաբար դա նշանակում է, որ ցանցի cable-ը միացված չէ, կամ Wi-Fi-ն անջատված է կամ ցանցին չի միացել։ Այդպես "
+        "լինում է նաև, երբ router-ը համակարգչին հասցե չի տվել կամ ընկած է այն կապը, որով համակարգիչդ ինքն է "
+        "միանում internet-ին (PPPoE, USB modem)։"
+    ),
+    "verdict.dial_up.headline": "PPPoE-ն, modem-ը կամ VPN-ը միացած է, բայց internet չկա",
+    "verdict.dial_up.explanation": (
+        "Քո համակարգիչը կապն ինքն է հաստատում (PPPoE, mobile internet-ի modem կամ ներկառուցված VPN)։ Այդ կապը "
+        "հաստատված է, բայց դրանով ոչ մի սերվեր չի պատասխանում. կամ կապն է կախվել, կամ դրա հետևում գտնվող "
+        "provider-ը (կամ VPN-ը) չի աշխատում։"
+    ),
+    "verdict.vpn_down.headline": "Քո VPN-ով internet չկա",
+    "verdict.vpn_down.explanation": (
+        "Քո ամբողջ traffic-ն անցնում է VPN-ով, և դրանով ոչ մի սերվեր չի պատասխանում։ Կամ VPN-ն է կորցրել կապը "
+        "(այդ դեպքում շատ VPN-ներ դիտմամբ փակում են internet-ը), կամ internet առանց VPN-ի էլ չկա։"
+    ),
     "verdict.isp_down.headline": "Internet-ը կտրվում է provider-ի մոտ",
+    "verdict.isp_down.headline_vpn": "Internet-ը կտրվում է քո VPN-ում կամ provider-ի մոտ",
     "verdict.isp_down.explanation": (
         "Քո router-ը պատասխանում է, ուրեմն տնային ցանցը մինչև այն աշխատում է։ Բայց դրանից այն կողմ "
         "ոչ մի սերվեր չի պատասխանում. կապը կտրվում է provider-ի գծում, router-ի և provider-ի միջև "
         "կամ VPN-ում, եթե այն օգտագործում ես։"
+    ),
+    "verdict.isp_down.explanation_vpn": (
+        "Քո router-ը պատասխանում է, ուրեմն տնային ցանցը մինչև այն աշխատում է։ Բայց քո traffic-ն անցնում է VPN-ով, "
+        "և ոչ մի սերվեր չի պատասխանում. կամ VPN-ն է կորցրել կապը (այդ դեպքում շատ VPN-ներ դիտմամբ փակում են "
+        "internet-ը), կամ կապը կտրվում է provider-ի գծում։"
     ),
     "verdict.isp_down.explanation_first_hop": (
         "Առաջին hop-ը (provider-ի կամ VPN-ի սարքավորումը) պատասխանում է, բայց դրանից այն կողմ "
@@ -192,12 +230,31 @@ MESSAGES: dict[str, str] = {
         "խնդիրը սկսվում է հենց այնտեղ, որտեղ համակարգիչդ միանում է provider-ին։ Միակ բացառությունն այն է, "
         "երբ գիծը տնից է ծանրաբեռնված՝ այս կամ մյուս սարքերի download-ներով, update-ներով կամ stream-ներով։"
     ),
+    # The same, when the system says how the computer reaches the router.
+    "verdict.home_network.headline_wifi": "Խնդիրը սկսվում է տանը. հավանաբար պատճառը քո Wi-Fi-ն է",
+    "verdict.home_network.explanation_wifi": (
+        "{problem} Ping-ը մինչև router-ը նույնպես վատ է, իսկ համակարգիչդ դրան միացած է Wi-Fi-ով. ամենից հաճախ "
+        "պատճառը թույլ ազդանշանն է կամ այն, որ շուրջդ չափազանց շատ ցանցեր կան։ Ավելի հազվադեպ պատճառը հենց "
+        "router-ն է։"
+    ),
+    "verdict.home_network.headline_cable": "Խնդիրը սկսվում է տանը. հավանաբար պատճառը cable-ն է կամ router-ը",
+    "verdict.home_network.explanation_cable": (
+        "{problem} Ping-ը մինչև router-ը նույնպես վատ է, թեև համակարգիչդ միացած է cable-ով. ուրեմն պատճառը "
+        "cable-ն է, port-ը, որին այն միացված է, հենց router-ը կամ դրանց միջև գտնվող սարքը։ Եթե համակարգիչդ միացված է անմիջապես "
+        "provider-ի cable-ին, առանց քո router-ի, ապա պատճառը provider-ի առաջին hop-ն է։"
+    ),
     "verdict.past_router.headline": "Խնդիրը provider-ի մոտ է, ոչ թե քո տնային ցանցում",
+    "verdict.past_router.headline_vpn": "Խնդիրը քո VPN-ում է կամ provider-ի մոտ, ոչ թե տնային ցանցում",
     "verdict.past_router.explanation": (
         "{problem} Քո router-ը պատասխանում է արագ և առանց կորստի, ուրեմն խնդիրը սկսվում է դրանից այն կողմ՝ "
         "provider-ի գծում, դեպի Valve տանող նրա route-ում կամ VPN-ում, եթե այն օգտագործում ես։ Միակ "
         "բացառությունն այն է, երբ գիծը տնից է ծանրաբեռնված՝ մյուս սարքերի download-ներով, update-ներով "
         "կամ stream-ներով։"
+    ),
+    "verdict.past_router.explanation_vpn": (
+        "{problem} Քո router-ը պատասխանում է արագ և առանց կորստի, ուրեմն խնդիրը սկսվում է դրանից այն կողմ՝ "
+        "VPN-ում, որով անցնում է քո traffic-ը, կամ provider-ի գծում։ Միակ բացառությունն այն է, երբ գիծը տնից է "
+        "ծանրաբեռնված՝ մյուս սարքերի download-ներով, update-ներով կամ stream-ներով։"
     ),
     "verdict.past_router.explanation_first_hop": (
         "{problem} Առաջին hop-ը (provider-ի կամ VPN-ի սարքավորումը) պատասխանում է արագ և առանց կորստի, ուրեմն "
@@ -309,6 +366,13 @@ MESSAGES: dict[str, str] = {
         "խաղը չի միանում Game Coordinator-ին, ամենից հաճախ պատճառը Valve-ի GC-ն է (նայիր steamstat.us), "
         "հակառակ դեպքում՝ համակարգիչը կամ Steam client-ը։"
     ),
+    "verdict.router_uneven.explanation_cable": (
+        "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են առանց խնդիրների։ Անկանոն էր միայն "
+        "ping-ը մինչև հենց router-ը. շատ router-ներ ping-ին պատասխանում են վերջին հերթին, ուստի ինքնին սա "
+        "կարող է ոչինչ չնշանակել։ Եթե խաղում երբեմն lag ես զգում, առաջինը կասկածիր cable-ին կամ router-ին. իսկ "
+        "եթե {game} խաղը չի միանում Game Coordinator-ին, ամենից հաճախ պատճառը Valve-ի GC-ն է (նայիր "
+        "steamstat.us), հակառակ դեպքում՝ համակարգիչը կամ Steam client-ը։"
+    ),
     "verdict.router_uneven.explanation_first_hop": (
         "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են առանց խնդիրների։ Անկանոն էր միայն "
         "ping-ը մինչև հենց առաջին hop-ը (provider-ի կամ VPN-ի սարքավորումը). նման սարքավորումը հաճախ ping-ին "
@@ -331,8 +395,11 @@ MESSAGES: dict[str, str] = {
     ),
     "advice.router_power_cycle": "Ստուգիր router-ը. անջատիր 30 վայրկյանով և նորից միացրու",
     "advice.wifi_try_cable": "Եթե Wi-Fi ես, փորձիր cable-ով կամ ավելի մոտ router-ին",
+    "advice.wifi_to_cable": "Դու Wi-Fi-ով ես միացած. միացիր cable-ով կամ մոտեցիր router-ին, հետո նորից ստուգիր",
     "advice.call_isp": "Եթե router-ը վերագործարկելուց հետո էլ չկա, զանգիր provider-ին",
     "advice.check_connected": "Ստուգիր, որ ցանցի cable-ը միացված է, կամ Wi-Fi-ը միացված է, և դու միացած ես ցանցին",
+    "advice.redial": "Անջատիր internet կապը և նորից միացիր. եթե USB modem ունես, հանիր այն և նորից միացրու",
+    "advice.call_isp_dialup": "Եթե դրանից հետո էլ internet չկա, զանգիր provider-ին կամ բջջային օպերատորին",
     "advice.reconnect_dialup": (
         "Եթե համակարգիչդ միանում է login-ով և գաղտնաբառով (PPPoE) կամ USB modem-ով, նորից միացիր"
     ),
@@ -402,6 +469,7 @@ MESSAGES: dict[str, str] = {
     "advice.restart_router": "Վերագործարկիր router-ը",
     "advice.report_if_loss_on_cable": "Եթե cable-ով էլ է կորուստ, {report_to_isp}",
     "advice.report_if_same_on_cable": "Եթե cable-ով էլ է նույնը, {report_to_isp}",
+    "advice.report_if_still": "Եթե դրանից հետո էլ նույնն է, {report_to_isp}",
     "advice.nearest_region": (
         "Dota-ի matchmaking-ում ընտրիր ամենամոտ region-ը (relay-ների ցուցակը տես «Valve-ի խաղային ցանց» տողում)"
     ),
@@ -429,6 +497,7 @@ MESSAGES: dict[str, str] = {
     "advice.verify_files": "{title} → Properties → Installed Files → Verify integrity of game files",
     "advice.clear_launch_options": "{title} → Properties → ջնջիր Launch options-ը",
     "advice.vpn_off": "Անջատիր VPN-ը, եթե միացված է",
+    "advice.vpn_off_known": "Քո traffic-ն անցնում է VPN-ով. անջատիր այն և նորից ստուգիր",
     "advice.steam_online": (
         "Համոզվիր, որ հենց Steam-ը online է և դու մուտք ես գործել. {game} խաղը Game Coordinator-ին միանում է "
         "դրա միջոցով"
