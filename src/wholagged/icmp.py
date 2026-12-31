@@ -12,6 +12,7 @@ Where the system refuses one (Linux: the user's group is outside
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import os
 import re
@@ -20,6 +21,7 @@ import struct
 import subprocess
 import sys
 import time
+from typing import NamedTuple
 
 DEFAULT_TIMEOUT_MS = 1000
 # Load iphlpapi.dll from System32 only, never from the app's folder (gateway.py uses it too).
@@ -27,6 +29,7 @@ LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800
 _PAYLOAD = b"wholagged-ping-0123456789abcdefg"  # 32 bytes, like Windows ping
 _monotonic = time.monotonic  # ping_series()' clock; tests replace this name, not the time module's
 _perf_counter = time.perf_counter  # one ping's stopwatch; replaced in tests the same way
+_wall_clock = time.time  # the clock of the kernel's timestamps; replaced in tests the same way
 
 
 def ping(ip: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> float | None:
@@ -176,6 +179,21 @@ _TOKEN_BYTES = 8  # the random end of the payload: only the answer to this very 
 _MAX_REPLY_BYTES = 256  # an IP header (60 at most) and our 40 bytes; a longer packet isn't ours, and is cut
 
 
+class _Timestamps(NamedTuple):
+    """How a system hands over a packet's arrival time (`SO_TIMESTAMP`); Python's socket module has no names for it."""
+
+    option: int  # SO_TIMESTAMP
+    message: int  # SCM_TIMESTAMP, the control message's type
+    timeval: struct.Struct
+
+
+_TIMESTAMPS = {
+    "linux": _Timestamps(29, 29, struct.Struct("@ll")),
+    "darwin": _Timestamps(0x0400, 0x02, struct.Struct("@li")),
+}
+_CONTROL_BYTES = 64  # one control message with a timeval takes 32
+
+
 def checksum(data: bytes) -> int:
     """The Internet checksum (RFC 1071). Over a packet that already holds its checksum it gives 0."""
     if len(data) % 2:
@@ -206,6 +224,15 @@ def is_echo_reply(packet: bytes, seq: int, payload: bytes) -> bool:
     return (kind, code, got_seq) == (_ECHO_REPLY_TYPE, 0, seq) and packet[_ECHO_HEADER.size :] == payload
 
 
+def arrival_time(control: list[tuple[int, int, bytes]], stamps: _Timestamps | None) -> float | None:
+    """When the kernel received a packet, by the wall clock, from `recvmsg()`'s control messages; None if it didn't say."""
+    for level, kind, data in control:
+        if stamps and (level, kind) == (socket.SOL_SOCKET, stamps.message) and len(data) >= stamps.timeval.size:
+            seconds, microseconds = stamps.timeval.unpack_from(data)
+            return seconds + microseconds / 1_000_000
+    return None
+
+
 def _ping_posix(ip: str, timeout_ms: int) -> float | None:
     try:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP)
@@ -221,17 +248,27 @@ def _ping_socket(sock: socket.socket, ip: str, timeout_ms: int) -> float | None:
     payload = _PAYLOAD[:-_TOKEN_BYTES] + os.urandom(_TOKEN_BYTES)
     request = echo_request(ident, seq, payload)
     limit_s = max(1, timeout_ms) / 1000
+    stamps = _TIMESTAMPS.get(sys.platform)
+    if stamps:
+        with contextlib.suppress(OSError):  # without it our own clock has to do
+            sock.setsockopt(socket.SOL_SOCKET, stamps.option, 1)
     try:
         sock.settimeout(limit_s)
         sock.connect((ip, 0))  # macOS then passes on this address's packets only; Linux reports "unreachable" at once
+        sent_at = _wall_clock()
         start = _perf_counter()
         sock.send(request)
         # The limit is for the whole wait: someone else's replies must not renew it.
         while (left := start + limit_s - _perf_counter()) > 0:
             sock.settimeout(left)
-            packet = sock.recv(_MAX_REPLY_BYTES)
+            packet, control, _, _ = sock.recvmsg(_MAX_REPLY_BYTES, _CONTROL_BYTES)
             took = _perf_counter() - start
             if is_echo_reply(packet, seq, payload):
+                # The kernel's time leaves out how long this thread took to wake up: on a computer busy with a game that
+                # would read as jitter. It only counts between the send and now, as someone may set the clock meanwhile.
+                arrived = arrival_time(control, stamps)
+                if arrived is not None and 0 < arrived - sent_at < took:
+                    took = arrived - sent_at
                 return took * 1000
     except OSError:  # no reply in time (TimeoutError), no route, "unreachable", refused by a firewall
         return None
