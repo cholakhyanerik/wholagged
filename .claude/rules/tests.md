@@ -7,9 +7,13 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 
 # Tests
 
-- Offline only: never touch the real network. The whole suite takes 1–2 minutes in one process and under 30 s split into
+- Offline only: never touch the real network (one test really pings, 127.0.0.1 through the ICMP socket; WL-169). The whole suite takes 1–2 minutes in one process and under 30 s split into
   eight (the tests don't need each other; WL-172 makes that the default).
 - `tests/fakes.py::FakeNet` replaces `tcp_probe`, `_resolve`, `http_get_json`, `icmp.ping` and `time.sleep`.
+- FakeNet plays a Windows PC on every OS: `install()` pins `sys.platform` from `FakeNet(platform="win32")`, or the advice keys
+  would depend on the runner (WL-169). Another system's advice: `FakeNet(platform="darwin")`, or a `VerdictCase` with
+  `platform=`. A test that builds a real TLS context under it passes `platform=sys.platform`: with `win32` pinned, `ssl`
+  looks for Windows' certificate store.
 - Each `FakeNet` attribute is a knob that breaks one thing: `internet`, `dns`, `unresolved`, `slow_dns` (their lookup runs
   out of time), `local_hosts` (DNS gives only a local address) and `refused_hosts` (sets of names), `tcp_ok`, `cert_ok`, `relays_ok`, `control_ok`, `loss_every`,
   `relay_extra_ms`, `relay_jitter_ms` (every 2nd relay ping slower), `http[url]` (a JSON answer, an int
@@ -49,6 +53,9 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 - `slow_http[url]` is how long an answer takes (past the request's timeout it is a timeout). `net.timeouts[url]` and
   `net.lookup_limits` record how long each request and each probed name's lookup could take.
 - Each verdict branch has a scenario in `test_scenarios.py`.
+- The echo packet and the socket's ping are in `test_net_helpers.py` (WL-169): `_IcmpSocket` is a scripted socket with its own
+  two clocks. The live loopback test asserts that the kernel gave its arrival time, so it checks the `_TIMESTAMPS` numbers
+  on the real system; it must pass on macOS and skips on a Linux that refuses the socket.
 - Helpers are tested in `test_parsing.py` and `test_net_helpers.py`; the router address in `test_gateway.py`
   (sample routing tables, the ctypes struct layouts, and a fake `iphlpapi` whose
   `InitializeIpInterfaceEntry` sets the real defaults; four Windows-only tests read the real tables). The

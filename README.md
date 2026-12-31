@@ -6,7 +6,7 @@
 [![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-wholagged-0078D6)](https://apps.microsoft.com/detail/9PLC0R4HZM6S)
 [![PyPI](https://img.shields.io/pypi/v/wholagged?logo=pypi&logoColor=white)](https://pypi.org/project/wholagged/)
 [![Python 3.15+](https://img.shields.io/badge/python-3.15%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)](#requirements)
+[![Platforms: Windows, macOS, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-0078D6)](#requirements)
 [![GUI: PySide6](https://img.shields.io/badge/GUI-PySide6-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](#support-the-project)
@@ -20,8 +20,8 @@ wholagged is a small desktop tool that answers that one question in about 10–2
 - it tells you whose side the problem is on;
 - it lists steps to fix it.
 
-It runs on Windows ([get it from the Microsoft Store](https://apps.microsoft.com/detail/9PLC0R4HZM6S));
-macOS and Linux support is in progress.
+It runs on Windows ([get it from the Microsoft Store](https://apps.microsoft.com/detail/9PLC0R4HZM6S)), macOS and Linux
+([from PyPI](#from-pypi-windows-macos-linux)).
 
 ## Features
 
@@ -44,10 +44,13 @@ macOS and Linux support is in progress.
   `--screen lag` says the same.
 - **A report you can copy.** *Copy report* puts all results on the clipboard as plain text, headed by the
   app name and version: evidence for your provider's support team.
-- **No admin rights needed.** Ping uses the Windows `IcmpSendEcho` API directly:
-  - no UAC prompt;
+- **No admin rights needed.** The app pings by itself, through the Windows `IcmpSendEcho` API or an ordinary user's ICMP
+  socket on macOS and Linux:
+  - no UAC prompt and no `sudo`;
   - no console window flashing up;
-  - the results don't depend on the Windows language.
+  - the results don't depend on the system's language.
+- **Advice for your system.** Steps such as changing the DNS or checking the firewall are written for Windows, macOS or
+  Linux, whichever you run.
 - **GUI or terminal.** A PySide6 window by default; `--cli` prints the same checks in the terminal (from the
   Microsoft Store: the `wholagged-cli` command).
 - **In your language.** Armenian, Russian or English, picked from your computer's language settings:
@@ -55,6 +58,8 @@ macOS and Linux support is in progress.
     in Settings → Language (for example, because you type with the Armenian keyboard);
   - otherwise your system's display language decides: Russian for Russian, Belarusian, Kazakh and Kyrgyz,
     English for everything else;
+  - on macOS and Linux the terminal's language (`LANG`) decides; when macOS sets none, the list in System Settings →
+    General → Language & Region does, with Armenian first here too;
   - the ՀԱՅ / РУС / ENG buttons at the top of the window switch it at any time, even during a check: the
     results, the verdict and the copied report follow;
   - `--lang hy`, `--lang ru` or `--lang en` picks it at start, for the window and for `--cli`.
@@ -237,26 +242,24 @@ Each verdict comes with practical advice, for example:
 
 ## Platform support
 
-The goal is for the tool to run on Windows, macOS and Linux. For now, only Windows is fully supported.
+The checks and the verdict are the same on every platform; the advice is written for your system.
 
-| Platform | Status |
-|---|---|
-| Windows 10 / 11 | ✅ Fully supported |
-| Linux | ⚠️ Runs, with known issues |
-| macOS | ⚠️ Runs, not yet tested on a real Mac |
+| Platform | Status | Where to get it |
+|---|---|---|
+| Windows 10 / 11 | ✅ Supported | Microsoft Store or PyPI |
+| Linux | ✅ Supported | PyPI |
+| macOS | ✅ Supported (about the window, see below) | PyPI |
 
 ### Known issues (fixes planned)
 
-- **macOS and Linux: ping uses the system `ping` command.**
-  - It passes the timeout in the right unit (milliseconds on macOS, seconds on Linux).
-  - It runs in a neutral locale, so the output doesn't depend on the system language.
-  - A native implementation without the `ping` command, like the one on Windows, is planned.
 - **A VPN on a TAP adapter** (OpenVPN's classic driver) that sends all traffic through itself: the home
   network check measures the VPN's tunnel instead of your router. WireGuard-type VPNs are handled.
-- **Advice is Windows-specific.** Tips about Windows Firewall, `ipconfig /flushdns`, network adapter settings
-  and `.exe` files don't apply on macOS or Linux.
+- **A Linux that keeps ping from ordinary users** (`net.ipv4.ping_group_range` leaves your group out): the app uses the
+  `ping` command instead, so that has to be installed.
+- **The window on a Mac** has been tried on GitHub's test Macs only, not on a player's own. If it freezes as it opens, start
+  the app with `--cli` (the same checks in the terminal) and [tell us](https://github.com/cholakhyanerik/wholagged/issues).
 - **Fewer test runs on macOS.** Every code change is tested on Windows and Linux; on macOS only pull requests and
-  runs started by hand. The tests use a fake network, so they don't cover the issues above.
+  runs started by hand. The window's own tests run on Windows only.
 
 ### Minimum system versions
 
@@ -275,7 +278,7 @@ src/wholagged/
                 language, --screen with --cli)
   games.py      the games: what differs between Dota 2, CS2 and Deadlock (Valve's addresses, names, screens)
   checks.py     the seven network checks (standard library only)
-  icmp.py       ping on Windows via IcmpSendEcho (ctypes)
+  icmp.py       ping: IcmpSendEcho on Windows (ctypes), an ICMP socket on macOS and Linux
   gateway.py    finds your router's address in the routing table
   game_install.py finds the installed game's version in Steam's files (reads only, sends nothing)
   verdict.py    turns the check results into a verdict
@@ -290,7 +293,7 @@ tests/
   test_scenarios.py   end-to-end scenarios: break one thing, expect one verdict
   test_games.py       the same for each game: only its own addresses, its own names in the texts, --game
   test_parsing.py     parsing of Valve's API responses
-  test_net_helpers.py HTTP error handling, the ping command, version sync
+  test_net_helpers.py HTTP error handling, ping (the echo packet, the socket, the command), version sync
   test_net_limits.py  deadlines, redirects, answers cut off in the middle, local addresses from DNS
   test_gateway.py     finding the router address on Windows, Linux and macOS
   test_game_install.py finding a game's version in sample Steam folders, never opening a network path
@@ -337,7 +340,6 @@ The checker is free for personal use, and all of its source code, including the 
 
 Planned:
 
-- **Cross-platform:** fix the [known issues](#known-issues-fixes-planned) on macOS and Linux.
 - **Background monitoring (paid Pro version):** record ping and packet loss for the whole day, show graphs,
   and build a PDF report you can send to your provider as evidence.
 

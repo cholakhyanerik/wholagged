@@ -8,6 +8,7 @@ import http.client
 import io
 import socket
 import ssl
+import sys
 import threading
 import time
 import urllib.request
@@ -162,7 +163,7 @@ def test_a_proxy_turned_off_is_gone_at_the_next_request(monkeypatch):
 @pytest.mark.parametrize("proxy", ["http:/user:SECRETpw@proxy.example:3128", "http://user:SECRETpw"])
 def test_a_mistyped_proxy_skips_the_checks_and_never_shows_its_password(monkeypatch, proxy):
     ask = checks.http_get_json
-    FakeNet().install(monkeypatch)
+    FakeNet(platform=sys.platform).install(monkeypatch)  # the real TLS setup reads this system's certificates
     monkeypatch.setattr(checks, "http_get_json", ask)  # the real one: it fails before anything is sent
     monkeypatch.setattr(socket, "create_connection", lambda *args, **kwargs: pytest.fail("connected"))
     monkeypatch.setattr(urllib.request, "getproxies", lambda: {"https": proxy})

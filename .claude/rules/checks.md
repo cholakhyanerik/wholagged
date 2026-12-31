@@ -75,6 +75,20 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   minute.
 - Measured 2026-12-29: 5 to 6 s on a working network, 20.1 s with Valve's answers at one byte per 0.5 s.
 
+## Ping (`icmp.py`)
+- Windows: `IcmpSendEcho`. Elsewhere `_ping_posix()` (WL-169): an unprivileged ICMP socket (`SOCK_DGRAM` + `IPPROTO_ICMP`),
+  a new one per ping. The `ping` command runs only when the OS refuses to *create* it (Linux: the group is outside
+  `net.ipv4.ping_group_range`; FreeBSD). An error after that (no route, "unreachable", a firewall) is a lost ping.
+- A reply counts by the sequence number and the whole payload (8 random bytes at its end), never by the identifier: Linux
+  writes its own there, and its own checksum.
+- macOS differs from Linux (seen on a real Mac, 2026-12-31): the packet comes with its IPv4 header, and every ICMP socket gets
+  the replies to other programs' pings and to our parallel ones. `connect()` leaves only the pinged address's, the
+  payload sorts out the rest, and the timeout is for the whole wait, so foreign packets never renew it.
+- The time is the kernel's (`SO_TIMESTAMP` through `recvmsg()`), as in the system's `ping`: with our own clock, a computer busy
+  with a game wakes the thread late, and that read as jitter (Linux with every core busy: 4.5 ms by our clock, 0.5 ms by the
+  kernel's, 0.4 ms by the command). It is a wall-clock time, so it counts only between the send and our own reading.
+  Python's `socket` has no names for the option, hence `_TIMESTAMPS`.
+
 ## The router address (`gateway.py`)
 - `default_gateway()` returns the default route's next hop as a strict IPv4 string, or None. It only reads
   the routing table: no packets, nothing shown or sent. It never raises (`except Exception` → None).
@@ -145,8 +159,8 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - Calls `default_gateway()` itself, so it runs in the worker thread (`route` on macOS can take up to 2 s).
 - 10 pings (`GATEWAY_PINGS`) with a 500 ms timeout. `ping_series()` stops after 3 silent first pings
   (`give_up_after`) and starts none after 2.5 s (`deadline_s`): a lossy link waits out a timeout per lost
-  reply. About 1 s on a normal router; on Windows 1.7 s on a silent one and 3 s at most (Linux rounds the
-  timeout up to 1 s, so up to about 5 s there until WL-169).
+  reply. About 1 s on a normal router, 1.7 s on a silent one and 3 s at most (about 5 s where Linux needs the `ping`
+  command, which rounds the timeout up to 1 s).
 - Its own `try` around the pings: through `run_checks()` a crash would show `str(exc)`, which can carry the
   hidden address (`subprocess.TimeoutExpired` holds the argv). It shows only the exception's type.
 - No gateway → SKIP `no_gateway`; no answer → SKIP `no_reply`. Neither blames anyone.
@@ -227,6 +241,11 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - Its texts are `Msg` made in `decide()` (the worker thread), so the window's language switch can show a
   verdict again in another language (`add-check` has the key scheme). The phrases used inside other advice (`steamstat`, `hotspot`,
   `report_to_isp`) are built at the top of `decide()`, not at import.
+- Advice whose steps differ between the systems (menus, commands, firewalls) has its key in `SYSTEM_TEXTS` with the systems
+  that have a text of their own (WL-169): `Msg(for_system(key))` gives `<key>.macos` / `<key>.linux`, the plain key is
+  Windows' (and every system's where none is named; other Unix systems get Linux's). It reads `sys.platform` at call time:
+  the screenshots and FakeNet pin it. New advice with a menu, command or program name in it gets all three.
+- Off Windows the firewall advice names the game (`{title}`), not `Game.process`: under Proton that is a Windows name.
 - Advice holds our own words only: never put Valve's text into it (the window shows it as plain text anyway).
 - A new `Side` needs `side.<side>` and `side.<side>.chip` in all three catalogues (`report.SIDE_KEYS`), a colour in
   `gui.SIDE_COLORS`, a `gui.HIGHLIGHTS` entry unless it points nowhere, and its case in `test_gui.py`'s `LIT`.
@@ -295,4 +314,5 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   error from a router makes it look up the router's name, sending the address to the DNS server.
 - OS output is parsed line by line with `[ \t]*`, never `\s*` with `MULTILINE` (it runs on into the next
   line and backtracks over blank lines), and only its first 4 KB (`_ROUTE_MAX_CHARS`).
-- The User-Agent uses `APP_NAME`. The one literal app name is the fixed 32-byte ICMP payload in `icmp.py`.
+- The User-Agent uses `APP_NAME`. The one literal app name is in the 32-byte ICMP payload in `icmp.py` (off Windows its last
+  8 bytes are random). The privacy policy says what the pings carry: change both together.

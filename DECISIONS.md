@@ -5,6 +5,30 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-31
 
+- **A ping's answer is told by its payload, not by its identifier or sender (WL-169).** Linux writes its own identifier over ours,
+  and macOS hands every ICMP socket the replies to all programs' pings. Eight random bytes in the payload are enough for both.
+- **The kernel's arrival time is used, not Python's (WL-169).** Taking turns with the system's `ping`, our first version showed
+  more jitter, on a Mac and on a Linux with busy cores: it counted how long the thread took to wake up. A game running next to
+  the check does the same, and the verdict would have blamed the network.
+- **The `ping` command stays as the fallback, only for a socket the system refuses (WL-169).** Distributions differ in whether
+  ordinary users may ping (`net.ipv4.ping_group_range`). An error after the socket exists is a lost ping: the command would go
+  the same way and only take longer.
+- **The advice differs by system only where a menu, a command or a program does (WL-169):** eight keys have a macOS text, five of
+  them a Linux one too. Windows keeps the plain keys, so nothing changes there, and other Unix systems get Linux's.
+- **On macOS and Linux the firewall advice names Steam and the game, not a process (WL-169).** Deadlock and, on a Mac, CS2 run
+  there only through a Windows layer, so the process name depends on how the player started the game. macOS's own firewall
+  filters incoming connections only, so the advice is about firewall apps.
+- **`AppleLanguages` is read from the preferences file with `plistlib` (WL-169),** not through the `defaults` command or
+  CoreFoundation: no process at start and typed data. A language named by `LANG` wins, as the epic says, so Armenian further
+  down a Mac's list doesn't override a terminal set to English.
+- **The privacy policy names both new things (WL-169, from the security audit):** the random bytes in the pings on macOS and
+  Linux, and the preferences file a Mac's language list is in. It said "only fixed filler data" and "none of your own files".
+- **macOS and Linux are called supported now, with one open point named in the README (WL-169).** The checks, the terminal and our
+  ping next to the system's own ran for real on a GitHub Mac and in a Linux container, and the window made a whole check on
+  X11 (Xvfb) and on a Mac's screen. But on that Mac any Qt window that gets the keyboard focus freezes, a bare `QLabel` too:
+  Qt asks macOS for the generic app icon then, and that machine's icon service doesn't answer. Ours was fine without the focus. It
+  isn't our code, but nobody has opened the window on a player's own Mac, so the README says so and points at `--cli`.
+- **No new "What's new" for the Store (WL-169):** nothing changes for a Windows player, so the Store keeps 0.15.0.
 - **All three games get the Game Coordinator check (WL-168).** The epic expected CS2 and Deadlock to have no public address for
   it. Asked live, Valve answers `GetServerVersion` for both, at the moment of asking, and gives 404 for a game without a GC.
   CS2's versions are zeros and it has no `GetClientVersion`, so an outdated CS2 can't be told and its files are never read.

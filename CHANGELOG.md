@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-31
+
+### Added
+- macOS and Linux are supported like Windows. The advice there is written for the system: how to change and flush DNS, where
+  the hosts file is, which firewall to look at, how Steam's menu and the key to leave the game are called. On Windows every
+  text is as it was. On a Mac the window has been tried on GitHub's test machines only so far; the README says what to do if
+  it freezes on yours. (WL-169)
+- On Linux, a failed certificate check also points at the `ca-certificates` package. (WL-169)
+- On a Mac, an app started without a terminal language takes it from System Settings → General → Language & Region. (WL-169)
+
+### Changed
+- On macOS and Linux the app pings by itself, without the system's `ping` command and without admin rights. The timeouts are
+  exact now, so a silent router costs less than two seconds instead of three or more. The command is still used where the
+  system doesn't let ordinary users ping. (WL-169)
+- The privacy policy says what the pings carry on macOS and Linux, and that on a Mac the list of languages can come from your
+  preferences file. (WL-169)
+
 ## [0.15.0] - 2026-12-31
 
 ### Added
@@ -1187,7 +1204,8 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
-[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.9...v0.14.0
 [0.13.9]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.8...v0.13.9

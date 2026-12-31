@@ -180,6 +180,11 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 - `style_app()` gives the app its font (Design, Fonts) and `STYLE`: `run_gui()` and the Store screenshots
   (`packaging/store/make_screenshots.py`) both call it. A visible change to the window means running that script
   again (`.claude/rules/store.md`).
+- macOS, seen on GitHub's Intel Mac (macOS 26.7, PySide6 6.12.1, 2026-12-31): a Qt window that gets the focus never comes back
+  from it, a bare `QLabel` without our code too. `sample` shows Qt's cocoa plugin in `NSWorkspace iconForContentType:`,
+  waiting for IconServices. So offscreen isn't enough to say that the window works on a Mac, and a run on that machine needs
+  `WA_ShowWithoutActivating` and `WindowDoesNotAcceptFocus`: with them the whole check ran on the real screen. Not seen on
+  a player's Mac either way yet (WL-174).
 - `app_icon()`: every `ICONS/wholagged-<px>.png` (generated: `.claude/rules/packaging.md`), the size taken
   from the name; a name that isn't a number is skipped, never an error. Qt checks each file's format here and
   decodes a size only when it is drawn.

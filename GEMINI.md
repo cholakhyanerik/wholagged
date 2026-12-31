@@ -11,15 +11,13 @@ pointers (rule 17). Details are in `.claude/rules/`: **before changing a file, r
 ("Searching for Game Coordinator"): *is it your internet, your provider, or Valve's servers?*
 - Seven network checks in 10–20 s → whose side the problem is on → practical advice → a plain-text report
   for the provider.
-- **Stack:** Python 3.15 · PySide6 (`pyside6-essentials`) for the window · standard library for all
-  networking · uv · pytest · ruff.
-- **Platforms:** Windows 10/11 fully supported; macOS and Linux run but are still in progress.
-- **Where players get it:** the Microsoft Store on Windows (rule 18), PyPI (`uvx wholagged`) everywhere. A release
-  that changes the app goes to both by itself.
+- **Stack:** Python 3.15 · PySide6 (`pyside6-essentials`) for the window · standard library for all networking · uv · pytest · ruff.
+- **Platforms:** Windows 10/11, macOS and Linux: the same checks and verdict, advice written for each system.
+- **Where players get it:** the Microsoft Store on Windows (rule 18), PyPI (`uvx wholagged`) everywhere; what changes on Windows goes to both.
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.15.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **Status:** v0.16.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
 
@@ -29,7 +27,7 @@ src/wholagged/
                --screen (with --cli); __version__, APP_NAME
   games.py     Game: what differs between the games (Valve's addresses, names, process, screens, own texts)
   checks.py    the seven checks (CHECKS, the router first) + run_checks(); standard library only
-  icmp.py      ping: IcmpSendEcho via ctypes on Windows, the `ping` command elsewhere
+  icmp.py      ping: IcmpSendEcho via ctypes on Windows, an ICMP socket elsewhere (the `ping` command if refused)
   gateway.py   default_gateway(): the router's IPv4 address from the routing table; sends nothing
   game_install.py  client_version(game): the installed game's version from Steam's files; reads only, sends nothing
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)

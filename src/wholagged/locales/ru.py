@@ -346,13 +346,32 @@ MESSAGES: dict[str, str] = {
     "advice.reconnect_dialup": (
         "Если компьютер подключается по логину и паролю (PPPoE) или через USB-модем, подключись заново"
     ),
+    # The plain key is Windows' text; `.macos` and `.linux` are the same step there (verdict.SYSTEM_TEXTS).
     "advice.dns_change": "Смени DNS на 1.1.1.1 и 8.8.8.8 (Windows → Сетевой адаптер → IPv4 → DNS)",
+    "advice.dns_change.macos": (
+        "Смени DNS на 1.1.1.1 и 8.8.8.8 (Системные настройки → Сеть → твоё подключение → Подробнее → DNS)"
+    ),
+    "advice.dns_change.linux": "Смени DNS на 1.1.1.1 и 8.8.8.8 (настройки сети → твоё подключение → IPv4 → DNS)",
     "advice.dns_flush": "В cmd выполни: ipconfig /flushdns",
+    "advice.dns_flush.macos": (
+        "В Терминале выполни: sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
+    ),
+    "advice.dns_flush.linux": (
+        "В терминале выполни: resolvectl flush-caches (если появится ошибка, пропусти этот шаг: в твоей системе "
+        "такого кэша нет)"
+    ),
     "advice.dns_vpn_adblock": (
         "Отключи VPN или DNS с блокировкой рекламы (например, AdGuard, Pi-hole), если пользуешься ими"
     ),
     "advice.dns_hosts_file": (
         "Открой файл hosts (Windows: C:\\Windows\\System32\\drivers\\etc\\hosts) и удали строки с адресами Steam, "
+        "если они там есть"
+    ),
+    "advice.dns_hosts_file.macos": (
+        "Открой файл hosts (в Терминале: sudo nano /etc/hosts) и удали строки с адресами Steam, если они там есть"
+    ),
+    "advice.dns_hosts_file.linux": (
+        "Открой файл hosts с правами root (например: sudo nano /etc/hosts) и удали строки с адресами Steam, "
         "если они там есть"
     ),
     "advice.cert_clock": (
@@ -365,6 +384,7 @@ MESSAGES: dict[str, str] = {
         "Если ты на Wi-Fi в отеле или кафе, открой браузер и авторизуйся на странице сети"
     ),
     "advice.cert_macos_python": "Если твой Python скачан с python.org, запусти «Install Certificates.command»",
+    "advice.cert_linux_package": "Убедись, что пакет ca-certificates установлен и обновлён",
     "advice.steamstat_wait": "{steamstat}; если и там горит красным, просто подожди",
     "advice.valve_recovers": "Обычно Valve всё чинит за несколько минут, иногда — за час",
     "advice.after_patch": "В первый час после патча такое бывает часто",
@@ -372,8 +392,18 @@ MESSAGES: dict[str, str] = {
     "advice.steamstat_all_red": "{steamstat}; если там всё красное, проблема у Valve",
     "advice.if_green_hotspot": "Если там всё зелёное → {hotspot}",
     "advice.vpn_firewall_off": "Отключи VPN и временно — файрвол антивируса",
+    "advice.vpn_firewall_off.macos": (
+        "Отключи VPN и временно — программу-файрвол (например, Little Snitch или LuLu), если она у тебя есть"
+    ),
+    "advice.vpn_firewall_off.linux": "Отключи VPN и временно — файрвол, если он у тебя настроен",
     # {process} is the game's program: dota2.exe, cs2.exe or deadlock.exe.
     "advice.firewall_allow": "Разреши steam.exe и {process} в брандмауэре Windows",
+    "advice.firewall_allow.macos": (
+        "Если у тебя есть программа-файрвол (например, Little Snitch или LuLu), разреши в ней Steam и {title}"
+    ),
+    "advice.firewall_allow.linux": (
+        "Если у тебя настроен файрвол (например, ufw или OpenSnitch), убедись, что он не блокирует ни Steam, ни {title}"
+    ),
     "advice.vpn_proxy_off": "Отключи VPN / прокси",
     "advice.gaming_vpn": "Игровой VPN (сервис для снижения пинга) иногда помогает обойти плохой маршрут",
     "advice.use_cable": "Подключись по кабелю вместо Wi-Fi",
@@ -403,8 +433,13 @@ MESSAGES: dict[str, str] = {
     ),
     "advice.network_hog": "Проверь, не забивает ли кто-то ещё канал",
     "advice.steam_restart": "Полностью закрой Steam (Steam → Выход) и запусти его снова",
+    "advice.steam_restart.macos": "Полностью закрой Steam (Steam → Выйти из Steam) и запусти его снова",
     "advice.client_update": (
         "Полностью закрой Steam (Steam → Выход) и запусти его снова: он сам обновит {game}. Дождись конца "
+        "обновления и только потом запускай игру"
+    ),
+    "advice.client_update.macos": (
+        "Полностью закрой Steam (Steam → Выйти из Steam) и запусти его снова: он сам обновит {game}. Дождись конца "
         "обновления и только потом запускай игру"
     ),
     "advice.verify_files": "{title} → Свойства → Установленные файлы → Проверить целостность файлов игры",
@@ -415,6 +450,10 @@ MESSAGES: dict[str, str] = {
     ),
     "advice.run_during_lag": (
         "Запусти проверку снова прямо во время лага (сверни игру через Alt+Tab): короткий всплеск может "
+        "закончиться к следующей проверке"
+    ),
+    "advice.run_during_lag.macos": (
+        "Запусти проверку снова прямо во время лага (переключись из игры через Cmd+Tab): короткий всплеск может "
         "закончиться к следующей проверке"
     ),
     "advice.gc_unchecked": "Напрямую проверить GC не удалось. {steamstat}",

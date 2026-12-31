@@ -1,20 +1,26 @@
-"""Low-level helpers: HTTP error classification, the ping command, version sync."""
+"""Low-level helpers: HTTP error classification, one ping (packet, socket, `ping` command), version sync."""
 
 from __future__ import annotations
 
+import errno
 import http.client
 import io
 import ipaddress
 import itertools
 import json
+import math
 import shutil
 import socket
 import ssl
+import struct
 import subprocess
+import sys
 import sysconfig
+import time
 import tomllib
 import urllib.error
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -233,7 +239,7 @@ def test_ping_rejects_anything_but_a_plain_ipv4(bad):
 )
 def test_ping_sends_nothing_for_anything_but_a_strict_ipv4_text(monkeypatch, bad):
     monkeypatch.setattr(icmp, "_ping_windows", _must_not_ping)
-    monkeypatch.setattr(icmp, "_ping_subprocess", _must_not_ping)
+    monkeypatch.setattr(icmp, "_ping_posix", _must_not_ping)
     assert icmp.ping(bad) is None
 
 
@@ -241,12 +247,311 @@ def _must_not_ping(*args, **kwargs):
     raise AssertionError("no ping may be sent")
 
 
-def test_ping_sends_a_strict_ipv4_text_to_the_platforms_backend(monkeypatch):
+@pytest.mark.parametrize(
+    ("platform", "backend"),
+    [("win32", "_ping_windows"), ("darwin", "_ping_posix"), ("linux", "_ping_posix"), ("freebsd14", "_ping_posix")],
+)
+def test_ping_sends_a_strict_ipv4_text_to_the_platforms_backend(monkeypatch, platform, backend):
     sent = []
-    monkeypatch.setattr(icmp, "_ping_windows", lambda ip, timeout_ms: sent.append((ip, timeout_ms)) or 1.0)
-    monkeypatch.setattr(icmp, "_ping_subprocess", lambda ip, timeout_ms: sent.append((ip, timeout_ms)) or 1.0)
+    for name in ("_ping_windows", "_ping_posix"):
+        monkeypatch.setattr(icmp, name, lambda ip, timeout_ms, name=name: sent.append((name, ip, timeout_ms)) or 1.0)
+    monkeypatch.setattr(sys, "platform", platform)
     assert icmp.ping("192.168.1.1", 500) == 1.0
-    assert sent == [("192.168.1.1", 500)]
+    assert sent == [(backend, "192.168.1.1", 500)]
+
+
+# --- the echo packet -------------------------------------------------------------------------------------
+
+SEQ = 7
+PAYLOAD = icmp._PAYLOAD
+OPTIONS = bytes(8)  # two more words after the 20 bytes of an IPv4 header
+
+
+def _icmp(payload: bytes = PAYLOAD, seq: int = SEQ, kind: int = 0, code: int = 0, ident: int = 0x1234) -> bytes:
+    """An ICMP message as RFC 792 lays it out; an echo reply unless told otherwise."""
+    unsigned = struct.pack("!BBHHH", kind, code, 0, ident, seq) + payload
+    return unsigned[:2] + struct.pack("!H", icmp.checksum(unsigned)) + unsigned[4:]
+
+
+def _with_ip_header(packet: bytes, options: bytes = b"") -> bytes:
+    """`packet` as macOS hands it over: behind its IPv4 header (here from 127.0.0.1 to itself)."""
+    words = (20 + len(options)) // 4
+    return bytes([0x40 | words]) + bytes.fromhex("00 0048 0000 0000 40 01 0000 7f000001 7f000001") + options + packet
+
+
+def test_an_echo_request_is_built_byte_for_byte_as_windows_ping_builds_it():
+    payload = b"abcdefghijklmnopqrstuvwabcdefghi"  # ping.exe's own; its checksum here is Wireshark's familiar 0x4d5a
+    assert icmp.echo_request(1, 1, payload) == bytes.fromhex("08004d5a00010001") + payload
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        pytest.param("0001f203f4f5f6f7", 0x220D, id="rfc-1071-example"),  # section 3: the sum is ddf2
+        pytest.param("ffffffff0001", 0xFFFE, id="carry-that-carries-again"),  # 1ffff, 10000, 1
+        pytest.param("0001f2", 0x0DFE, id="odd-length"),  # padded with a zero at the end: f200
+        pytest.param("", 0xFFFF, id="empty"),
+    ],
+)
+def test_checksum(data, expected):
+    assert icmp.checksum(bytes.fromhex(data)) == expected
+
+
+@pytest.mark.parametrize("payload", [PAYLOAD, PAYLOAD[:-1]], ids=["even", "odd"])
+def test_checksum_over_a_finished_packet_is_zero(payload):
+    assert icmp.checksum(icmp.echo_request(0xBEEF, 0xFFFF, payload)) == 0  # how the other side checks it
+
+
+@pytest.mark.parametrize(
+    "packet",
+    [
+        _icmp(ident=0x9999),  # Linux: the bare message, with the kernel's identifier in place of ours
+        _with_ip_header(_icmp()),
+        _with_ip_header(_icmp(), OPTIONS),
+    ],
+    ids=["linux", "macos", "macos-ip-options"],
+)
+def test_the_answer_to_our_request_is_an_echo_reply_and_no_part_of_it_is(packet):
+    assert icmp.is_echo_reply(packet, SEQ, PAYLOAD)
+    assert not any(icmp.is_echo_reply(packet[:size], SEQ, PAYLOAD) for size in range(len(packet)))  # cut off, or empty
+
+
+@pytest.mark.parametrize("hand_over", [bytes, _with_ip_header], ids=["linux", "macos"])
+@pytest.mark.parametrize(
+    "packet",
+    [
+        pytest.param(_icmp(bytes(range(56))), id="another-programs-ping"),
+        pytest.param(_icmp(PAYLOAD[:-8] + b"8 others"), id="our-own-parallel-ping"),  # only the random end differs
+        pytest.param(_icmp(seq=SEQ + 1), id="another-sequence-number"),
+        pytest.param(_icmp(kind=8), id="echo-request"),  # a ping to this computer shows up on the socket too
+        pytest.param(_icmp(kind=3), id="error-message"),
+        pytest.param(_icmp(_with_ip_header(_icmp(kind=8)), kind=11), id="error-message-quoting-our-request"),
+        pytest.param(_icmp(code=1), id="unknown-code"),
+        pytest.param(_icmp(PAYLOAD + b"\0"), id="longer-payload"),
+    ],
+)
+def test_any_other_packet_is_no_answer_to_our_request(packet, hand_over):
+    assert not icmp.is_echo_reply(hand_over(packet), SEQ, PAYLOAD)
+
+
+# --- one ping through an ICMP socket (macOS, Linux) --------------------------------------------------------
+
+
+class _IcmpSocket:
+    """An ICMP socket with clocks of its own: `now` for `icmp._perf_counter`, `wall` for `icmp._wall_clock`.
+
+    `recvmsg()` plays `script`: each packet, made from the request that was sent, takes its seconds to come. Past the
+    timeout set last it is a TimeoutError at that moment, as on a real socket. `control` makes the control messages from
+    the wall clock's time at the arrival; the caller gets the packet `wakes_s` after it, and someone sets the wall clock
+    `clock_set_s` on in the meantime. `failing` names a call and its error.
+    """
+
+    def __init__(self, script: Iterable[tuple[float, Callable[[bytes], bytes]]] = (),
+                 control: Callable[[float], list] = lambda arrived: [], wakes_s: float = 0.0, clock_set_s: float = 0.0,
+                 **failing: OSError) -> None:
+        self.script, self.failing = iter(script), failing
+        self.control, self.wakes_s, self.clock_set_s = control, wakes_s, clock_set_s
+        self.now = 100.0
+        self.wall = 1_800_000_000.0
+        self.options: list[tuple] = []
+        self.timeouts: list[float] = []
+        self.address = self.request = None
+        self.closed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.closed = True
+
+    def _fail(self, call: str) -> None:
+        if call in self.failing:
+            raise self.failing[call]
+
+    def setsockopt(self, *option):
+        self._fail("setsockopt")
+        self.options.append(option)
+
+    def settimeout(self, seconds):
+        assert seconds > 0  # 0 makes a real socket non-blocking, and less is a ValueError
+        self.timeouts.append(seconds)
+
+    def connect(self, address):
+        self._fail("connect")
+        self.address = address
+
+    def send(self, data):
+        self._fail("send")
+        self.request = data
+        return len(data)
+
+    def recvmsg(self, size, control_size):
+        self._fail("recvmsg")
+        seconds, packet = next(self.script, (math.inf, None))
+        self.now += min(seconds, self.timeouts[-1])
+        if seconds > self.timeouts[-1]:
+            raise TimeoutError("timed out")
+        self.wall += seconds + self.clock_set_s
+        control = self.control(self.wall)
+        self.now += self.wakes_s
+        return packet(self.request)[:size], control, 0, None
+
+
+def _sockets_from(monkeypatch, open_socket: Callable) -> None:
+    """`icmp`'s `socket.socket` is `open_socket`; the rest of the program keeps the real one."""
+    names = {name: getattr(socket, name) for name in ("AF_INET", "SOCK_DGRAM", "IPPROTO_ICMP", "SOL_SOCKET")}
+    monkeypatch.setattr(icmp, "socket", SimpleNamespace(socket=open_socket, **names))
+
+
+def _ping_through(monkeypatch, sock: _IcmpSocket, timeout_ms: int = 1000, platform: str = "linux") -> float | None:
+    opened = []
+    monkeypatch.setattr(sys, "platform", platform)
+    _sockets_from(monkeypatch, lambda *args: opened.append(args) or sock)
+    monkeypatch.setattr(icmp, "_perf_counter", lambda: sock.now)
+    monkeypatch.setattr(icmp, "_wall_clock", lambda: sock.wall)
+    monkeypatch.setattr(icmp, "_ping_subprocess", _must_not_ping)  # an unanswered ping isn't asked again
+    rtt = icmp._ping_posix("192.168.1.1", timeout_ms)
+    assert opened == [(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP)]  # not SOCK_RAW, which needs root
+    assert sock.closed  # whatever the outcome
+    return rtt
+
+
+def _our_reply(request: bytes) -> bytes:
+    return _icmp(request[8:], seq=int.from_bytes(request[6:8]))
+
+
+def _another_programs_reply(request: bytes) -> bytes:
+    return _with_ip_header(_icmp(bytes(range(56)), seq=int.from_bytes(request[6:8])))
+
+
+def _our_parallel_pings_reply(request: bytes) -> bytes:
+    return _with_ip_header(_icmp(request[8:-8] + b"8 others", seq=int.from_bytes(request[6:8])))
+
+
+def test_each_ping_sends_its_own_echo_request_and_times_the_reply(monkeypatch):
+    sockets = [_IcmpSocket([(0.0125, _our_reply)]) for _ in range(2)]
+    assert [_ping_through(monkeypatch, sock) for sock in sockets] == [pytest.approx(12.5)] * 2
+    first, second = (sock.request for sock in sockets)
+    for request in (first, second):
+        assert (request[:2], icmp.checksum(request), len(request)) == (b"\x08\x00", 0, 8 + 32)
+        assert request[8:].startswith(b"wholagged")
+    assert first[-8:] != second[-8:]  # random: what tells our parallel pings apart
+    assert sockets[0].address == ("192.168.1.1", 0)
+
+
+def test_other_replies_are_skipped_and_only_what_is_left_of_the_timeout_is_waited(monkeypatch):
+    sock = _IcmpSocket([(0.25, _another_programs_reply), (0.25, _our_parallel_pings_reply), (0.125, _our_reply)])
+    assert _ping_through(monkeypatch, sock) == 625  # from the request, not from the last packet
+    assert sock.timeouts == [1.0, 1.0, 0.75, 0.5]  # connecting, then each wait
+
+
+@pytest.mark.parametrize(
+    ("script", "timeout_ms", "waited_s"),
+    [
+        pytest.param([], 1000, 1.0, id="silence"),
+        pytest.param([(1.5, _our_reply)], 1000, 1.0, id="late-reply"),
+        pytest.param(itertools.repeat((0.3, _another_programs_reply)), 1000, 1.0, id="others-replies-without-end"),
+        pytest.param(itertools.repeat((0.5, _another_programs_reply)), 1000, 1.0, id="others-reply-at-the-last-moment"),
+        pytest.param([], 0, 0.001, id="no-time-given"),
+    ],
+)
+def test_a_ping_without_its_reply_ends_at_its_timeout(monkeypatch, script, timeout_ms, waited_s):
+    sock = _IcmpSocket(script)
+    assert _ping_through(monkeypatch, sock, timeout_ms) is None
+    assert sock.now - 100 == pytest.approx(waited_s)
+
+
+@pytest.mark.parametrize(
+    ("call", "error"),
+    [
+        ("connect", OSError(errno.ENETUNREACH, "Network is unreachable")),
+        ("send", PermissionError(errno.EPERM, "Operation not permitted")),  # a firewall rule on Linux
+        ("recvmsg", ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused")),
+    ],
+)
+def test_a_ping_the_system_reports_as_undeliverable_is_lost(monkeypatch, call, error):
+    assert _ping_through(monkeypatch, _IcmpSocket([(0.01, _our_reply)], **{call: error})) is None
+
+
+# The reply comes after 12.5 ms, and this thread wakes up 100 ms later: a computer busy with a game.
+LATE_WAKE_UP = {"script": [(0.0125, _our_reply)], "wakes_s": 0.1}
+
+
+def _arrival(platform: str, wall_s: float) -> tuple[int, int, bytes]:
+    """The control message with the arrival time. Packed with the module's own Struct: a C long is shorter on Windows,
+    where these tests run too; the live test below reads the real layouts."""
+    stamps = icmp._TIMESTAMPS[platform]
+    return socket.SOL_SOCKET, stamps.message, stamps.timeval.pack(int(wall_s), round(wall_s % 1 * 1_000_000))
+
+
+@pytest.mark.parametrize(("platform", "option"), [("linux", 29), ("darwin", 0x0400)])  # SO_TIMESTAMP in their headers
+def test_the_kernels_arrival_time_leaves_out_how_late_this_thread_woke_up(monkeypatch, platform, option):
+    unrelated = (socket.SOL_SOCKET, 0, bytes(16))
+    sock = _IcmpSocket(**LATE_WAKE_UP, control=lambda arrived: [unrelated, _arrival(platform, arrived)])
+    assert _ping_through(monkeypatch, sock, platform=platform) == pytest.approx(12.5, abs=0.01)
+    assert sock.options == [(socket.SOL_SOCKET, option, 1)]
+
+
+def _changed(level: int = 0, kind: int = 0, cut: int = 0) -> Callable[[float], list]:
+    """Linux's control message with its level or type moved, or its data cut short."""
+
+    def control(arrived: float) -> list:
+        its_level, its_kind, data = _arrival("linux", arrived)
+        return [(its_level + level, its_kind + kind, data[: len(data) - cut])]
+
+    return control
+
+
+@pytest.mark.parametrize(
+    ("platform", "told"),
+    [
+        pytest.param("linux", {}, id="no-control-message"),
+        pytest.param("linux", {"control": _changed(level=1)}, id="another-level"),
+        pytest.param("linux", {"control": _changed(kind=1)}, id="another-kind"),
+        pytest.param("linux", {"control": _changed(cut=1)}, id="cut-short"),
+        pytest.param("linux", {"control": _changed(), "clock_set_s": -3600.0}, id="clock-set-back"),
+        pytest.param("linux", {"control": _changed(), "clock_set_s": 3600.0}, id="clock-set-forward"),
+        pytest.param("linux", {"setsockopt": OSError(errno.ENOPROTOOPT, "Protocol not available")}, id="option-refused"),
+        pytest.param("freebsd14", {"control": _changed()}, id="a-system-whose-layout-we-dont-know"),
+    ],
+)
+def test_without_a_usable_arrival_time_our_own_clock_times_the_reply(monkeypatch, platform, told):
+    sock = _IcmpSocket(**LATE_WAKE_UP, **told)
+    assert _ping_through(monkeypatch, sock, platform=platform) == pytest.approx(112.5)
+    assert (sock.options == []) is (platform == "freebsd14" or "setsockopt" in told)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [PermissionError(errno.EACCES, "Permission denied"), OSError(errno.EPROTONOSUPPORT, "Protocol not supported")],
+    ids=["outside-ping-group-range", "no-such-sockets"],
+)
+def test_where_the_system_refuses_an_icmp_socket_the_ping_command_is_run(monkeypatch, error):
+    asked = []
+    _sockets_from(monkeypatch, _raise(error))
+    monkeypatch.setattr(icmp, "_ping_subprocess", lambda *args: asked.append(args) or 12.5)
+    assert icmp._ping_posix("192.168.1.1", 500) == 12.5
+    assert asked == [("192.168.1.1", 500)]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows pings through iphlpapi.dll")
+def test_the_real_icmp_socket_gets_the_answers_of_this_computer(monkeypatch):
+    # The one ping that is really sent, and it never leaves the computer. In parallel, as the relays are pinged: on
+    # macOS every socket then sees the other pings' replies too.
+    if sys.platform != "darwin":  # a Mac always allows it
+        try:
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP).close()
+        except OSError as exc:
+            pytest.skip(f"no ICMP socket for this user: {exc}")
+    arrivals, read = [], icmp.arrival_time
+    monkeypatch.setattr(icmp, "arrival_time", lambda *args: arrivals.append(read(*args)) or arrivals[-1])
+    monkeypatch.setattr(icmp, "_ping_subprocess", _must_not_ping)
+    with ThreadPoolExecutor(8) as pool:
+        rtts = list(pool.map(icmp.ping, ["127.0.0.1"] * 8))
+    assert all(rtt is not None and 0 < rtt < icmp.DEFAULT_TIMEOUT_MS for rtt in rtts), rtts
+    # The kernel really does say when each reply came: the option, the message type and the layout are the system's own.
+    assert len(arrivals) == 8
+    assert all(arrived is not None and abs(arrived - time.time()) < 60 for arrived in arrivals), arrivals
 
 
 # --- ping_series(): one ping after another, and giving up on a host that ignores ping ------------------

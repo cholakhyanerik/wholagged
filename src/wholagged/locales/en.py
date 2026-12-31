@@ -331,12 +331,32 @@ MESSAGES: dict[str, str] = {
     "advice.reconnect_dialup": (
         "If your computer connects with a login and password (PPPoE) or through a USB modem, connect again"
     ),
+    # The plain key is Windows' text; `.macos` and `.linux` are the same step there (verdict.SYSTEM_TEXTS).
     "advice.dns_change": "Change your DNS to 1.1.1.1 and 8.8.8.8 (Windows → Network adapter → IPv4 → DNS)",
+    "advice.dns_change.macos": (
+        "Change your DNS to 1.1.1.1 and 8.8.8.8 (System Settings → Network → your connection → Details → DNS)"
+    ),
+    "advice.dns_change.linux": (
+        "Change your DNS to 1.1.1.1 and 8.8.8.8 (network settings → your connection → IPv4 → DNS)"
+    ),
     "advice.dns_flush": "In cmd, run: ipconfig /flushdns",
+    "advice.dns_flush.macos": (
+        "In Terminal, run: sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
+    ),
+    "advice.dns_flush.linux": (
+        "In a terminal, run: resolvectl flush-caches (if it gives an error, skip this step: your system keeps no such "
+        "cache)"
+    ),
     "advice.dns_vpn_adblock": "If you use a VPN or an ad-blocking DNS (like AdGuard or Pi-hole), turn it off",
     "advice.dns_hosts_file": (
         "Open the hosts file (Windows: C:\\Windows\\System32\\drivers\\etc\\hosts) and remove any lines with Steam's "
         "addresses"
+    ),
+    "advice.dns_hosts_file.macos": (
+        "Open the hosts file (in Terminal: sudo nano /etc/hosts) and remove any lines with Steam's addresses"
+    ),
+    "advice.dns_hosts_file.linux": (
+        "Open the hosts file as root (for example: sudo nano /etc/hosts) and remove any lines with Steam's addresses"
     ),
     "advice.cert_clock": (
         "Check your computer's time, date and time zone: with the wrong time, certificates are rejected"
@@ -348,6 +368,7 @@ MESSAGES: dict[str, str] = {
         "If you're on hotel or café Wi-Fi, open a browser and sign in on the network's page"
     ),
     "advice.cert_macos_python": 'If your Python is from python.org, run "Install Certificates.command"',
+    "advice.cert_linux_package": "Make sure the ca-certificates package is installed and up to date",
     "advice.steamstat_wait": "{steamstat}; if it's red there too, just wait",
     "advice.valve_recovers": "Valve usually fixes it within a few minutes to an hour",
     "advice.after_patch": "This often happens in the first hour after a patch",
@@ -355,8 +376,18 @@ MESSAGES: dict[str, str] = {
     "advice.steamstat_all_red": "{steamstat}; if everything is red, it's Valve's problem",
     "advice.if_green_hotspot": "If it's green there → {hotspot}",
     "advice.vpn_firewall_off": "Turn off your VPN and, for now, your antivirus firewall",
+    "advice.vpn_firewall_off.macos": (
+        "Turn off your VPN and, for now, your firewall app (like Little Snitch or LuLu), if you have one"
+    ),
+    "advice.vpn_firewall_off.linux": "Turn off your VPN and, for now, your firewall, if you've set one up",
     # {process} is the game's program: dota2.exe, cs2.exe or deadlock.exe.
     "advice.firewall_allow": "Allow steam.exe and {process} through Windows Firewall",
+    "advice.firewall_allow.macos": (
+        "If you have a firewall app (like Little Snitch or LuLu), allow Steam and {title} in it"
+    ),
+    "advice.firewall_allow.linux": (
+        "If you've set up a firewall (like ufw or OpenSnitch), make sure it doesn't block Steam or {title}"
+    ),
     "advice.vpn_proxy_off": "Turn off your VPN / proxy",
     "advice.gaming_vpn": "A gaming VPN (route optimizer) can sometimes get around a bad route",
     "advice.use_cable": "Connect with a cable instead of Wi-Fi",
@@ -384,9 +415,14 @@ MESSAGES: dict[str, str] = {
     ),
     "advice.network_hog": "Check whether someone else is hogging the network",
     "advice.steam_restart": "Quit Steam completely (Steam → Exit) and open it again",
+    "advice.steam_restart.macos": "Quit Steam completely (Steam → Quit Steam) and open it again",
     "advice.client_update": (
         "Quit Steam completely (Steam → Exit) and open it again: it updates {game} by itself. Wait for the update to "
         "finish, then start the game"
+    ),
+    "advice.client_update.macos": (
+        "Quit Steam completely (Steam → Quit Steam) and open it again: it updates {game} by itself. Wait for the update "
+        "to finish, then start the game"
     ),
     "advice.verify_files": "{title} → Properties → Installed Files → Verify integrity of game files",
     "advice.clear_launch_options": "{title} → Properties → clear the Launch Options",
@@ -394,6 +430,10 @@ MESSAGES: dict[str, str] = {
     "advice.steam_online": "Make sure Steam itself is online and signed in: {game} reaches the Game Coordinator through it",
     "advice.run_during_lag": (
         "Run the check again while the lag is happening (Alt+Tab out of the game): a short burst may be over by "
+        "the next check"
+    ),
+    "advice.run_during_lag.macos": (
+        "Run the check again while the lag is happening (Cmd+Tab out of the game): a short burst may be over by "
         "the next check"
     ),
     "advice.gc_unchecked": "The GC couldn't be checked directly: {steamstat}",

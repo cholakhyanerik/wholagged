@@ -36,23 +36,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-169 · macOS and Linux as good as Windows
-`P1` · platforms · depends on: — · replaces WL-40, WL-41, WL-42, WL-43, WL-107
-
-**Goal.** A player on macOS or Linux gets the same measurements and advice that fits their system.
-
-**To do**
-- [ ] native unprivileged ICMP (`SOCK_DGRAM` + `IPPROTO_ICMP`) with a timeout, instead of the `ping` command and its
-      output; the command stays as the fallback where the OS refuses (Linux `net.ipv4.ping_group_range`)
-- [ ] unit tests for the echo packet: build, checksum, parse, replies of someone else's ping
-- [ ] firewall, DNS-flush, hosts-file, adapter and process-name advice in macOS and Linux variants, chosen from `sys.platform` (the
-      Store screenshots pin it to `win32`, `make_screenshots._run()`); the game's process is `Game.process`, a Windows name
-- [ ] macOS: the language from the system settings (`AppleLanguages`) when no `LANG` names one (an app started from Finder)
-
-**Done when**
-- [ ] tests for every platform's advice and language; the macOS and Linux CI jobs are green
-- [ ] the README's platform table is updated, and the known issues about `ping` and Windows-only advice are gone
-
 ### WL-170 · The home network named exactly
 `P2` · checks, verdict · depends on: — · replaces WL-54, WL-95, WL-109, WL-110, WL-111
 
@@ -103,7 +86,8 @@ to list them all.
 **To do**
 - [ ] `uv run pytest -q` runs in parallel by itself, here and on CI (measured 2026-12-29: 1:56 in one process, 29 s in
       eight, the same 5,504 tests); the Stop hook still stops at the first failure and shows it
-- [ ] the window tests run on the Linux runner too (`libegl1`, `libxkbcommon0`; the budget in `ci.md`)
+- [ ] the window tests run on the Linux runner too (`libegl1`, `libxkbcommon0`; a bare Debian also needed `libgl1`,
+      `libfontconfig1`, `libdbus-1-3` and `libglib2.0-0` to open the window, 2026-12-31; the budget in `ci.md`)
 - [ ] a test that `README.hy.md` and `README.ru.md` keep the structure and the code blocks of `README.md`
 - [ ] type checking with `ty` in CI and the Stop hook; a decision on `ruff format`, carried out
 - [ ] Dependabot for GitHub Actions: monthly, one grouped PR; merging one updates `ALLOWED_ACTIONS` and the setting first
@@ -131,7 +115,7 @@ to list them all.
 - [ ] `claude-tooling.md` is updated, and "Not seen live yet" in `antigravity.md` names only what is still unseen
 
 ### WL-174 · The 1.0 release
-`P1` · Store, docs · depends on: WL-169 (the other epics if they are done by then) · replaces WL-94, WL-122, WL-143
+`P1` · Store, docs · depends on: — (the other epics if they are done by then) · replaces WL-94, WL-122, WL-143
 
 **Goal.** wholagged 1.0 is on the Microsoft Store and PyPI, looks finished, and is ready for other people's contributions.
 
@@ -141,7 +125,9 @@ to list them all.
 - [ ] a 16:9 hero image for the Store from the same icon, without text (`PromotionalArt16x9` in `submit.py`)
 - [ ] CONTRIBUTING.md: the rules (uv, tests, languages) and a CLA, so commercial licenses can still be sold; a checkbox in
       the PR template
-- [ ] every point of the milestone's definition of done above checked in the released app, not only in the tests
+- [ ] every point of the milestone's definition of done above checked in the released app, not only in the tests; the window
+      opened with the keyboard focus on a healthy Mac (on GitHub's Intel one any Qt window freezes then: `gui.md`), and the
+      README's known issue about it gone
 
 **Done when**
 - [ ] 1.0.0 is on PyPI and certified in the Store, with new texts and screenshots in three languages

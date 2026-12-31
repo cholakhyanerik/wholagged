@@ -9,6 +9,7 @@ import datetime as dt
 import importlib
 import pickle
 import pkgutil
+import plistlib
 import re
 import string
 import sys
@@ -223,7 +224,7 @@ def locale_env(monkeypatch):
 
 
 def _must_not_be_called(*args: object, **kwargs: object):
-    raise AssertionError("called where it must not be")  # not one of the errors system_language() catches
+    pytest.fail("called where it must not be")  # a BaseException: system_language() catches every Exception
 
 
 POSIX_ENV_CASES = {
@@ -244,8 +245,120 @@ POSIX_ENV_CASES = {
 @pytest.mark.parametrize(("env", "expected"), POSIX_ENV_CASES.values(), ids=POSIX_ENV_CASES.keys())
 def test_posix_language_comes_from_the_locale_variables(monkeypatch, locale_env, platform, env, expected):
     monkeypatch.setattr(i18n, "_windows_locales", _must_not_be_called)  # kernel32 is never asked off Windows
+    monkeypatch.setattr(i18n, "_MACOS_PREFERENCES", ())  # nor the settings of the Mac the tests may run on
     locale_env(**env)
     assert i18n.system_language(platform=platform) == expected
+
+
+# macOS: the language list in System Settings, for an app started from Finder, which gets no locale variable.
+
+
+@pytest.fixture
+def mac(monkeypatch, locale_env, tmp_path):
+    """A Mac without a locale variable. Its two preference files aren't there until a test writes them."""
+    for name in ("HOME", "USERPROFILE"):  # where `~` leads on macOS and on Windows
+        monkeypatch.setenv(name, str(tmp_path))
+    user, computer = i18n._MACOS_PREFERENCES
+    assert computer == "/Library/Preferences/.GlobalPreferences.plist"  # the real one is never opened here
+    files = SimpleNamespace(
+        user=tmp_path / "Library" / "Preferences" / ".GlobalPreferences.plist", computer=tmp_path / "computer.plist"
+    )
+    files.user.parent.mkdir(parents=True)
+    monkeypatch.setattr(i18n, "_MACOS_PREFERENCES", (user, str(files.computer)))
+    return files
+
+
+def _mac_settings(*languages: object, fmt: plistlib.PlistFormat = plistlib.FMT_BINARY) -> bytes:
+    """A preferences file with this language list, as macOS keeps it: in the binary format."""
+    return plistlib.dumps({"AppleLocale": "en_AM", "AppleLanguages": list(languages)}, fmt=fmt)
+
+
+@pytest.mark.parametrize("fmt", [plistlib.FMT_BINARY, plistlib.FMT_XML], ids=["binary", "xml"])
+@pytest.mark.parametrize(
+    ("languages", "expected"),
+    [
+        (["en-US", "ru-AM", "hy-AM"], "hy"),  # Armenian from any position, as on Windows
+        (["ru-AM", "en-AM"], "ru"),
+        (["en-AM", "ru-AM"], "en"),
+        (["ka-GE", "ru-AM"], "en"),
+    ],
+)
+def test_macos_language_comes_from_the_settings_when_no_variable_names_one(mac, languages, expected, fmt):
+    mac.user.write_bytes(_mac_settings(*languages, fmt=fmt))
+    assert i18n.system_language(platform="darwin") == expected
+
+
+def test_macos_variables_that_name_no_language_leave_it_to_the_settings(mac, locale_env):
+    mac.user.write_bytes(_mac_settings("hy-AM"))
+    locale_env(LC_ALL="C", LANG="C.UTF-8")
+    assert i18n.system_language(platform="darwin") == "hy"
+
+
+@pytest.mark.parametrize(
+    ("platform", "env", "expected"),
+    [
+        ("darwin", {"LANG": "ru_RU.UTF-8"}, "ru"),  # started from Terminal: the variable is the player's choice
+        ("darwin", {"LANG": "en_US.UTF-8"}, "en"),
+        ("linux", {}, "en"),
+        ("freebsd14", {"LANG": "C"}, "en"),
+    ],
+)
+def test_macos_settings_are_read_only_on_a_mac_without_a_language_in_its_variables(
+    monkeypatch, locale_env, platform, env, expected
+):
+    monkeypatch.setattr(i18n, "_macos_user_languages", _must_not_be_called)
+    locale_env(**env)
+    assert i18n.system_language(platform=platform) == expected
+
+
+def test_macos_users_own_list_comes_before_the_computers(mac):
+    mac.user.write_bytes(_mac_settings("ru-AM"))
+    mac.computer.write_bytes(_mac_settings("hy-AM"))
+    assert i18n._macos_user_languages() == ["ru-AM"]  # one list, not both: Armenian in the other says nothing
+
+
+UNUSABLE_MAC_SETTINGS = {
+    "missing": None,
+    "empty": b"",
+    "not-a-plist": b"AppleLanguages = (ru);",
+    "damaged-binary": _mac_settings("ru")[:-5],
+    "damaged-xml": _mac_settings("ru", fmt=plistlib.FMT_XML)[:-20],
+    "no-language-list": plistlib.dumps({"AppleLocale": "ru_RU"}),
+    "empty-list": _mac_settings(),
+    "one-string": plistlib.dumps({"AppleLanguages": "ru"}),
+    "a-list-on-top": plistlib.dumps(["ru"]),
+}
+
+
+@pytest.mark.parametrize("settings", UNUSABLE_MAC_SETTINGS.values(), ids=UNUSABLE_MAC_SETTINGS.keys())
+def test_macos_user_settings_that_say_nothing_leave_it_to_the_computers(mac, settings):
+    if settings is not None:
+        mac.user.write_bytes(settings)
+    assert i18n.system_language(platform="darwin") == "en"  # neither file: English, no exception
+    mac.computer.write_bytes(_mac_settings("hy-AM"))
+    assert i18n.system_language(platform="darwin") == "hy"
+
+
+@pytest.mark.parametrize(("room", "expected"), [(0, ["hy-AM"]), (-1, [])], ids=["at-the-limit", "past-the-limit"])
+def test_macos_settings_past_the_size_limit_are_not_parsed(mac, monkeypatch, room, expected):
+    settings = _mac_settings("hy-AM")
+    mac.user.write_bytes(settings)
+    monkeypatch.setattr(i18n, "_MACOS_PREFERENCES_MAX_BYTES", len(settings) + room)
+    assert i18n._macos_user_languages() == expected
+
+
+def test_macos_language_list_keeps_only_names_and_only_the_first_32(mac):
+    mac.user.write_bytes(_mac_settings("ru", 5, b"hy", ["hy"], *["en-US"] * 28, "hy-AM"))
+    assert i18n._macos_user_languages() == ["ru", *["en-US"] * 28]  # the 33rd is never looked at
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="reads this Mac's real language settings")
+def test_real_macos_settings_are_a_list_of_names():
+    # The shape only, and that reading them raises nothing: which names come back depends on the Mac.
+    names = i18n._macos_user_languages()
+    assert type(names) is list
+    assert len(names) <= 32
+    assert all(type(name) is str for name in names), names
 
 
 @pytest.mark.parametrize(
@@ -1748,23 +1861,36 @@ RUN_EN = {
     "advice.router_power_cycle": "Switch the router off for 30 seconds and back on",
     "advice.wifi_try_cable": "On Wi-Fi, try a cable or sit closer to the router",
     "advice.call_isp": "Still down after the router restart? Call your provider",
+    # The plain keys are Windows' texts; `.macos` and `.linux` are those systems' own (WL-169).
     "advice.dns_change": "Change DNS to 1.1.1.1 and 8.8.8.8",
+    "advice.dns_change.macos": "Change DNS to 1.1.1.1 and 8.8.8.8 in System Settings",
+    "advice.dns_change.linux": "Change DNS to 1.1.1.1 and 8.8.8.8 in the network settings",
     "advice.dns_flush": "In cmd, run: ipconfig /flushdns",
+    "advice.dns_flush.macos": "In Terminal, run: sudo dscacheutil -flushcache",
+    "advice.dns_flush.linux": "In a terminal, run: resolvectl flush-caches",
     "advice.dns_vpn_adblock": "Turn off a VPN or an ad-blocking DNS (AdGuard, Pi-hole)",
     "advice.dns_hosts_file": "Remove Steam's lines from the hosts file",
+    "advice.dns_hosts_file.macos": "Remove Steam's lines from /etc/hosts in Terminal",
+    "advice.dns_hosts_file.linux": "Remove Steam's lines from /etc/hosts as root",
     "advice.cert_clock": "Check the PC's time, date and time zone",
     "advice.cert_antivirus": "Turn off the antivirus's HTTPS scanning for a moment and check again",
     "advice.cert_captive_portal": "On hotel or café Wi-Fi, open a browser and sign in on the network's page",
     "advice.cert_macos_python": 'Python from python.org? Run "Install Certificates.command"',
+    "advice.cert_linux_package": "Update the ca-certificates package",
     "advice.steamstat_wait": "{steamstat}; red there too? Just wait",
     "advice.valve_recovers": "Valve usually fixes it within minutes to an hour",
     "advice.after_patch": "This often happens in the first hour after a patch",
     "advice.gc_update_wait": 'Wait 10–15 minutes and start {game} again; in a match, press "Reconnect"',
     "advice.client_update": "Quit Steam completely and start it again: it updates {game} by itself",
+    "advice.client_update.macos": "Choose Steam → Quit Steam and start it again: it updates {game} by itself",
     "advice.steamstat_all_red": "{steamstat}; all red? Then it's Valve",
     "advice.if_green_hotspot": "Green there? {hotspot}",
     "advice.vpn_firewall_off": "Turn off the VPN and, for a moment, the antivirus firewall",
+    "advice.vpn_firewall_off.macos": "Turn off the VPN and, for a moment, your firewall app",
+    "advice.vpn_firewall_off.linux": "Turn off the VPN and, for a moment, the firewall you set up",
     "advice.firewall_allow": "Allow steam.exe and {process} in Windows Firewall",
+    "advice.firewall_allow.macos": "Allow Steam and {title} in your firewall app",
+    "advice.firewall_allow.linux": "Check that the firewall you set up lets Steam and {title} through",
     "advice.vpn_proxy_off": "Turn off the VPN / proxy",
     "advice.gaming_vpn": "A gaming VPN (route optimizer) can get around a bad route",
     "advice.use_cable": "Use a cable instead of Wi-Fi",
@@ -1777,11 +1903,13 @@ RUN_EN = {
     "advice.nearest_region.deadlock": "Look which region {game} picked",
     "advice.network_hog": "Check that nobody else is loading the network",
     "advice.steam_restart": "Quit Steam completely (Steam → Exit) and start it again",
+    "advice.steam_restart.macos": "Quit Steam completely (Steam → Quit Steam) and start it again",
     "advice.verify_files": "Steam → {title} → Properties → Installed Files → Verify integrity of game files",
     "advice.clear_launch_options": "{title} → Properties → clear the Launch options",
     "advice.vpn_off": "Turn off the VPN if it's on",
     "advice.steam_online": "Make sure Steam itself is online and signed in: {game} needs it",
     "advice.run_during_lag": "Run the check again while the lag is on",
+    "advice.run_during_lag.macos": "Cmd+Tab out and run the check again while the lag is on",
     "advice.gc_unchecked": "The GC couldn't be checked directly: {steamstat}",
     "advice.gc_steamstat_first": "{steamstat}; not green there? It's Valve's GC: just wait",
     "advice.relays_icmp_blocked": "Relay ping wasn't checked (ICMP is blocked): packet loss unknown",
@@ -2473,6 +2601,7 @@ VALVE_EN = [
     "Valve usually fixes it within minutes to an hour",
     "This often happens in the first hour after a patch",
 ]
+SYSTEMS = {"darwin": "macos", "linux": "linux"}  # sys.platform -> the last part of that system's own keys
 # A nested phrase, by the name of its param in the advice that uses it.
 NESTED = {"steamstat": "advice.steamstat", "hotspot": "advice.hotspot", "report_to_isp": "advice.report_to_isp"}
 WIFI_EN = RUN_EN["advice.wifi_try_cable"]
@@ -2500,16 +2629,19 @@ class VerdictCase:
     advice: list[str]  # the advice keys, in order
     english: list[str]  # headline, explanation and advice, rendered again with RUN_EN
     params: dict[str, object] = field(default_factory=dict)  # the explanation's: loss a raw float, times fmt_ms()
-    platform: str = "win32"  # sys.platform while decide() runs; on macOS the cert verdict has one more tip
+    platform: str = "win32"  # sys.platform while decide() runs: some advice is a system's own (WL-169)
     # The relays' problem the explanation nests whole as its `problem` param; `params` are then that Msg's.
     problem: str | None = None
     headline: str = "headline"  # the last part of the headline's and the explanation's keys: a first hop has its own
     explanation: str = "explanation"
     screen: models.Screen | None = None  # what the player says the game shows (WL-148): only the last rule reads it
-    game: Game = DOTA2  # the keys above are the plain ones: `_own()` gives this game's
+    game: Game = DOTA2  # the keys above are the plain ones: `own()` gives this game's and this system's
 
     def own(self, key: str) -> str:
-        return self.game.own(key) if key in OWN_TEXTS else key
+        if key in OWN_TEXTS:
+            return self.game.own(key)
+        system = SYSTEMS.get(self.platform)
+        return f"{key}.{system}" if system in verdict.SYSTEM_TEXTS.get(key, ()) else key
 
     @property
     def words(self) -> dict[str, str]:
@@ -3073,6 +3205,37 @@ VERDICT_CASES = {
 }
 
 
+def _on(platform: str, name: str) -> VerdictCase:
+    """The case `name` on another system: the same rule and order of advice, in that system's own texts."""
+    case = replace(VERDICT_CASES[name], platform=platform)
+    advice = [
+        RUN_EN[case.own(key)].format(**case.words) if key in verdict.SYSTEM_TEXTS else line
+        for key, line in zip(case.advice, case.english[2:], strict=True)
+    ]
+    return replace(case, english=[*case.english[:2], *advice])
+
+
+# Between them, these give every text that is macOS's or Linux's own (WL-169).
+VERDICT_CASES |= {
+    "bad-certificate-on-linux": VerdictCase(
+        _set("cert_ok", False),
+        Side.YOU,
+        "cert",
+        [*CERT_ADVICE, "advice.cert_linux_package"],
+        [*CERT_EN, "Update the ca-certificates package"],
+        platform="linux",
+    ),
+    "dns-leads-home-on-macos": _on("darwin", "dns-leads-home"),
+    "dns-leads-home-on-linux": _on("linux", "dns-leads-home"),
+    "valve-unreachable-on-macos": _on("darwin", "valve-unreachable"),
+    "valve-unreachable-on-linux": _on("linux", "valve-unreachable"),
+    "all-ok-on-macos": _on("darwin", "all-ok"),
+    "cs2-all-ok-on-linux": _on("linux", "cs2-all-ok"),
+    "client-outdated-on-macos": _on("darwin", "client-outdated"),
+    "screen-lag-on-macos": _on("darwin", "screen-lag"),
+}
+
+
 def _run(net, case: VerdictCase) -> dict[str, models.CheckResult]:
     """The checks with the case's break, in the current language."""
     case.breaks(net)
@@ -3080,7 +3243,7 @@ def _run(net, case: VerdictCase) -> dict[str, models.CheckResult]:
 
 
 def _decide(monkeypatch, case: VerdictCase, results: dict[str, models.CheckResult]) -> models.Verdict:
-    with monkeypatch.context() as patch:  # only decide() sees the case's platform; the checks run on the real one
+    with monkeypatch.context() as patch:  # only decide() sees the case's platform; the checks don't depend on it
         patch.setattr(sys, "platform", case.platform)
         return verdict.decide(results, case.screen, case.game)
 
@@ -3182,6 +3345,50 @@ def test_finished_verdict_reads_whole_in_every_real_language(net, monkeypatch, c
             assert render(made.explanation.params["problem"]) in shown[1], lang  # in this language, not the run's
 
 
+# The advice that is a system's own (WL-169): `verdict.SYSTEM_TEXTS` says which, the catalogues hold the texts.
+
+WINDOWS_ONLY = re.compile(r"windows|ipconfig|\.exe|\bcmd\b(?!\+)", re.IGNORECASE)  # Cmd+Tab is the Mac's
+
+
+@pytest.mark.parametrize("lang", i18n.LANGUAGES)
+def test_the_catalogue_has_every_systems_own_text_and_no_other(lang):
+    messages = _messages(lang)
+    own = {f"{key}.{system}" for key, systems in verdict.SYSTEM_TEXTS.items() for system in systems}
+    assert {key for key in messages if key.endswith((".macos", ".linux"))} == own
+    assert messages.keys() >= verdict.SYSTEM_TEXTS.keys()  # the plain ones: Windows'
+    assert not verdict.SYSTEM_TEXTS.keys() & OWN_TEXTS  # no text is chosen by the game and by the system
+    # What the test below looks for is there in Windows' own texts.
+    assert {key for key in verdict.SYSTEM_TEXTS if WINDOWS_ONLY.search(messages[key])} == {
+        "advice.dns_change", "advice.dns_flush", "advice.dns_hosts_file", "advice.firewall_allow",
+    }
+
+
+@pytest.mark.parametrize(
+    ("platform", "system"), [("win32", None), ("darwin", "macos"), ("linux", "linux"), ("freebsd14", "linux")]
+)
+def test_each_system_gets_its_own_text_where_there_is_one_and_windows_the_plain_key(monkeypatch, platform, system):
+    monkeypatch.setattr(sys, "platform", platform)
+    assert {key: verdict.for_system(key) for key in verdict.SYSTEM_TEXTS} == {
+        key: f"{key}.{system}" if system in own else key for key, own in verdict.SYSTEM_TEXTS.items()
+    }
+
+
+WINDOWS_CASES = {name: case for name, case in VERDICT_CASES.items() if case.platform == "win32"}  # every network once
+
+
+@pytest.mark.parametrize("case", WINDOWS_CASES.values(), ids=WINDOWS_CASES.keys())
+def test_no_advice_on_macos_or_linux_names_what_only_windows_has(net, monkeypatch, case):
+    results = _run(net, case)
+    macos, linux, freebsd = (
+        _decide(monkeypatch, replace(case, platform=platform), results) for platform in ("darwin", "linux", "freebsd14")
+    )
+    assert freebsd == linux
+    for lang in i18n.LANGUAGES:
+        i18n.set_language(lang)
+        shown = [render(text) for made in (macos, linux) for text in _verdict_texts(made)]
+        assert [text for text in shown if WINDOWS_ONLY.search(text)] == [], lang
+
+
 PAST_ROUTER = "verdict.past_router.explanation"  # a clean router nests the relays' explanation whole (rule 8c)
 
 
@@ -3266,8 +3473,8 @@ def _fresh_report(monkeypatch, case: VerdictCase) -> list[str]:
 
 
 def _fresh_cli(monkeypatch, capsys, case: VerdictCase) -> list[str]:
-    """What `--cli` prints for the case, in the current language, on a fresh FakeNet."""
-    case.breaks(FakeNet().install(monkeypatch))
+    """What `--cli` prints for the case, in the current language, on a fresh FakeNet of the case's system."""
+    case.breaks(FakeNet(platform=case.platform).install(monkeypatch))
     assert wholagged.run_cli() == 0
     return capsys.readouterr().out.removesuffix("\n").split("\n")
 
@@ -3366,16 +3573,16 @@ def test_report_of_a_run_made_before_a_switch_is_in_the_language_shown(monkeypat
     assert report.build_report(results, made) == armenian  # and back, word for word
 
 
-# One case per side; together they print every mark.
+# One case per side; together they print every mark. Then one per system: `run_cli()` finds out the system by itself.
 CLI_CASES = {
     name: VERDICT_CASES[name]
-    for name in ("no-internet", "login-servers-partly-refused", "valve-503", "all-ok", "valve-unreachable")
+    for name in ("no-internet", "login-servers-partly-refused", "valve-503", "all-ok", "valve-unreachable",
+                 "all-ok-on-macos", "dns-leads-home-on-linux")
 }
 
 
 @pytest.mark.parametrize("case", CLI_CASES.values(), ids=CLI_CASES.keys())
 def test_cli_output_follows_the_language_and_reads_like_the_report(monkeypatch, capsys, case):
-    here = replace(case, platform=sys.platform)  # run_cli() decides on the real platform: so does its report
     printed = {}
     for lang, catalogue in [("hy", _messages("hy")), ("en", RUN_EN)]:
         _use(monkeypatch, lang, catalogue)
@@ -3391,7 +3598,7 @@ def test_cli_output_follows_the_language_and_reads_like_the_report(monkeypatch, 
         ], lang
         assert lines[rule + 4 : rule + 6] == ["", f"{catalogue['report.advice']}:"], lang
         # Under its banner, the terminal prints the report's own lines: the same rows, labels and advice.
-        assert [line for line in lines[2:] if line != "=" * 60] == _fresh_report(monkeypatch, here)[4:], lang
+        assert [line for line in lines[2:] if line != "=" * 60] == _fresh_report(monkeypatch, case)[4:], lang
         printed[lang] = lines
 
     assert printed["en"][0] == f"{PRODUCT_LINE} — checking..."

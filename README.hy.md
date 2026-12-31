@@ -6,7 +6,7 @@
 [![Microsoft Store](https://img.shields.io/badge/Microsoft%20Store-wholagged-0078D6)](https://apps.microsoft.com/detail/9PLC0R4HZM6S)
 [![PyPI](https://img.shields.io/pypi/v/wholagged?logo=pypi&logoColor=white)](https://pypi.org/project/wholagged/)
 [![Python 3.15+](https://img.shields.io/badge/python-3.15%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)](#պահանջներ)
+[![Platforms: Windows, macOS, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-0078D6)](#պահանջներ)
 [![GUI: PySide6](https://img.shields.io/badge/GUI-PySide6-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](#աջակցիր-նախագծին)
@@ -21,7 +21,7 @@ wholagged-ը փոքր desktop tool է, որը մոտ 10–20 վայրկյանո�
 - թվարկում է, թե ինչ անել այն ուղղելու համար։
 
 Tool-ն աշխատում է Windows-ում ([ներբեռնիր այն Microsoft Store-ից](https://apps.microsoft.com/detail/9PLC0R4HZM6S)),
-իսկ macOS-ի և Linux-ի աջակցությունն ընթացքի մեջ է։
+macOS-ում և Linux-ում ([PyPI-ից](#pypi-ից-windows-macos-linux))։
 
 ## Հնարավորություններ
 
@@ -44,10 +44,13 @@ Tool-ն աշխատում է Windows-ում ([ներբեռնիր այն Microsoft
   այս երկուսը չի տարբերում) կամ `--screen lag` գրելով։
 - **Report, որը կարելի է պատճենել։** «Պատճենել report-ը» կոճակն ամբողջ արդյունքը պատճենում է clipboard-ում որպես text, որը սկսվում է app-ի անունով և տարբերակով։
   Դա ապացույց է provider-ի support-ի համար։
-- **Admin իրավունք պետք չէ։** Ping-ն արվում է անմիջապես Windows-ի `IcmpSendEcho` API-ով.
-  - UAC-ի հարցում չկա.
+- **Admin իրավունք պետք չէ։** App-ը ping-ն ինքն է անում՝ Windows-ում `IcmpSendEcho` API-ով, իսկ macOS-ում և Linux-ում՝
+  սովորական օգտատիրոջ ICMP socket-ով.
+  - ո՛չ UAC-ի հարցում կա, ո՛չ էլ `sudo` է պետք.
   - console-ի պատուհան չի բացվում.
-  - արդյունքը կախված չէ Windows-ի լեզվից։
+  - արդյունքը կախված չէ համակարգի լեզվից։
+- **Խորհուրդներ հենց քո համակարգի համար։** DNS-ը փոխելու, firewall-ը ստուգելու և նման այլ քայլերը գրված են Windows-ի,
+  macOS-ի կամ Linux-ի համար՝ նայած, թե որն ես օգտագործում։
 - **Պատուհան կամ terminal։** Լռելյայն բացվում է PySide6 պատուհան, իսկ `--cli`-ով նույն ստուգումները տպվում են terminal-ում
   (Microsoft Store-ից տեղադրելիս՝ `wholagged-cli` հրամանով)։
 - **Քո լեզվով։** Հայերեն, ռուսերեն կամ անգլերեն՝ ըստ քո համակարգչի լեզվի կարգավորումների.
@@ -55,6 +58,8 @@ Tool-ն աշխատում է Windows-ում ([ներբեռնիր այն Microsoft
     Settings → Language-ում նշված լեզուներից մեկն է (օրինակ՝ քանի որ գրում ես հայերեն ստեղնաշարով).
   - հակառակ դեպքում որոշում է քո համակարգի ինտերֆեյսի լեզուն. ռուսերեն՝ ռուսերենի, բելառուսերենի, ղազախերենի և ղրղզերենի դեպքում,
     անգլերեն՝ մնացած բոլոր դեպքերում.
+  - macOS-ում և Linux-ում որոշում է terminal-ի լեզուն (`LANG`), իսկ եթե macOS-ում այն նշված չէ՝ System Settings →
+    General → Language & Region-ի լեզուների ցուցակը, և այստեղ էլ առաջնությունը հայերենինն է.
   - պատուհանի վերևի ՀԱՅ / РУС / ENG կոճակներով լեզուն կարող ես փոխել ցանկացած պահի, նույնիսկ ստուգման ընթացքում.
     արդյունքները, եզրակացությունը և պատճենվող report-ը նույնպես անցնում են ընտրած լեզվին.
   - `--lang hy`, `--lang ru` կամ `--lang en`-ով լեզուն ընտրում ես գործարկելիս՝ և՛ պատուհանի, և՛ `--cli`-ի համար։
@@ -243,27 +248,25 @@ uv sync
 
 ## Պլատֆորմների աջակցություն
 
-Նպատակն այն է, որ tool-ն աշխատի Windows-ում, macOS-ում և Linux-ում։ Առայժմ լիարժեք աջակցվում է միայն Windows-ը։
+Ստուգումները և եզրակացությունը բոլոր պլատֆորմներում նույնն են, իսկ խորհուրդները գրված են քո համակարգի համար։
 
-| Պլատֆորմ | Վիճակ |
-|---|---|
-| Windows 10 / 11 | ✅ Լիարժեք աջակցվում է |
-| Linux | ⚠️ Աշխատում է, բայց կան հայտնի խնդիրներ |
-| macOS | ⚠️ Աշխատում է, բայց իրական Mac-ի վրա դեռ չի ստուգվել |
+| Պլատֆորմ | Վիճակ | Որտեղից ներբեռնել |
+|---|---|---|
+| Windows 10 / 11 | ✅ Աջակցվում է | Microsoft Store կամ PyPI |
+| Linux | ✅ Աջակցվում է | PyPI |
+| macOS | ✅ Աջակցվում է (պատուհանի մասին տես ներքևում) | PyPI |
 
 ### Հայտնի խնդիրներ (կուղղվեն)
 
-- **macOS և Linux. ping-ն արվում է համակարգի `ping` հրամանով։**
-  - Timeout-ը փոխանցվում է ճիշտ միավորով (macOS-ում՝ միլիվայրկյան, Linux-ում՝ վայրկյան)։
-  - Հրամանը գործարկվում է չեզոք locale-ով, այնպես որ արդյունքը կախված չէ համակարգի լեզվից։
-  - Նախատեսված է native implementation առանց `ping` հրամանի, ինչպես Windows-ում։
 - **VPN TAP adapter-ով** (OpenVPN-ի դասական driver-ը), որն ամբողջ traffic-ը տանում է իր միջով. տնային ցանցի ստուգումը
   քո router-ի փոխարեն չափում է VPN-ի tunnel-ը։ WireGuard-ի տիպի VPN-ների հետ այս խնդիրը չկա։
-- **Խորհուրդները Windows-ի համար են։** Windows Firewall-ի, `ipconfig /flushdns`-ի, network adapter-ի կարգավորումների
-  և `.exe` ֆայլերի մասին խորհուրդները macOS-ում և Linux-ում չեն գործում։
+- **Linux, որը սովորական օգտատերերին ping անել չի թողնում** (քո խումբը `net.ipv4.ping_group_range`-ի մեջ չէ). app-ը դրա
+  փոխարեն օգտագործում է `ping` հրամանը, ուստի այն պետք է տեղադրված լինի։
+- **Պատուհանը Mac-ում** ստուգված է միայն GitHub-ի test Mac-երի վրա, ոչ թե խաղացողի համակարգչում։ Եթե այն բացվելիս կախվի,
+  գործարկիր app-ը `--cli`-ով (նույն ստուգումները terminal-ում) և [գրիր մեզ](https://github.com/cholakhyanerik/wholagged/issues)։
 - **macOS-ում test-երն ավելի հազվադեպ են գործարկվում։** Կոդի ամեն փոփոխություն ստուգվում է Windows-ում և Linux-ում,
-  իսկ macOS-ում test-երը գործարկվում են միայն pull request-ների համար կամ ձեռքով։ Test-երը օգտագործում են fake ցանց,
-  դրա համար վերևի խնդիրները չեն ծածկում։
+  իսկ macOS-ում test-երը գործարկվում են միայն pull request-ների համար կամ ձեռքով։ Հենց պատուհանի test-երը գործարկվում են
+  միայն Windows-ում։
 
 ### Համակարգի նվազագույն տարբերակներ
 
@@ -282,7 +285,7 @@ src/wholagged/
                 --screen՝ --cli-ի հետ)
   games.py      խաղերը՝ ինչով են տարբերվում Dota 2-ը, CS2-ն և Deadlock-ը (Valve-ի հասցեները, անունները, էկրանները)
   checks.py     յոթ ստուգումները (միայն standard library)
-  icmp.py       ping-ը Windows-ում IcmpSendEcho-ով (ctypes)
+  icmp.py       ping-ը՝ Windows-ում IcmpSendEcho-ով (ctypes), macOS-ում և Linux-ում ICMP socket-ով
   gateway.py    routing table-ում գտնում է քո router-ի հասցեն
   game_install.py գտնում է տեղադրված խաղի տարբերակը Steam-ի ֆայլերում (միայն կարդում է, ոչինչ չի ուղարկում)
   verdict.py    ստուգումների արդյունքից հանում է եզրակացությունը
@@ -297,7 +300,7 @@ tests/
   test_scenarios.py   end-to-end սցենարներ. կոտրիր մի բան, սպասիր մեկ եզրակացություն
   test_games.py       նույնը ամեն խաղի համար՝ միայն իր հասցեները, տեքստերում միայն իր անունները, --game
   test_parsing.py     Valve-ի API պատասխանների parsing
-  test_net_helpers.py HTTP սխալների մշակում, ping հրամանը, version-ի համաժամեցում
+  test_net_helpers.py HTTP սխալների մշակում, ping (echo փաթեթը, socket-ը, հրամանը), version-ի համաժամեցում
   test_net_limits.py  ժամանակի սահմաններ, redirect-ներ, կեսից կտրված պատասխաններ, DNS-ից ստացված local հասցեներ
   test_gateway.py     router-ի հասցեի որոնում Windows-ում, Linux-ում և macOS-ում
   test_game_install.py խաղի տարբերակի որոնում Steam-ի նմուշային թղթապանակներում՝ առանց որևէ ցանցային ուղի բացելու
@@ -345,7 +348,6 @@ Tool-ն անձնական օգտագործման համար անվճար է, և �
 
 Պլանավորված է.
 
-- **Cross-platform.** ուղղել macOS-ի և Linux-ի [հայտնի խնդիրները](#հայտնի-խնդիրներ-կուղղվեն)։
 - **Ֆոնային մոնիթորինգ (վճարովի Pro տարբերակ).** ամբողջ օրը գրանցել ping-ն ու packet loss-ը, ցույց տալ գրաֆիկներ
   և պատրաստել PDF report, որը կարող ես ուղարկել provider-ին որպես ապացույց։
 

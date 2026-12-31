@@ -41,8 +41,9 @@ and it sends nothing about you to its author or to anyone else.</p>
     version Valve accepts; it is sent only when the app finds the game on your computer.</li>
 </ul>
 <p>These requests carry nothing else about you: the web requests name only the app, its version and the picked game, and
-the pings carry only fixed filler data (on Windows, the app's name). As with any connection, the servers see your IP
-address; what they do with it is covered by their own privacy policies (Valve, Cloudflare, Google, Quad9).</p>
+the pings carry only the app's name and filler data. On macOS and Linux a few bytes of it are random, new for every ping, so
+that the app can tell the reply to its own ping. Where Linux doesn't let the app ping by itself, the system's ping command
+does it, with filler data of its own. As with any connection, the servers see your IP address; what they do with it is covered by their own privacy policies (Valve, Cloudflare, Google, Quad9).</p>
 
 <h2>What stays on your computer</h2>
 <ul>
@@ -55,7 +56,8 @@ address; what they do with it is covered by their own privacy policies (Valve, C
     when your Dota 2 or Deadlock is out of date, they also give its version number), the game you picked, the date and time with your time zone,
     your system's name and version (for example, Windows 11) and the app's version. Your router's address is in it
     only when it is a private one (like 192.168.1.1); a public address would point to you, so it is never shown.</li>
-  <li>To pick its language, the app reads your computer's language settings. They never leave your computer.</li>
+  <li>To pick its language, the app reads your computer's language settings (on a Mac they can be in your preferences file, from
+    which it takes only the list of languages). They never leave your computer.</li>
   <li>When you check Dota 2 or Deadlock, the app looks whether that game is up to date: it finds Steam's folder (on
     Windows, in the registry) and reads Steam's list of game libraries, the game's install record and the game's version
     file, on your computer only. When you check Counter-Strike 2, it reads none of these. On Windows
@@ -69,8 +71,8 @@ address; what they do with it is covered by their own privacy policies (Valve, C
   <li>no accounts and no sign-in; it never asks for your Steam login;</li>
   <li>no analytics, telemetry or crash reports;</li>
   <li>no ads and no tracking;</li>
-  <li>it reads none of your own files except the Steam records named above, and never your Steam account, your login
-    or other programs;</li>
+  <li>it reads none of your own files except the Steam records and the language settings named above, and never your Steam
+    account, your login or other programs;</li>
   <li>it doesn't need administrator rights;</li>
   <li>it doesn't check for updates or update itself.</li>
 </ul>

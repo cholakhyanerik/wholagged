@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import ssl
+import sys
 from urllib.parse import urlsplit
 
 from wholagged import checks, game_install, gateway, icmp
@@ -73,9 +74,14 @@ def _local_address() -> str:
 
 
 class FakeNet:
-    """Each attribute is a knob a test can turn to break one part of the network."""
+    """Each attribute is a knob a test can turn to break one part of the network.
 
-    def __init__(self) -> None:
+    It plays a Windows PC wherever the tests run: the advice depends on `sys.platform` (`verdict.for_system()`), and most
+    tests compare Windows' texts. `platform` makes it a Mac ("darwin") or a Linux PC ("linux").
+    """
+
+    def __init__(self, platform: str = "win32") -> None:
+        self.platform = platform
         self.internet = True
         self.dns = True
         self.unresolved: set[str] = set()  # names that don't resolve while the rest of DNS works
@@ -130,6 +136,7 @@ class FakeNet:
         self.clock = 0.0
 
     def install(self, monkeypatch) -> FakeNet:
+        monkeypatch.setattr(sys, "platform", self.platform)
         monkeypatch.setattr(checks, "tcp_probe", self.tcp_probe)
         monkeypatch.setattr(checks, "_resolve", self.resolve)
         monkeypatch.setattr(checks, "http_get_json", self.http_get_json)
