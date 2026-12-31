@@ -20,14 +20,3 @@ jobs:
           enable-cache: false
       - run: uv sync --locked
       - run: uv run python live_check.py
-      - if: always()
-        run: |
-          defaults read -g AppleLanguages || true
-          ls -l ~/Library/Preferences/.GlobalPreferences.plist /Library/Preferences/.GlobalPreferences.plist || true
-          echo "LANG=$LANG LC_ALL=$LC_ALL"
-      - if: always()
-        run: uv run wholagged --cli --lang en
-      - if: always()
-        run: >-
-          QT_QPA_PLATFORM=offscreen uv run python -c "from PySide6.QtWidgets import QApplication; from wholagged.gui
-          import MainWindow; app = QApplication([]); w = MainWindow(); w.show(); app.processEvents(); print('gui ok')"
