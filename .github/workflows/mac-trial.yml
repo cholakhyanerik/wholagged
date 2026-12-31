@@ -7,7 +7,11 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -21,24 +25,18 @@ jobs:
       - run: uv sync --locked
       - run: |
           source .venv/bin/activate
-          mkdir out
-          system_icon() { perl -e 'alarm 12; exec @ARGV' osascript -l JavaScript system_icon.js 2>&1 || echo "no answer in 12 s (exit $?)"; }
-          echo "== as the machine is"
-          system_icon > out/1-system.txt & python tiny_icon.py > out/2-tiny-icon.txt 2>&1 &
-          python live_check.py out/mac-en-noicon.png en noicon > out/3-en-noicon.txt 2>&1 &
-          python live_check.py out/mac-hy-noicon.png hy noicon > out/4-hy-noicon.txt 2>&1 &
-          wait; cat out/[1-4]-*.txt
-          ps ax -o pid,etime,command | grep -i iconservices | grep -v grep || echo "no iconservices process"
-          echo "== with IconServices restarted"
-          sudo killall -9 iconservicesd iconservicesagent || true
-          sleep 2
-          system_icon > out/5-system.txt & python tiny_icon.py > out/6-tiny-icon.txt 2>&1 &
-          python live_check.py out/mac-en.png en > out/7-en.txt 2>&1 &
-          wait; cat out/[5-7]-*.txt
-          screencapture -x out/screen.png || true
+          mkdir out; uname -m; sw_vers -productVersion
+          perl -e 'alarm 75; exec @ARGV' swift ask.swift > out/swift.txt 2>&1 &
+          echo "== alone: a tiny Qt window"; python tiny.py 2>&1 || true
+          echo "== alone: our window"; python live_check.py out/mac-en.png en 2>&1 || true
+          echo "== our window, never focused"
+          python live_check.py out/mac-en-nofocus.png en nofocus > out/a.txt 2>&1 &
+          python live_check.py out/mac-hy-nofocus.png hy nofocus > out/b.txt 2>&1 &
+          sleep 5; screencapture -x out/screen.png || true
+          wait; cat out/a.txt out/b.txt out/swift.txt
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: window
+          name: window-${{ matrix.os }}
           path: out
           retention-days: 1

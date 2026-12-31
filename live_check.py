@@ -8,12 +8,13 @@ from wholagged import gui, i18n
 
 i18n.set_language(sys.argv[2] if len(sys.argv) > 2 else "en")
 say("imported")
-if len(sys.argv) > 3:  # NO_ICON
-    from PySide6.QtWidgets import QApplication, QWidget
-    QApplication.setWindowIcon = QWidget.setWindowIcon = lambda *a: None
 app = gui.style_app(gui._application())
 say("app", app.platformName())
 win = gui.MainWindow(); say("window made")
+if len(sys.argv) > 3:  # never the focus window
+    from PySide6.QtCore import Qt
+    win.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    win.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus)
 gui._fit_to_screen(win)
 win.show(); say("shown")
 began, done = time.monotonic(), []
