@@ -193,6 +193,8 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   yet (WL-170).
 
 ## Pitfalls
+- A test of who gets how much of a time limit replaces the module's `time` with a clock of its own: a real `sleep(0.1)` took
+  over 0.15 s on GitHub's Mac and failed one that had always passed (WL-169).
 - pytest runs with `-p no:cacheprovider` (no `.pytest_cache`), so `--lf` is not available.
 - Tests import `fakes` because pytest's default `prepend` import mode puts `tests/` on `sys.path`;
   there is no `conftest.py`.

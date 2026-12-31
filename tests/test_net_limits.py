@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import urllib.request
+from types import SimpleNamespace
 
 import pytest
 
@@ -465,7 +466,8 @@ def dns(monkeypatch):
         def __init__(self):
             self.connected: list[tuple[str, float]] = []
             self.dead: set[str] = set()  # addresses that don't answer
-            self.lookup_takes_s = self.connection_takes_s = 0.0
+            self.wait = lambda timeout: None  # what a dead address does with the time it is given
+            self.lookup_takes_s = 0.0
 
         def __call__(self, *ips):
             def getaddrinfo(name, port, family, kind):
@@ -479,7 +481,7 @@ def dns(monkeypatch):
     def create_connection(address, timeout):
         fake.connected.append((address[0], timeout))
         if address[0] in fake.dead:
-            time.sleep(fake.connection_takes_s)
+            fake.wait(timeout)
             raise TimeoutError
         return io.BytesIO()  # closes itself like a socket
 
@@ -534,14 +536,16 @@ def test_the_second_address_is_tried_when_the_first_is_silent(dns):
 
 
 def test_many_silent_addresses_share_one_deadline(dns, monkeypatch):
-    monkeypatch.setattr(checks, "CONNECT_DEADLINE_S", 0.15)
+    # A clock of its own: with real pauses, a slow machine used the whole deadline up at the first address.
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(checks, "time", SimpleNamespace(monotonic=lambda: clock.now, perf_counter=lambda: clock.now))
+    monkeypatch.setattr(checks, "CONNECT_DEADLINE_S", 0.375)
     ips = [f"155.133.248.{n}" for n in range(1, 21)]
     dns(*ips)
-    dns.dead, dns.connection_takes_s = set(ips), 0.1
-    ms, error = checks.tcp_probe("cm.example.net", 27019, timeout=0.1)
+    dns.dead, dns.wait = set(ips), lambda timeout: setattr(clock, "now", clock.now + timeout)
+    ms, error = checks.tcp_probe("cm.example.net", 27019, timeout=0.25)
     assert ms is None and error.key == "error.timeout"
-    assert len(dns.connected) <= 2  # not twenty times the timeout
-    assert dns.connected[0][1] == pytest.approx(0.1) and dns.connected[-1][1] < 0.1
+    assert dns.connected == [(ips[0], 0.25), (ips[1], 0.125)]  # the second gets what is left, the other 18 nothing
 
 
 CM_NAMES = {host for host, _, _ in checks.pick_cm_targets(CM_LIST["response"]["serverlist"])}
