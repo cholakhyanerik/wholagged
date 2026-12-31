@@ -1,6 +1,6 @@
 """The real window on a real display (WL-169): start a live check, wait for the verdict, take a picture."""
 import faulthandler, sys, time
-faulthandler.dump_traceback_later(40, exit=True)
+faulthandler.dump_traceback_later(30, exit=True)
 T0 = time.monotonic()
 def say(*a): print(f"{sys.argv[2]} {time.monotonic() - T0:5.1f}", *a, flush=True)
 from PySide6.QtCore import QTimer
@@ -8,6 +8,9 @@ from wholagged import gui, i18n
 
 i18n.set_language(sys.argv[2] if len(sys.argv) > 2 else "en")
 say("imported")
+if len(sys.argv) > 3:  # NO_ICON
+    from PySide6.QtWidgets import QApplication, QWidget
+    QApplication.setWindowIcon = QWidget.setWindowIcon = lambda *a: None
 app = gui.style_app(gui._application())
 say("app", app.platformName())
 win = gui.MainWindow(); say("window made")
