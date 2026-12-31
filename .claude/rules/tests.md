@@ -22,9 +22,10 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 - `net.ping_timeouts` records `(ip, timeout_ms)` of every ping. `net.clock` is installed as
   `icmp._monotonic`: a router ping adds its reply time (its timeout when lost), a sleep its seconds; other
   pings add nothing. Unit tests of `ping_series` script `icmp._monotonic` instead; it is read before the gap.
-- The Dota on the fake PC: `dota_client` (`DOTA_CLIENT` = 7001, what `dota_install.client_version()` would read; None =
-  no Dota or unreadable) replaces that function, so no test reads the real Steam folder. The fake GC accepts 7001
-  (`GC_CLIENT_OK`, `http[checks.GC_CLIENT_URL]`), so the default PC is up to date. `net.requested` lists every URL
+- The games on the fake PC: `clients[game.id]` (`CLIENT` = 7001, what `game_install.client_version()` would read; None =
+  not installed or unreadable) replaces that function, so no test reads the real Steam folder; `clients_read` lists the
+  games asked for. `http` holds every game's own addresses (`Game.relays_url`, `gc_version_url`, `gc_client_url`), and
+  one a game doesn't have is a `KeyError`. The fake GC accepts 7001 (`GC_CLIENT_OK`), so the default PC is up to date. `net.requested` lists every URL
   asked for, for "Valve wasn't asked" asserts. `test_scenarios.py`'s `_client(net, installed, minimum)` sets both.
   Its `reads` fixture replaces `client_version` by a function that blocks until `release` is set, with a 0.05 s
   deadline, and joins its threads at teardown: `checks._last_client_read` is module state, and a thread left
@@ -58,7 +59,7 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   `_Trickle` sends one byte at a time; `dns` replaces `getaddrinfo` and `create_connection`. A test that fakes a whole
   request sets `checks._opener` (`_open_with()` in `test_net_helpers.py`): replacing `urlopen` does nothing, and the
   request would go to the real network.
-- `test_dota_install.py` builds sample Steam folders in `tmp_path` (`_libraries()`, `_dota()`) and always passes
+- `test_game_install.py` builds sample Steam folders in `tmp_path` (`_libraries()`, `_dota()`) and always passes
   `client_version()` its `roots`, never reading the real Steam. `_spy_on_files()` records every `os.stat` / `os.open`
   of the module, so a test shows a network path was never touched (after every call); `_local_mounts` is replaced to
   play a mapped drive, and `sys.modules["winreg"]` by a fake for the registry reader, on every OS. FIFO tests are

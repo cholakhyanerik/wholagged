@@ -23,6 +23,7 @@ import sys
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -34,6 +35,7 @@ if str(ROOT / "tests") not in sys.path:
 # No Qt at import: tests/test_store_listing.py reads SCENARIOS and LANGUAGES, and calls window_texts(), on the
 # Linux runner too.
 from wholagged import APP_NAME, __version__, checks, i18n, verdict
+from wholagged.games import CS2, DEADLOCK, DOTA2, GAMES, Game
 from wholagged.i18n import render, t
 from wholagged.locales import LANGUAGE_LABELS
 from wholagged.models import CheckResult, Status, Verdict
@@ -58,19 +60,24 @@ def _home_network(net: FakeNet) -> None:
 
 
 def _valve(net: FakeNet) -> None:
-    net.http[checks.GC_VERSION_URL] = {"result": {"success": False}}  # Dota 2's Game Coordinator is down
+    net.http[DOTA2.gc_version_url] = {"result": {"success": False}}  # Dota 2's Game Coordinator is down
 
 
 def _all_fine(net: FakeNet) -> None:
     pass
 
 
-# In the order of the listing: the three sides first, then a clean run.
-SCENARIOS: dict[str, Callable[[FakeNet], None]] = {
-    "provider": _provider,
-    "home-network": _home_network,
-    "valve": _valve,
-    "all-fine": _all_fine,
+class Scenario(NamedTuple):
+    game: Game
+    breaks: Callable[[FakeNet], None]
+
+
+# In the order of the listing: the three sides first, then a clean run. Each game is chosen in one of them at least.
+SCENARIOS: dict[str, Scenario] = {
+    "provider": Scenario(DOTA2, _provider),
+    "home-network": Scenario(CS2, _home_network),
+    "valve": Scenario(DOTA2, _valve),
+    "all-fine": Scenario(DEADLOCK, _all_fine),
 }
 
 
@@ -83,28 +90,30 @@ def texts_file(image: str) -> str:
     return image.removesuffix(".png") + ".txt"
 
 
-def _run(mp: pytest.MonkeyPatch, breaks: Callable[[FakeNet], None]) -> tuple[dict[str, CheckResult], Verdict]:
+def _run(mp: pytest.MonkeyPatch, scenario: Scenario) -> tuple[dict[str, CheckResult], Verdict]:
     """A finished run of one scenario on FakeNet, read as on Windows: the Store's screenshots are of the Windows app,
     so per-platform advice must come out the same on the Linux runner."""
     net = FakeNet().install(mp)
-    breaks(net)
+    scenario.breaks(net)
     mp.setattr(sys, "platform", "win32")
-    results = checks.run_checks()
-    return results, verdict.decide(results)
+    results = checks.run_checks(game=scenario.game)
+    return results, verdict.decide(results, game=scenario.game)
 
 
 def _details_open(res: CheckResult) -> bool:
     return bool(res.details) and res.status in (Status.WARN, Status.FAIL)  # gui.CheckRow.set_result()
 
 
-def _texts(results: dict[str, CheckResult], made: Verdict) -> list[str]:
+def _texts(game: Game, results: dict[str, CheckResult], made: Verdict) -> list[str]:
     """Every text of the finished window in the current language, one line each: the top bar, the left column from
     top to bottom (the last checks are scrolled out of view), then the verdict card. `_shot()` and `tests/test_gui.py`
     check it against the window's own widgets, so it can't miss a label the window gained. Never edit the `.txt` files by hand: the PNGs beside them would stay as they were."""
     texts = [APP_NAME, *(LANGUAGE_LABELS[code] for code in i18n.LANGUAGES)]  # the switcher, in gui's order
     total = len(checks.CHECKS)
-    texts += ["DOTA 2", t("app.subtitle"), t("gui.screen.title"), t("gui.screen.none"), t("gui.run_again"),
-              t("gui.ready"), f"{total}/{total}", t("gui.ready")]  # the choice of what Dota shows is unset (WL-148)
+    texts += [each.short for each in GAMES.values()]  # the game selector
+    # The choice of what the game shows is unset (WL-148).
+    texts += [t("app.subtitle", title=game.name), t("gui.screen.title", game=game.short), t("gui.screen.none"),
+              t("gui.run_again"), t("gui.ready"), f"{total}/{total}", t("gui.ready")]
     relays = results["relays"].data  # every scenario measures the relays and the router
     for tile, value in (("router", checks.fmt_ms(results["gateway"].latency_ms)),
                         ("valve", checks.fmt_ms(relays["best_ms"])),
@@ -114,7 +123,7 @@ def _texts(results: dict[str, CheckResult], made: Verdict) -> list[str]:
     chip = t(f"side.{made.side}.chip")
     texts += [t("gui.route_title"), chip, *(t(f"gui.zone.{zone}") for zone in ("pc", "home", "isp", "valve"))]
     texts += [t("gui.checks_title"), str(total)]
-    for n, spec in enumerate(checks.CHECKS, 1):
+    for n, spec in enumerate(checks.checks_for(game), 1):
         res = results[spec.key]
         texts += [str(n), spec.title, render(res.summary), t(f"status.{res.status}")]
         if res.latency_ms is not None:
@@ -126,18 +135,18 @@ def _texts(results: dict[str, CheckResult], made: Verdict) -> list[str]:
     texts += [t("report.verdict"), chip, render(made.headline), render(made.explanation), t("report.advice")]
     for n, advice in enumerate(made.advice, 1):
         texts += [str(n), render(advice)]
-    texts += [t("gui.copy_report"), "steamstat.us", t("gui.outage_reports")]
+    texts += [t("gui.copy_report"), "steamstat.us", *([t("gui.outage_reports")] if game.outages_url else [])]
     return [line for text in texts for line in text.split("\n")]
 
 
-def window_texts(language: str, breaks: Callable[[FakeNet], None]) -> list[str]:
+def window_texts(language: str, scenario: Scenario) -> list[str]:
     """The texts of one scenario's screenshot, made now without Qt: tests/test_store_listing.py compares them with
     the file written next to the image, so a changed text without new screenshots fails there."""
     before = i18n.get_language()
     try:
         with pytest.MonkeyPatch.context() as mp:
             i18n.set_language(language)
-            return _texts(*_run(mp, breaks))
+            return _texts(scenario.game, *_run(mp, scenario))
     finally:
         i18n.set_language(before)
 
@@ -156,13 +165,14 @@ def _widget_texts(win) -> list[str]:
     return lines
 
 
-def _shot(app, language: str, breaks: Callable[[FakeNet], None], path: Path) -> None:
+def _shot(app, language: str, scenario: Scenario, path: Path) -> None:
     from wholagged import gui
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(gui.CheckWorker, "start", lambda self: None)  # start() sets the window up, runs nothing
         i18n.set_language(language)
-        results, made = _run(mp, breaks)
+        results, made = _run(mp, scenario)
         win = gui.MainWindow()
+        win.hero.choose_game(scenario.game)
         win.resize(gui.WINDOW)
         win.topbar.version.hide()  # every release changes it
         win.show()
@@ -174,7 +184,7 @@ def _shot(app, language: str, breaks: Callable[[FakeNet], None], path: Path) -> 
         for _ in range(5):  # the heights of wrapped texts settle over a few passes
             app.processEvents()
         image = win.grab().toImage()
-        texts, shown = _texts(results, made), _widget_texts(win)
+        texts, shown = _texts(scenario.game, results, made), _widget_texts(win)
         win.close()
         win.deleteLater()
     if sorted(shown) != sorted(texts):
@@ -203,8 +213,8 @@ def main() -> int:
         for listing, language in LANGUAGES.items():
             folder = OUT / listing
             folder.mkdir(parents=True, exist_ok=True)
-            for name, (_, breaks) in zip(file_names(), SCENARIOS.items(), strict=True):
-                _shot(app, language, breaks, folder / name)
+            for name, scenario in zip(file_names(), SCENARIOS.values(), strict=True):
+                _shot(app, language, scenario, folder / name)
                 print(folder.relative_to(ROOT) / name)
             # Only after every shot of the listing worked: a run stopped by _shot() leaves the old files in place.
             keep = {*file_names(), *map(texts_file, file_names())}

@@ -2,7 +2,9 @@ wholagged
 ՀԱՅ
 РУС
 ENG
-DOTA 2
+Dota
+CS2
+Deadlock
 Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?
 What does Dota show?
 Not sure

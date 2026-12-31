@@ -10,7 +10,7 @@ would put this one back.
 ## Description
 
 ```text
-Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա, թե՞ ամեն խաղում lag ես զգում։ wholagged-ը 10–20 վայրկյանում պատասխանում է մեկ հարցի. խնդիրը քո տնային ցանցի՞ց է, internet provider-ի՞ց, թե՞ Valve-ի սերվերներից։
+Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա։ Counter-Strike 2-ում կամ Deadlock-ում lag ես զգո՞ւմ, թե՞ խաղը չի միանում։ Ընտրիր քո խաղը, և wholagged-ը 10–20 վայրկյանում կպատասխանի մեկ հարցի. խնդիրը քո տնային ցանցի՞ց է, internet provider-ի՞ց, թե՞ Valve-ի սերվերներից։
 
 Սեղմիր մեկ կոճակ, և յոթ ստուգումները կկատարվեն իրար հետևից.
 • Տնային ցանց. ping, packet loss և jitter մինչև քո router-ը
@@ -18,8 +18,8 @@ Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա, թե՞
 • DNS. քո համակարգիչը գտնո՞ւմ է Steam-ի հասցեները
 • Steam Web API. Valve-ը պատասխանո՞ւմ է, և նորմա՞լ է պատասխանում
 • Steam login սերվերներ. Steam client-ը կարո՞ղ է հասնել դրանց
-• Dota 2 Game Coordinator. պատասխանո՞ւմ է, և քո տեղադրված Dota-ն բավականաչափ նո՞ր է դրա համար (ստուգվում է անուղղակի՝ Valve-ի Web API-ի միջոցով. Dota-ի version-ը կարդացվում է Steam-ի ֆայլերից՝ քո համակարգչում, և ոչ մի տեղ չի ուղարկվում)
-• Valve-ի խաղային ցանց. ping, packet loss և jitter Valve-ի ամենամոտ խաղային relay-ներին
+• Խաղի Game Coordinator-ը. պատասխանո՞ւմ է, և քո տեղադրված Dota 2-ը կամ Deadlock-ը բավականաչափ նո՞ր է դրա համար (ստուգվում է անուղղակի՝ Valve-ի Web API-ի միջոցով. խաղի version-ը կարդացվում է Steam-ի ֆայլերից՝ քո համակարգչում, և ոչ մի տեղ չի ուղարկվում)
+• Valve-ի խաղային ցանց. ping, packet loss և jitter մինչև ամենամոտ relay-ները, որոնք Valve-ը նշում է քո խաղի համար
 
 Հետո հստակ եզրակացությունն ասում է, թե ում կողմից է խնդիրը (քո, provider-ի, Valve-ի, թե համակարգչի և Steam client-ի), և առաջարկում է քայլեր, որոնք կարող ես փորձել. վերագործարկիր router-ը, փոխիր DNS-ը, Windows Firewall-ում թույլատրիր խաղը, փորձիր հեռախոսի hotspot-ով, ստուգիր խաղի ֆայլերը։
 
@@ -30,24 +30,21 @@ Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա, թե՞
 • Գովազդ և analytics չկան. app-ը քո մասին ոչինչ ոչ մեկին չի ուղարկում և ստուգումների պատմություն չի պահում
 • Ներառված է նաև terminal-ի տարբերակը. գրիր wholagged-cli
 
-Անվճար է ոչ առևտրային օգտագործման համար։ Dota 2-ը և Steam-ը Valve Corporation-ի ապրանքային նշաններն են։ wholagged-ը կապված չէ Valve-ի հետ և Valve-ի կողմից հաստատված չէ։
+Անվճար է ոչ առևտրային օգտագործման համար։ Dota 2, Counter-Strike 2, Deadlock և Steam անուններն ու ապրանքային նշանները պատկանում են Valve Corporation-ին։ wholagged-ը կապված չէ Valve-ի հետ և Valve-ի կողմից հաստատված չէ։
 ```
 
 ## What's new in this version
 
 ```text
-Նոր. երբ DNS-ը Steam-ի login սերվերների համար իրական հասցեի փոխարեն local հասցե է տալիս (այդպես անում է ad-blocker-ը կամ փոփոխված hosts ֆայլը), եզրակացությունն այժմ ասում է, որ խնդիրը DNS-ն է, և հուշում է, թե ինչ անել։
-Փոխվեց. երբ կապը կախվում է, ստուգումն այլևս րոպեներով չի սպասում, այլ սովորաբար տևում է կես րոպեից պակաս։
-Փոխվեց. ամեն login սերվերի համար ցույց տրվող ժամանակն այժմ միայն կապի հաստատման ժամանակն է՝ առանց DNS հարցման։
-Ուղղվեց. երբ կապը խզվում է Valve-ի պատասխանի կեսին, մեղքն այլևս Valve-ի վրա չի գցվում։
-Ուղղվեց. եթե proxy-ն անջատես, հաջորդ ստուգումն այլևս դրա միջով չի անցնի։
-Անվտանգություն. app-ը redirect-ով երբեք չի անցնում անվտանգ (HTTPS) հասցեից ոչ անվտանգ հասցեի։
+Նոր. Dota 2-ից բացի այժմ կարող ես ստուգել նաև Counter-Strike 2-ը և Deadlock-ը։ Ընտրիր քո խաղը պատուհանի վերևում, և ստուգումը, եզրակացությունը, խորհուրդները և report-ը կլինեն հենց այդ խաղի մասին։
+Նոր. երբ քո Deadlock-ն ավելի հին է, քան Valve-ի սերվերներն ընդունում են, եզրակացությունն ասում է դա և հուշում է, թե ինչպես թարմացնել խաղը։ Dota 2-ի համար այդպես էր նաև առաջ։
+Նոր. այդ խաղերը terminal-ում ստուգելու համար գրիր wholagged-cli --game cs2 կամ --game deadlock։
 ```
 
 ## Short description
 
 ```text
-Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա, թե՞ lag ես զգում։ 10–20 վայրկյանում wholagged-ը ստուգում է քո router-ը, internet-ը, Steam-ը և Valve-ի խաղային relay-ները, հետո ասում է, թե ում կողմից է խնդիրը և ինչ անել։
+Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա, թե՞ CS2-ում կամ Deadlock-ում lag ես զգում։ 10–20 վայրկյանում wholagged-ը ստուգում է քո router-ը, internet-ը, Steam-ը և Valve-ի խաղային relay-ները, հետո ասում է, թե ում կողմից է խնդիրը և ինչ անել։
 ```
 
 ## Product features
@@ -55,6 +52,7 @@ Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա, թե՞
 One feature per line.
 
 ```text
+Ստուգում է Dota 2-ի, Counter-Strike 2-ի և Deadlock-ի կապը. ընտրիր քո խաղը պատուհանի վերևում
 Յոթ ցանցային ստուգում 10–20 վայրկյանում՝ քո router-ից մինչև Valve-ի խաղային relay-ները
 Հստակ եզրակացություն. քո տնային ցանցը, provider-ը, Valve-ի սերվերները կամ համակարգիչը և Steam client-ը
 Տարբերում է Wi-Fi-ի կամ router-ի խնդիրը provider-ի խնդրից, երբ քո router-ը պատասխանում է ping-ին
@@ -75,7 +73,7 @@ One caption per line, for the images in `screenshots/hy-am/` in file order (`<n>
 Քո router-ը պատասխանում է արագ և առանց կորստի, իսկ փաթեթները կորչում են դրանից այն կողմ. խնդիրը provider-ի մոտ է, և ահա թե ինչ կարող ես փորձել
 Packet loss կա արդեն մինչև router-ը. խնդիրը սկսվում է տանը, և ամենից հաճախ պատճառը Wi-Fi-ն է, cable-ը կամ հենց router-ը
 Ըստ Valve-ի Web API-ի՝ Dota 2 Game Coordinator-ը չի պատասխանում. խնդիրը, ամենայն հավանականությամբ, Valve-ի կողմից է, ոչ թե քո կապում
-Բոլոր ստուգումներն անցան հաջողությամբ. քո ցանցը կարգին է մինչև հենց Valve-ը։ Եթե Dota-ն դեռ չի միանում Game Coordinator-ին, նախ նայիր Steam Status կայքը, հետո ստուգիր համակարգիչը և Steam client-ը
+Բոլոր ստուգումներն անցան հաջողությամբ. քո ցանցը կարգին է մինչև հենց Valve-ը։ Եթե Deadlock-ը դեռ չի միանում, նախ նայիր Steam Status կայքը, հետո ստուգիր համակարգիչը և Steam client-ը
 ```
 
 ## Search terms
@@ -95,7 +93,7 @@ packet loss
 ## Copyright and trademark info
 
 ```text
-Copyright (c) 2026 Erik Cholakhyan. Dota 2-ը և Steam-ը Valve Corporation-ի ապրանքային նշաններն են։ wholagged-ը կապված չէ Valve-ի հետ և Valve-ի կողմից հաստատված չէ։
+Copyright (c) 2026 Erik Cholakhyan. Dota 2, Counter-Strike 2, Deadlock և Steam անուններն ու ապրանքային նշանները Valve Corporation-ինն են։ wholagged-ը կապված չէ Valve-ի հետ և նրա կողմից հաստատված չէ։
 ```
 
 ## Additional license terms

@@ -10,7 +10,7 @@ would put this one back.
 ## Description
 
 ```text
-Dota 2 stuck on "Searching for Game Coordinator", or lagging in every match? wholagged answers one question in 10 to 20 seconds: is the problem your home network, your internet provider, or Valve's servers?
+Dota 2 stuck on "Searching for Game Coordinator"? Counter-Strike 2 or Deadlock lagging, or not connecting? Pick your game, and wholagged answers one question in 10 to 20 seconds: is the problem your home network, your internet provider, or Valve's servers?
 
 Press one button, and seven checks run one after another:
 • Home network: ping, packet loss and jitter to your router
@@ -18,8 +18,8 @@ Press one button, and seven checks run one after another:
 • DNS: can your computer find Steam's addresses?
 • Steam Web API: does Valve answer, and answer normally?
 • Steam login servers: can the Steam client reach them?
-• Dota 2 Game Coordinator: is it answering, and is your installed Dota new enough for it? (checked indirectly, through Valve's Web API; your Dota's version is read from Steam's files on your PC and never sent anywhere)
-• Valve's game network: ping, packet loss and jitter to Valve's nearest game relays
+• The game's Game Coordinator: is it answering, and is your installed Dota 2 or Deadlock new enough for it? (checked indirectly, through Valve's Web API; the game's version is read from Steam's files on your PC and never sent anywhere)
+• Valve's game network: ping, packet loss and jitter to the nearest relays Valve lists for your game
 
 Then a clear verdict tells you whose side the problem is on (yours, your provider's, Valve's, or your PC and the Steam client), with steps to try: restart the router, change your DNS, allow the game through Windows Firewall, test over a phone hotspot, verify the game files.
 
@@ -30,24 +30,21 @@ Need to call your provider? "Copy report" puts every result on your clipboard as
 • No ads and no analytics: the app sends nothing about you to anyone and keeps no history of checks
 • A terminal version comes with it: type wholagged-cli
 
-Free for noncommercial use. Dota 2 and Steam are trademarks of Valve Corporation. wholagged is not affiliated with or endorsed by Valve.
+Free for noncommercial use. Dota 2, Counter-Strike 2, Deadlock and Steam are names and trademarks of Valve Corporation. wholagged is not affiliated with or endorsed by Valve.
 ```
 
 ## What's new in this version
 
 ```text
-New: when your DNS gives a local address instead of the real one for Steam's login servers (an ad blocker or a changed hosts file does that), the verdict now names DNS and says what to do.
-Changed: on a connection that stalls, the check usually ends in under half a minute instead of waiting for minutes.
-Changed: the time shown for each login server is the connection alone, without the DNS lookup.
-Fixed: when the connection breaks in the middle of Valve's answer, Valve is no longer blamed for it.
-Fixed: after you turn a proxy off, the next check no longer goes through it.
-Security: the app never follows a redirect from a secure (HTTPS) address to an insecure one.
+New: Counter-Strike 2 and Deadlock, next to Dota 2. Pick your game at the top of the window: the check, the verdict, the advice and the report are then about that game.
+New: when your Deadlock is older than Valve's servers accept, the verdict says so and how to update it, as it already did for Dota 2.
+New: in the terminal, wholagged-cli --game cs2 or --game deadlock checks that game.
 ```
 
 ## Short description
 
 ```text
-Dota 2 stuck on "Searching for Game Coordinator" or lagging? In 10 to 20 seconds wholagged checks your router, your internet, Steam and Valve's game relays, then tells you whose side the problem is on and what to do about it.
+Dota 2 stuck on "Searching for Game Coordinator", or CS2 or Deadlock lagging? In 10 to 20 seconds wholagged checks your router, your internet, Steam and Valve's game relays, then tells you whose side the problem is on and what to do about it.
 ```
 
 ## Product features
@@ -55,6 +52,7 @@ Dota 2 stuck on "Searching for Game Coordinator" or lagging? In 10 to 20 seconds
 One feature per line.
 
 ```text
+Checks Dota 2, Counter-Strike 2 and Deadlock: pick your game at the top of the window
 Seven network checks in 10 to 20 seconds, from your router to Valve's game relays
 A clear verdict: your home network, your provider, Valve's servers, or your PC and the Steam client
 Tells a Wi-Fi or router problem apart from a provider problem, when your router answers ping
@@ -75,7 +73,7 @@ One caption per line, for the images in `screenshots/en-us/` in file order (`<n>
 Your router answers quickly and without loss, but packets get lost past it: the trouble is on the provider's side, and here is what to try
 Packets get lost on the way to the router already: the trouble starts at home, most often with Wi-Fi, the cable or the router itself
 Valve's Web API says Dota 2's Game Coordinator isn't answering: the problem is most likely on Valve's side, not in your connection
-Every check passes: your network is fine all the way to Valve. If Dota still hangs on the Game Coordinator, check the Steam Status site first, then the PC and the Steam client
+Every check passes: your network is fine all the way to Valve. If Deadlock still can't connect, check the Steam Status site first, then the PC and the Steam client
 ```
 
 ## Search terms
@@ -95,7 +93,7 @@ internet connection test
 ## Copyright and trademark info
 
 ```text
-Copyright (c) 2026 Erik Cholakhyan. Dota 2 and Steam are trademarks of Valve Corporation; wholagged is not affiliated with or endorsed by Valve.
+Copyright (c) 2026 Erik Cholakhyan. Dota 2, Counter-Strike 2, Deadlock and Steam are names and trademarks of Valve Corporation; wholagged is not affiliated with or endorsed by Valve.
 ```
 
 ## Additional license terms

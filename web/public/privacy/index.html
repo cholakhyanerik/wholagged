@@ -20,7 +20,7 @@
 </header>
 <main>
 <h1>Privacy policy</h1>
-<p class="updated">Last updated: 21 December 2026</p>
+<p class="updated">Last updated: 31 December 2026</p>
 <p class="lead"><strong>wholagged collects no personal data.</strong> It has no accounts, no analytics and no ads,
 and it sends nothing about you to its author or to anyone else.</p>
 
@@ -36,11 +36,13 @@ and it sends nothing about you to its author or to anyone else.</p>
     api.steampowered.com, steamcommunity.com and google.com, and of the Valve servers the app connects to.</li>
   <li><strong>Valve:</strong> requests to Valve's public Steam Web API (api.steampowered.com), connection tests to Steam's
     login servers (or, when their list can't be fetched, to store.steampowered.com, steamcommunity.com and
-    api.steampowered.com), and pings to Valve's game relays.</li>
+    api.steampowered.com), and pings to Valve's game relays. The requests for the relay list and the
+    version name the game you picked (Dota 2, Counter-Strike 2 or Deadlock), because Valve has them for each game. For Dota 2 and Deadlock, one more request asks for the oldest
+    version Valve accepts; it is sent only when the app finds the game on your computer.</li>
 </ul>
-<p>These requests carry nothing about you: the web requests name only the app and its version, and the pings carry
-only fixed filler data (on Windows, the app's name). As with any connection, the servers see your IP address; what they do with it is covered by their own privacy
-policies (Valve, Cloudflare, Google, Quad9).</p>
+<p>These requests carry nothing else about you: the web requests name only the app, its version and the picked game, and
+the pings carry only fixed filler data (on Windows, the app's name). As with any connection, the servers see your IP
+address; what they do with it is covered by their own privacy policies (Valve, Cloudflare, Google, Quad9).</p>
 
 <h2>What stays on your computer</h2>
 <ul>
@@ -48,15 +50,17 @@ policies (Valve, Cloudflare, Google, Quad9).</p>
     sent anywhere, and the app keeps no history of earlier checks.</li>
   <li>The report is made only when you click <em>Copy report</em>, which puts it on your clipboard. Where you paste it,
     for example in a message to your provider, is up to you.</li>
-  <li>The report holds the check results (they name the Valve servers nearest to you, so they hint at your region;
-    when your Dota is out of date, they also give its version number), the date and time with your time zone,
+  <li>The report holds the verdict with its advice (worded for what you said the game shows, if you said it) and the
+    check results (they name the Valve servers nearest to you, so they hint at your region;
+    when your Dota 2 or Deadlock is out of date, they also give its version number), the game you picked, the date and time with your time zone,
     your system's name and version (for example, Windows 11) and the app's version. Your router's address is in it
     only when it is a private one (like 192.168.1.1); a public address would point to you, so it is never shown.</li>
   <li>To pick its language, the app reads your computer's language settings. They never leave your computer.</li>
-  <li>To tell whether your Dota is up to date, the app finds Steam's folder (on Windows, in the registry) and reads
-    Steam's list of game libraries, Dota's install record and Dota's version file, on your computer only. On Windows
+  <li>When you check Dota 2 or Deadlock, the app looks whether that game is up to date: it finds Steam's folder (on
+    Windows, in the registry) and reads Steam's list of game libraries, the game's install record and the game's version
+    file, on your computer only. When you check Counter-Strike 2, it reads none of these. On Windows
     it never opens a file on a network drive; elsewhere it reads only where Steam itself keeps its games. Only the version number is
-    used: it is compared with the oldest version Valve's servers accept and, when Dota is out of date, shown in the
+    used: it is compared with the oldest version Valve's servers accept and, when the game is out of date, shown in the
     window and in the report. The files and where they are are never shown, saved or sent.</li>
 </ul>
 

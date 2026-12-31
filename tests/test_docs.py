@@ -31,6 +31,7 @@ ALLOWED = frozenset({
     "uvx wholagged",
     "uvx wholagged --cli",
     "uvx wholagged --lang hy",
+    "uvx wholagged --game cs2",
     "uvx wholagged@latest",
     "uvx dota-netcheck",  # the old name: ours on PyPI, installs wholagged (alias/dota-netcheck)
     "uv tool install wholagged",

@@ -2,9 +2,11 @@ wholagged
 ՀԱՅ
 РУС
 ENG
-DOTA 2
-Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?
-What does Dota show?
+Dota
+CS2
+Deadlock
+Checks your Counter-Strike 2 connection: is the problem your internet, your provider, or Valve's servers?
+What does CS2 show?
 Not sure
 Check again
 Done
@@ -59,8 +61,8 @@ OK
 35 ms
 Details ▸
 6
-Dota 2 Game Coordinator
-The Dota GC is answering (120 ms, version 7001)
+Counter-Strike 2 Game Coordinator
+The CS2 GC is answering (120 ms)
 OK
 120 ms
 Details ▸

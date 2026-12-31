@@ -3,17 +3,45 @@ paths:
   - "src/wholagged/checks.py"
   - "src/wholagged/icmp.py"
   - "src/wholagged/gateway.py"
-  - "src/wholagged/dota_install.py"
+  - "src/wholagged/game_install.py"
+  - "src/wholagged/games.py"
   - "src/wholagged/verdict.py"
   - "src/wholagged/models.py"
   - "src/wholagged/report.py"
 trigger: model_decision
-description: "The check contract, who gets the blame, stable ids, network security. Read before changing src/wholagged/checks.py, icmp.py, gateway.py, dota_install.py, verdict.py, models.py or report.py."
+description: "The games, the check contract, who gets the blame, stable ids, network security. Read before changing src/wholagged/checks.py, icmp.py, gateway.py, game_install.py, games.py, verdict.py, models.py or report.py."
 ---
 
 # Checks, verdict and report
 
 The step-by-step recipe for a new check or verdict rule is the `add-check` skill.
+
+## Games (`games.py`, WL-168)
+- `Game` holds everything that differs between Dota 2, CS2 and Deadlock: Valve's addresses (from the app id), the names,
+  the firewall's process, the words it shows (`login`, `screens`), the folder of its version, its outage page. `DOTA2` is
+  the default of `run_checks()`, `decide()` and `build_report()`, so a call without a game is as it always was.
+- The rules never look at the game: the same broken network gives the same rule, side, keys and flags for all three. Only
+  texts and addresses depend on it. The key `dota_gc` stays for every game (Stable identifiers).
+- A check reads `ctx.game`. No `if game is CS2`: a difference is a field of `Game`.
+- Texts: params first (`game=game.short` inside a sentence, `title=game.name` as in Steam's library, `login`, `process`).
+  A text of its own only where the games differ in more than the name: the key is in `OWN_TEXTS`, the plain key is
+  Dota's, the others are `<key>.<game id>`, and the code asks `game.own(key)`. A key outside the set raises.
+- What Valve gives (asked live 2026-12-31):
+  - `GetSDRConfig` for each app id, with the same relays but other sites in the list (37, 46 and 34 of them measured).
+  - `IGCVersion_<app id>/GetServerVersion` for all three, live (`response_time` is the server's `Date`; an app without a
+    GC gives 404). CS2's versions are 0: an OK row without a version, and `gc_updating` can't be seen.
+  - `GetClientVersion` for Dota and Deadlock only (404 for CS2). So CS2 has `version_folder=None`: there is nothing to
+    compare with, and its files are never read (the privacy policy says so).
+- The games' own words, processes and folders come from SteamDB's GameTracking repositories (`game/<folder>/steam.inf`,
+  `*_english.txt`, `game/bin/win64/`): look there, not in articles. Deadlock is still changing: check its words again there
+  when its texts are touched.
+  - CS2's menu says "Connecting to the Counter-Strike network..." until it is logged in, so it has no `LOGGING_IN`.
+  - Deadlock: "Network Not Connected" without a session, "Connecting to Network" / "Logging in..." while it logs in.
+  - Region: a list in Dota; in CS2 only "Max Acceptable Matchmaking Ping"; Deadlock picks it itself and shows it.
+- steamstat.us has lines for all three; the exact row is only known for Dota, so the others say "the lines about {game}".
+  No outage page is known for Deadlock: `outages_url=None` hides the button rather than open another game's page.
+- A new game: its `Game`, its own texts in three languages, its words in the READMEs, the Store listing and the policy.
+  FakeNet and `test_games.py` pick it up from `GAMES`.
 
 ## Checks (`checks.py`, `icmp.py`)
 - Standard library only, so `--cli` runs without Qt.
@@ -78,14 +106,14 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   64-bit Windows layout is tested on every OS: `MIB_IPFORWARD_ROW2` is 104 bytes (the table's rows start
   at 8), `MIB_IPINTERFACE_ROW` 168. Check a new struct against the live API once (scratchpad script).
 
-## The installed Dota client (`dota_install.py`)
-- `client_version()` gives `ClientVersion` from `game/dota/steam.inf` as an int, or None. It only reads files and never
-  raises. The GC check calls it (WL-155) through `start_client_read()`, and the privacy policy says what is read: a new
+## The installed game (`game_install.py`)
+- `client_version(game)` gives `ClientVersion` from `game/<version_folder>/steam.inf` (`dota`, `citadel`) as an int, or
+  None; None before any file is touched for a game without a `version_folder`. It only reads files and never raises. The GC check calls it (WL-155) through `start_client_read()`, and the privacy policy says what is read: a new
   kind of file read goes into the policy (all three languages, a new date) in the same task.
 - The way there: Steam's folder (`steam_roots()`: the registry's `SteamPath`, then Program Files, read from
   `os.environ`, whose lookups ignore case on Windows; a dict of the environment would not), then
-  `steamapps/libraryfolders.vdf`, then `appmanifest_570.acf`'s `installdir` (a plain folder name only), then `steam.inf`.
-  - When any library lists app 570, only those it may open are searched, and none of them gives None (a mapped drive):
+  `steamapps/libraryfolders.vdf`, then `appmanifest_<app id>.acf`'s `installdir` (a plain folder name only), then `steam.inf`.
+  - When any library lists the game's app id, only those it may open are searched, and none of them gives None (a mapped drive):
     a leftover copy elsewhere would call an up-to-date client outdated. Else (the pre-2021 format of plain paths,
     2021's entries without `apps`, no readable list) every library, then Steam's own folder, which keeps the last of
     `MAX_LIBRARIES` places.
@@ -133,17 +161,17 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 - The verdict reads it through `private`, `no_gateway`, `lossy`, `loss` and the status (see Verdict below).
 
 ## GC check (`check_dota_gc`, key `dota_gc`)
-- One keyless request, `IGCVersion_570/GetServerVersion`. Its answer is live (`response_time` equals the server's
+- One keyless request, `IGCVersion_<app id>/GetServerVersion`. Its answer is live (`response_time` equals the server's
   `Date`), but it only shows that the GC answers the Web API: an overloaded or restarting GC refuses logins
   ("Connected…; logging in…") while this stays green (WL-145). Never word an OK row or a verdict as if it proved logins.
 - 5xx or `success` ≠ true → FAIL `gc_down`; 4xx, bad JSON, a network error → SKIP `unknown`.
 - `deploy_version` ≠ `active_version` (both parsed by `_gc_number()`: positive, ASCII digits, ≤ 20 characters) → WARN
   `gc_updating`: Valve is switching the GC to another version (a rollback too). An odd value keeps the OK path.
-- The installed Dota older than `IGCVersion_570/GetClientVersion`'s `min_allowed_version` → WARN `client_outdated` (WL-155):
-  the GC refuses that client, and Dota hangs on "Logging in" until Steam updates it.
+- The installed game older than `GetClientVersion`'s `min_allowed_version` → WARN `client_outdated` (WL-155; Dota and
+  Deadlock): the GC refuses that client, and Dota hangs on "Logging in" until Steam updates it.
   - Side by side in `check_dota_gc()`: the read of Steam's files (its own thread, started first), the
     `GetServerVersion` request, and `_client_versions()`, which waits for the read and then asks `GetClientVersion`: the
-    check takes as long as the slowest, not their sum. Valve is asked only when the local version was read (no Dota, no
+    check takes as long as the slowest, not their sum. Valve is asked only when the local version was read (no game, no
     request), with 4 s at most (`CLIENT_REQUEST_TIMEOUT_S`, less in a hurried run), so the read and the request together
     never outlast the check's own request. A thread the OS can't start gives no answer too.
   - Any failure of the second request, or an odd answer (`success` not true, `min_allowed_version` not a positive
@@ -174,12 +202,13 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
 ## Verdict (`verdict.py`)
 - `decide()` rules run top to bottom; the first match wins.
 - Keep the numbered rule comments in order and the README "How the verdict is decided" list in sync.
-- `decide(results, screen)`: `screen` is the player's optional answer to "What does Dota show?" (`models.Screen`, WL-148;
+- `decide(results, screen)`: `screen` is the player's optional answer to "What does Dota show?" (or CS2, Deadlock; `models.Screen`, WL-148;
   `None` = not sure; the window's menu gives it, and `--cli --screen X` does for the terminal, WL-157). Only rule 12
   (everything answers) reads it: it picks the explanation (`verdict.pc.explanation_searching`
   / `_logging_in` / `_lag`, `_lag_unmeasured` when the relays were SKIP) and the first steps, and keeps `verdict.pc.headline`.
   Every rule above, rule 11 too, ignores it, so evidence always wins (`test_scenarios.py` runs every screen against
-  each rule). A stuck screen keeps the GC note; a lag drops it; "logging in" drops the firewall and launch-options steps
+  each rule). A screen the game doesn't have (`Game.screens`) is no
+  answer. A stuck screen keeps the GC note; a lag drops it; "logging in" drops the firewall and launch-options steps
   (Dota is connected). A new screen needs its text, steps and a case in `test_i18n.py`'s `VERDICT_CASES`.
 - Each verdict has a side, a headline, an explanation and 3–6 advice items the user can do now (the verdicts of
   rules 11 and 12 add up to three notes to their five: the Wi-Fi tip, the GC and the relays).
@@ -187,7 +216,7 @@ The step-by-step recipe for a new check or verdict rule is the `add-check` skill
   `dota_gc` is SKIP, else `advice.gc_steamstat_first`. A GC hang with everything green is most often Valve's.
 - `client_outdated` (rule 9) comes after every network rule (direct evidence wins; the row still shows it) and
   before `gc_updating`: restarting Steam is the sure step, waiting isn't. Its side is `Side.CLIENT`, not `Side.PC`
-  (WL-149): the window lights the PC for it, and its chip and report line say "your Dota"; `Side.PC` stands for "nothing
+  (WL-149): the window lights the PC for it, and its chip and report line say "your game"; `Side.PC` stands for "nothing
   found on the network" (the window lights nothing, the chip says the network is fine). Its advice is
   `advice.client_update` (restart Steam so it updates Dota), `advice.verify_files`, `advice.gc_steamstat_first` (the
   version is only a hint, and an overloaded GC refuses logins too), the Wi-Fi tip for a warning home router, the relays'

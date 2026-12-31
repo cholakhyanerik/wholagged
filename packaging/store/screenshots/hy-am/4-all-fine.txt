@@ -2,9 +2,11 @@ wholagged
 ՀԱՅ
 РУС
 ENG
-DOTA 2
-Ստուգում է Dota 2-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից
-Ի՞նչ է ցույց տալիս Dota-ն
+Dota
+CS2
+Deadlock
+Ստուգում է Deadlock-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից
+Ի՞նչ է երևում Deadlock-ում
 Վստահ չեմ
 Նորից ստուգել
 Պատրաստ է
@@ -57,8 +59,8 @@ Steam-ի login սերվերները հասանելի են (4/4, մեդիան 35 
 35 ms
 Մանրամասներ ▸
 6
-Dota 2 Game Coordinator
-Dota GC-ն պատասխանում է (120 ms, version 7001)
+Deadlock Game Coordinator
+Deadlock GC-ն պատասխանում է (120 ms, version 7001)
 Կարգին է
 120 ms
 Մանրամասներ ▸
@@ -71,20 +73,19 @@ Valve-ի խաղային ցանց
 ԵԶՐԱԿԱՑՈՒԹՅՈՒՆ
 ՑԱՆՑԸ ԿԱՐԳԻՆ Է
 Քո ցանցը կարգին է մինչև հենց Valve-ը
-Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են։ Եթե Dota-ն դեռ չի միանում Game Coordinator-ին («Searching…», «Connecting…» կամ «Logging in…»), ամենից հաճախ պատճառը Valve-ի GC-ն է, որը ծանրաբեռնված է կամ վերագործարկվում է (հատկապես patch-ից հետո), իսկ դրսից ամեն ինչ կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը չի անցնում, պատճառը հավանաբար համակարգչում կամ Steam client-ում է։
+Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են։ Եթե Deadlock խաղը դեռ չի միանում իր ցանցին («Network Not Connected» կամ «Logging in…»), ամենից հաճախ պատճառը Valve-ի Game Coordinator (GC) սերվերն է, որի վրա աշխատում է այդ ցանցը. այն ծանրաբեռնված է կամ վերագործարկվում է (հատկապես patch-ից հետո), իսկ դրսից ամեն ինչ կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը չի անցնում, պատճառը հավանաբար համակարգչում կամ Steam client-ում է։
 Ինչ անել
 1
-Բաց արա steamstat.us և նայիր Dota 2 Game Coordinator տողը. եթե այնտեղ կանաչ չէ, խնդիրը Valve-ի GC-ում է, ուղղակի սպասիր
+Բաց արա steamstat.us և նայիր Deadlock-ի տողերը. եթե այնտեղ կանաչ չէ, խնդիրը Valve-ի GC-ում է, ուղղակի սպասիր
 2
 Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր
 3
-Dota 2 → Properties → Installed Files → Verify integrity of game files
+Deadlock → Properties → Installed Files → Verify integrity of game files
 4
-Dota 2 → Properties → ջնջիր Launch options-ը
+Deadlock → Properties → ջնջիր Launch options-ը
 5
-Windows Firewall-ում թույլատրիր steam.exe-ն և dota2.exe-ն
+Windows Firewall-ում թույլատրիր steam.exe և deadlock.exe ծրագրերը
 6
 Անջատիր VPN-ը, եթե միացված է
 Պատճենել report-ը
 steamstat.us
-Ուրիշների բողոքները

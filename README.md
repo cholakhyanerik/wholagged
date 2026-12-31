@@ -11,10 +11,11 @@
 [![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](#support-the-project)
 
-**Dota 2 is stuck on "Searching for Game Coordinator". Is the problem your internet, your provider, or Valve's servers?**
+**Dota 2 is stuck on "Searching for Game Coordinator", or CS2 or Deadlock lags. Is the problem your internet, your provider, or Valve's servers?**
 
 wholagged is a small desktop tool that answers that one question in about 10–20 seconds:
 
+- you pick your game: Dota 2, Counter-Strike 2 or Deadlock;
 - it runs seven network checks, from your router to ping and packet loss on Valve's game relays;
 - it tells you whose side the problem is on;
 - it lists steps to fix it.
@@ -25,6 +26,9 @@ macOS and Linux support is in progress.
 ## Features
 
 - **One-click diagnosis.** Seven checks run one after another; the window updates as each one finishes.
+- **Three games.** *Dota / CS2 / Deadlock* at the top of the window, or `--game dota2`, `--game cs2`, `--game deadlock`:
+  - the relays, the Game Coordinator, the verdict, the advice and the report are about that game;
+  - picking another game clears the last result, which was about the old one.
 - **A clear verdict:** whose side the problem is on (yours, your provider's, Valve's, or your PC / Steam
   client) and what to do next.
 - **The whole picture in one window:**
@@ -33,10 +37,11 @@ macOS and Linux support is in progress.
   - *Where the problem is*: the path from your PC to Valve with the problem spot lit up (nothing is lit when the
     network is fine).
 - **Your Wi-Fi or your provider?** Pings to your router show whether lag starts at home or past it.
-- **Say what Dota shows (optional).** Above *Start check*, pick "Searching…" / "Connecting…", "Connected…; logging
-  in…" or "Lag in a match". When every check passes, the explanation and the first steps fit that screen; it is
-  never saved or sent, and it never overrules what the checks found. In the terminal, `--cli --screen searching`,
-  `--screen logging-in` or `--screen lag` says the same.
+- **Say what the game shows (optional).** Above *Start check*, pick the game's own message, such as "Searching…" /
+  "Connecting…" in Dota 2, or "Lag in a match". When every check passes, the explanation and the first steps fit that
+  screen; it is never saved or sent, and it never overrules what the checks found. In the terminal,
+  `--cli --screen searching`, `--screen logging-in` (not in CS2, whose menu doesn't tell the two apart) or
+  `--screen lag` says the same.
 - **A report you can copy.** *Copy report* puts all results on the clipboard as plain text, headed by the
   app name and version: evidence for your provider's support team.
 - **No admin rights needed.** Ping uses the Windows `IcmpSendEcho` API directly:
@@ -53,8 +58,8 @@ macOS and Linux support is in progress.
   - the ՀԱՅ / РУС / ENG buttons at the top of the window switch it at any time, even during a check: the
     results, the verdict and the copied report follow;
   - `--lang hy`, `--lang ru` or `--lang en` picks it at start, for the window and for `--cli`.
-- **Quick links** to [steamstat.us](https://steamstat.us/) and [isdown.app](https://isdown.app/status/dota-2),
-  to compare with what other players are seeing.
+- **Quick links** to [steamstat.us](https://steamstat.us/) and to isdown.app's page about [Dota 2](https://isdown.app/status/dota-2) or
+  [CS2](https://isdown.app/status/counter-strike-global-offensive), to compare with what other players are seeing.
 - **No data collected.** The app sends nothing about you anywhere and keeps no history of checks: see the
   [privacy policy](https://wholagged.cholakhyanerik.workers.dev/privacy/).
 
@@ -90,6 +95,7 @@ Run it once, without installing:
 ```powershell
 uvx wholagged                 # opens the window
 uvx wholagged --cli           # runs in the terminal, no window
+uvx wholagged --game cs2      # checks Counter-Strike 2 (dota2, cs2 or deadlock)
 uvx wholagged --lang hy       # in Armenian, whatever the computer is set to (hy, ru or en)
 ```
 
@@ -149,8 +155,8 @@ uv sync
 | 3 | DNS | Resolves `api.steampowered.com`, `steamcommunity.com` and `google.com` | Can your DNS find Steam? |
 | 4 | Steam Web API | `ISteamDirectory/GetCMListForConnect` | Can you reach Valve, and does Valve answer normally? |
 | 5 | Steam login servers | TCP connection to the 6 nearest connection manager (CM) servers | Can the Steam client log in? |
-| 6 | Dota 2 Game Coordinator | `IGCVersion_570/GetServerVersion` and `GetClientVersion`, and the Dota version in Steam's files on your PC | Is the GC answering, is Valve switching it to another version, and is your Dota too old for it? (indirect check) |
-| 7 | Valve's game network | ICMP ping to Valve's SDR relays (from `GetSDRConfig`), then 10 pings to each of the 3 fastest | Ping, packet loss, jitter and routing problems |
+| 6 | The game's Game Coordinator | `IGCVersion_<app id>/GetServerVersion`; for Dota 2 and Deadlock also `GetClientVersion` and the game's version in Steam's files on your PC | Is the GC answering, is Valve switching it to another version, and is your game too old for it? (indirect check) |
+| 7 | Valve's game network | ICMP ping to the SDR relays Valve lists for the game (`GetSDRConfig`), then 10 pings to each of the 3 fastest | Ping, packet loss, jitter and routing problems |
 
 - No internet: the checks after it are skipped. The router check runs first, so it still shows whether your
   router answers.
@@ -188,23 +194,25 @@ The rules in [`verdict.py`](src/wholagged/verdict.py) are checked from top to bo
      on Wi-Fi, a cable test confirms it). For packet loss only from 21% on: less can slip past the router's
      10 pings
    - otherwise (the router wasn't measured, or lost one reply) → **connection quality** (your side)
-9. No network rule above matched, but the Dota installed on your PC is older than the GC accepts → **your computer**
-   (the GC refuses the login until Steam updates the game; the advice starts with restarting Steam)
+9. No network rule above matched, but the Dota 2 or Deadlock installed on your PC is older than the GC accepts → **your computer**
+   (the GC doesn't let the game in until Steam updates it; the advice starts with restarting Steam)
 10. No network rule above matched, but the GC's deployed version differs from the running one → **Valve's side**
     (Valve is switching the GC to another version, and logins can hang while it restarts)
 11. Only the router row warns → **only the router** (or the first hop) answered unevenly, and nothing past it showed a
     problem (many routers answer ping last); for a home router the advice starts with the Wi-Fi tip
 12. Everything passes → **the network is fine**. A Game Coordinator that still hangs is most often Valve's
     (overloaded or restarting, which can't be seen from outside), so the advice starts with steamstat.us; if
-    it's green there, the PC or the Steam client. If you said what Dota shows, only this verdict's explanation
-    and steps follow it: "Searching…" / "Connecting…" starts with Steam being online, "Connected…; logging in…"
+    it's green there, the PC or the Steam client. If you said what the game shows, only this verdict's explanation
+    and steps follow it: a game that is still connecting starts with Steam being online, one that is logging in
     keeps steamstat.us first, and a lag starts with running the check again while it happens
+
+The rules are the same for every game. Only the texts differ: the game's own messages, its program and its region setting.
 
 Each verdict comes with practical advice, for example:
 
 - restart the router;
 - switch DNS to 1.1.1.1 / 8.8.8.8;
-- allow `steam.exe` and `dota2.exe` through the firewall;
+- allow `steam.exe` and the game (`dota2.exe`, `cs2.exe` or `deadlock.exe`) through the firewall;
 - test over a phone hotspot;
 - verify the game files.
 
@@ -213,11 +221,12 @@ Each verdict comes with practical advice, for example:
 - **The Game Coordinator is checked indirectly,** through the Web API: a direct check needs a Steam login.
   If that endpoint changes, the check is skipped and Valve is not blamed.
 - **A green GC row means the GC answers, not that it lets players in.** When it's overloaded or restarting,
-  Dota hangs on "Logging in…" while the Web API still answers. Only a switch to another GC version, or a Dota
+  the game can't log in while the Web API still answers. Only a switch to another GC version, or a game
   that's too old for it, shows.
-- **Your Dota's version comes from Steam's files,** on your computer only (the privacy policy says what is read).
-  It is a hint: any user of the PC can edit those files, so it never overrides what the network checks found.
-  If Dota or Steam isn't found, that part is skipped.
+- **CS2's versions aren't compared.** Valve doesn't publish them, so an outdated CS2 and a switch of its GC don't show.
+- **Your Dota 2's or Deadlock's version comes from Steam's files,** on your computer only (the privacy policy says what
+  is read). It is a hint: any user of the PC can edit those files, so it never overrides what the network checks found.
+  If the game or Steam isn't found, that part is skipped.
 - **The tool only opens steamstat.us in your browser** and never reads its data: that endpoint is not a
   public API, and its owners ask people not to use it.
 - **ICMP blocked on your network:** relay ping can't be measured, and that check is skipped.
@@ -245,7 +254,7 @@ The goal is for the tool to run on Windows, macOS and Linux. For now, only Windo
 - **A VPN on a TAP adapter** (OpenVPN's classic driver) that sends all traffic through itself: the home
   network check measures the VPN's tunnel instead of your router. WireGuard-type VPNs are handled.
 - **Advice is Windows-specific.** Tips about Windows Firewall, `ipconfig /flushdns`, network adapter settings
-  and `steam.exe` / `dota2.exe` don't apply on macOS or Linux.
+  and `.exe` files don't apply on macOS or Linux.
 - **Fewer test runs on macOS.** Every code change is tested on Windows and Linux; on macOS only pull requests and
   runs started by hand. The tests use a fake network, so they don't cover the issues above.
 
@@ -262,11 +271,13 @@ These come from the PySide6 wheels in `uv.lock`; the PyPI package stays on the s
 
 ```text
 src/wholagged/
-  __init__.py   entry point (GUI by default, --cli for the terminal, --lang to pick the language, --screen with --cli)
+  __init__.py   entry point (GUI by default, --cli for the terminal, --game and --lang to pick the game and the
+                language, --screen with --cli)
+  games.py      the games: what differs between Dota 2, CS2 and Deadlock (Valve's addresses, names, screens)
   checks.py     the seven network checks (standard library only)
   icmp.py       ping on Windows via IcmpSendEcho (ctypes)
   gateway.py    finds your router's address in the routing table
-  dota_install.py finds the installed Dota's version in Steam's files (reads only, sends nothing)
+  game_install.py finds the installed game's version in Steam's files (reads only, sends nothing)
   verdict.py    turns the check results into a verdict
   report.py     plain-text report
   models.py     data classes: CheckResult, Verdict, Status, Side
@@ -277,11 +288,12 @@ src/wholagged/
 tests/
   fakes.py            fake network with switches to break each part
   test_scenarios.py   end-to-end scenarios: break one thing, expect one verdict
+  test_games.py       the same for each game: only its own addresses, its own names in the texts, --game
   test_parsing.py     parsing of Valve's API responses
   test_net_helpers.py HTTP error handling, the ping command, version sync
   test_net_limits.py  deadlines, redirects, answers cut off in the middle, local addresses from DNS
   test_gateway.py     finding the router address on Windows, Linux and macOS
-  test_dota_install.py finding Dota's version in sample Steam folders, never opening a network path
+  test_game_install.py finding a game's version in sample Steam folders, never opening a network path
   test_docs.py        README, SECURITY.md and website commands are on a reviewed list; language, section and report links work
   test_web.py         the website: security headers, no scripts, the privacy policy names every host
   test_alias.py       the dota-netcheck package stays an empty alias
@@ -294,7 +306,7 @@ tests/
   test_workflows.py   the GitHub Actions workflows: pinned actions, no secret in a script
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
-  test_gui.py         the window: language switcher, ring, numbers, path, layout (Windows, on Qt's
+  test_gui.py         the window: language switcher, game selector, ring, numbers, path, layout (Windows, on Qt's
                       offscreen platform)
   test_claude_hooks.py the hooks that check an AI agent's work in this repo
   test_antigravity.py the same hooks as Gemini gets them in Antigravity
@@ -326,8 +338,6 @@ The checker is free for personal use, and all of its source code, including the 
 Planned:
 
 - **Cross-platform:** fix the [known issues](#known-issues-fixes-planned) on macOS and Linux.
-- **More Valve games:** CS2 and Deadlock use the same Valve relay network, so the same checks can cover them.
-  The name wholagged isn't tied to any game, so it stays the same.
 - **Background monitoring (paid Pro version):** record ping and packet loss for the whole day, show graphs,
   and build a PDF report you can send to your provider as evidence.
 
@@ -373,4 +383,4 @@ For a commercial license, [open an issue](https://github.com/cholakhyanerik/whol
 
 ## Disclaimer
 
-Dota 2 and Steam are trademarks of Valve Corporation. This project is not affiliated with or endorsed by Valve.
+Dota 2, Counter-Strike 2, Deadlock and Steam are names and trademarks of Valve Corporation. This project is not affiliated with or endorsed by Valve.

@@ -7,8 +7,8 @@ pointers (rule 17). Details are in `.claude/rules/`: **before changing a file, r
 
 ## The project
 
-**wholagged** answers one question for a gamer whose Dota 2 is stuck on "Searching for Game Coordinator"
-or lags: *is it your internet, your provider, or Valve's servers?*
+**wholagged** answers one question for a gamer whose Dota 2, CS2 or Deadlock lags or is stuck while it connects
+("Searching for Game Coordinator"): *is it your internet, your provider, or Valve's servers?*
 - Seven network checks in 10–20 s → whose side the problem is on → practical advice → a plain-text report
   for the provider.
 - **Stack:** Python 3.15 · PySide6 (`pyside6-essentials`) for the window · standard library for all
@@ -19,21 +19,22 @@ or lags: *is it your internet, your provider, or Valve's servers?*
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.14.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **Status:** v0.15.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
 
 ```
 src/wholagged/
-  __init__.py  entry point: GUI by default, --cli for the terminal, --lang hy|ru|en, --screen (with --cli);
-               __version__, APP_NAME
+  __init__.py  entry point: GUI by default, --cli for the terminal, --game dota2|cs2|deadlock, --lang hy|ru|en,
+               --screen (with --cli); __version__, APP_NAME
+  games.py     Game: what differs between the games (Valve's addresses, names, process, screens, own texts)
   checks.py    the seven checks (CHECKS, the router first) + run_checks(); standard library only
   icmp.py      ping: IcmpSendEcho via ctypes on Windows, the `ping` command elsewhere
   gateway.py   default_gateway(): the router's IPv4 address from the routing table; sends nothing
-  dota_install.py  client_version(): the installed Dota's version from Steam's files; reads only, sends nothing
+  game_install.py  client_version(game): the installed game's version from Steam's files; reads only, sends nothing
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)
   report.py    plain-text report
-  models.py    CheckResult, Verdict, Status, Side, Screen (what the player says Dota shows)
+  models.py    CheckResult, Verdict, Status, Side, Screen (what the player says the game shows)
   gui.py       PySide6 window, design tokens, CheckWorker (QThread), the language switcher (retranslate())
   i18n.py      t(key, **params) (lookup: language → en → key), Msg (a str that keeps key + params), system_language()
   locales/     hy.py (source), ru.py, en.py: one MESSAGES dict each
@@ -53,8 +54,9 @@ web/           the website on Cloudflare (static assets only): public/ (privacy 
 TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md + README.hy.md + README.ru.md
 ```
 
-- `run_checks()` runs `CHECKS` in order → `{key: CheckResult}`; multi-target checks use `checks.parallel()`.
-- `decide(results, screen=None)` → `Verdict`; `build_report(results, verdict)` → the text the user copies.
+- `run_checks(game=DOTA2)` runs `CHECKS` in order → `{key: CheckResult}`; multi-target checks use `checks.parallel()`.
+- `decide(results, screen=None, game=DOTA2)` → `Verdict`; `build_report(results, verdict, game=DOTA2)` → the text the
+  user copies. The rules are the same for every game; only the texts depend on it.
 - The window runs the same flow in `CheckWorker` and updates its rows through Qt signals; `--cli` prints
   it without Qt.
 - Qt lives only in `gui.py`: every other module must run without Qt, so `--cli` works without PySide6.
@@ -184,7 +186,7 @@ calls), `post_edit_lint.py` (ruff, the copy of this file), `stop_check.py` (test
 
 | File | Covers | What is in it |
 |---|---|---|
-| `checks.md` | the modules behind the checks, verdict and report | check contract, blame rules, stable ids, network security |
+| `checks.md` | the modules behind the checks, games, verdict and report | the games, check contract, blame rules, stable ids, network security |
 | `gui.md` | `gui.py` | threads, design tokens, UX principles, smoke test |
 | `i18n.md` | `src/wholagged/**/*.py` | `t()`, adding keys, tone and terms |
 | `python.md` | `**/*.py`, `pyproject.toml` | best practices, ruff, encoding pitfalls |

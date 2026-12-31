@@ -1,32 +1,38 @@
-"""wholagged: is it your internet, your provider or Valve's servers? (Dota 2 for now.)"""
+"""wholagged: is it your internet, your provider or Valve's servers? For Dota 2, CS2 and Deadlock."""
 
 from __future__ import annotations
 
 import sys
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:  # models.py is imported only where it is used: the entry point stays light
+if TYPE_CHECKING:  # imported only where they are used: the entry point stays light
+    from collections.abc import Mapping
+
+    from .games import Game
     from .models import Screen
 
-__version__ = "0.14.0"
+__version__ = "0.15.0"
 APP_NAME = "wholagged"  # the product name shown in the window, the CLI and the report
 
 
-def run_cli(screen: Screen | None = None) -> int:
-    """The checks and the verdict in the terminal. `screen` is what the player says Dota shows (`--screen`, WL-157)."""
+def run_cli(screen: Screen | None = None, game: Game | None = None) -> int:
+    """The checks and the verdict in the terminal, about `game` (`--game`; Dota 2 by default). `screen` is what the
+    player says the game shows (`--screen`, WL-157)."""
     from .checks import run_checks
+    from .games import DOTA2
     from .i18n import t
     from .report import MARKS, side_label
     from .verdict import decide
 
-    print(f"{APP_NAME} {__version__} · Dota 2 — {t('cli.checking')}\n", flush=True)
+    game = game or DOTA2
+    print(f"{APP_NAME} {__version__} · {game.name} — {t('cli.checking')}\n", flush=True)
 
     def on_result(res):
         print(f"{MARKS[res.status]} {res.title}: {res.summary}", flush=True)
         for line in res.details:
             print(f"       {line}", flush=True)
 
-    verdict = decide(run_checks(on_result=on_result), screen)
+    verdict = decide(run_checks(on_result=on_result, game=game), screen, game)
     print("\n" + "=" * 60)
     # The headings are the report's own labels, so the terminal and the copied report read the same.
     print(f"{t('report.verdict')}: {verdict.headline}")
@@ -61,22 +67,32 @@ def screen_option(args: list[str]) -> str | None:
     return option_value(args, "--screen")
 
 
-def screen_names() -> dict[str, Screen]:
-    """What `--screen` accepts, for the screens `models.Screen` knows: its values, with a hyphen for the underscore."""
-    from .models import Screen
-
-    return {screen.value.replace("_", "-"): screen for screen in Screen}
+def game_option(args: list[str]) -> str | None:
+    """The value of `--game X` or `--game=X`, as `option_value()` reads it."""
+    return option_value(args, "--game")
 
 
-def screen_from_name(value: str) -> Screen:
-    """The `Screen` a `--screen` value names (case and surrounding spaces don't matter); ValueError for any other."""
-    names = screen_names()
+def named[T](value: str, names: Mapping[str, T], what: str) -> T:
+    """The `what` a typed name stands for (case and surrounding spaces don't matter); ValueError when it isn't in
+    `names`."""
     name = value.strip()
-    # ASCII is checked before lower(), as for a language code: the Kelvin sign U+212A would become "k" (no name has one
-    # yet, so this only holds for the next one).
+    # ASCII is checked before lower(), as for a language code: the Kelvin sign U+212A would become the "k" of "deadlock".
     if not name.isascii() or (name := name.lower()) not in names:
-        raise ValueError(f"unknown screen {value!r}; use one of: {', '.join(names)}")
+        raise ValueError(f"unknown {what} {value!r}; use one of: {', '.join(names)}")
     return names[name]
+
+
+def screen_names(game: Game | None = None) -> dict[str, Screen]:
+    """What `--screen` accepts for a game (Dota 2 by default): the values of the `models.Screen`s it can show, with a
+    hyphen for the underscore."""
+    from .games import DOTA2
+
+    return {screen.value.replace("_", "-"): screen for screen in (game or DOTA2).screens}
+
+
+def screen_from_name(value: str, game: Game | None = None) -> Screen:
+    """The `Screen` a `--screen` value names; ValueError for any other, and for one the game doesn't have."""
+    return named(value, screen_names(game), "screen")
 
 
 CLI_PROGRAM = f"{APP_NAME}-cli.exe"  # the Windows build's terminal program, next to the windowed one (WL-81)
@@ -108,6 +124,7 @@ def windowed_build() -> bool:
 
 
 def main() -> int:
+    from .games import DOTA2, GAMES
     from .i18n import LANGUAGES, set_language, system_language, t
 
     set_language(system_language())  # once, before any text is shown; --lang below wins over it
@@ -117,17 +134,24 @@ def main() -> int:
         except ValueError:
             # In the computer's language, which is still set: the player may not read the one they mistyped.
             return usage_error(t("cli.lang_invalid", value=lang, languages=", ".join(LANGUAGES)))
-    screen = None
-    if (named := screen_option(sys.argv[1:])) is not None:  # checked for the window too: a wrong value is never ignored
+    # Both are checked for the window too: a wrong value is never ignored. The message is in the chosen language, now
+    # set: unlike a wrong --lang, these are read in it.
+    game = DOTA2
+    if (typed := game_option(sys.argv[1:])) is not None:
         try:
-            screen = screen_from_name(named)
+            game = named(typed, GAMES, "game")
         except ValueError:
-            # In the chosen language, now set: unlike a wrong --lang, this one is read in it.
-            return usage_error(t("cli.screen_invalid", value=named, screens=", ".join(screen_names())))
+            return usage_error(t("cli.game_invalid", value=typed, games=", ".join(GAMES)))
+    screen = None
+    if (typed := screen_option(sys.argv[1:])) is not None:
+        try:
+            screen = screen_from_name(typed, game)
+        except ValueError:
+            return usage_error(t("cli.screen_invalid", value=typed, screens=", ".join(screen_names(game))))
     if "--cli" in sys.argv[1:]:
         if sys.stdout is None and windowed_build():  # the checks would print into nothing
             return usage_error(t("cli.no_console", program=CLI_PROGRAM))
-        return run_cli(screen)  # the window has its own menu for it (WL-148): `--screen` is for the terminal
+        return run_cli(screen, game)  # the window has its own menu for it (WL-148): `--screen` is for the terminal
     from .gui import run_gui
 
-    return run_gui()
+    return run_gui(game)

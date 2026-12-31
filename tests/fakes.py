@@ -6,7 +6,8 @@ import socket
 import ssl
 from urllib.parse import urlsplit
 
-from wholagged import checks, dota_install, gateway, icmp
+from wholagged import checks, game_install, gateway, icmp
+from wholagged.games import GAMES, Game
 
 CM_LIST = {
     "response": {
@@ -33,7 +34,9 @@ SDR = {
 }
 GC_OK = {"result": {"success": True, "deploy_version": 7001, "active_version": 7001}}
 GC_CLIENT_OK = {"result": {"success": True, "min_allowed_version": 7001, "active_version": 7001}}
-DOTA_CLIENT = 7001  # the Dota installed on the fake PC: the version the fake GC accepts
+# CS2's own answer (2026-12-31): it is up, but its versions are zeros.
+GC_NO_VERSION = {"result": {"success": True, "deploy_version": 0, "active_version": 0}}
+CLIENT = 7001  # every game installed on the fake PC: the version the fake GC accepts
 RELAY_MS = {
     "155.133.226.1": 58.0,
     "155.133.226.2": 47.0,
@@ -82,13 +85,19 @@ class FakeNet:
         # url -> the JSON answer; an int is that HTTP status; an exception is raised as is (a bug in the check)
         self.http: dict[str, object] = {
             checks.CM_LIST_URL: CM_LIST,
-            checks.SDR_CONFIG_URL: SDR,
-            checks.GC_VERSION_URL: GC_OK,
-            checks.GC_CLIENT_URL: GC_CLIENT_OK,
         }
-        # The Dota version the PC has installed, as `dota_install.client_version()` reads it from Steam's files:
-        # None for no Dota (or one that can't be read). The real Steam folder is never touched by a test.
-        self.dota_client: int | None = DOTA_CLIENT
+        # What Valve really answers for each game (`Game`'s addresses). One game's answer is changed by its own address,
+        # and an address a game doesn't have is a KeyError: asking for it is a bug.
+        for game in GAMES.values():
+            self.http[game.relays_url] = SDR
+            self.http[game.gc_version_url] = GC_OK if game.version_folder else GC_NO_VERSION
+            if game.version_folder:
+                self.http[game.gc_client_url] = GC_CLIENT_OK
+        # The version of each game the PC has installed (`Game.id` -> version), as `game_install.client_version()`
+        # reads it from Steam's files: None for no such game (or one that can't be read). The real Steam folder is never
+        # touched by a test.
+        self.clients: dict[str, int | None] = dict.fromkeys(GAMES, CLIENT)
+        self.clients_read: list[str] = []  # the games whose files were asked for
         self.requested: list[str] = []  # every URL asked for, to show a request was (not) made
         self.timeouts: dict[str, float] = {}  # the timeout each URL was asked with (the last time)
         self.slow_http: dict[str, float] = {}  # url -> seconds its answer takes: past the request's timeout, a timeout
@@ -125,11 +134,15 @@ class FakeNet:
         monkeypatch.setattr(checks, "_resolve", self.resolve)
         monkeypatch.setattr(checks, "http_get_json", self.http_get_json)
         monkeypatch.setattr(icmp, "ping", self.ping)
-        monkeypatch.setattr(dota_install, "client_version", lambda roots=None: self.dota_client)
+        monkeypatch.setattr(game_install, "client_version", self.client_version)
         monkeypatch.setattr(gateway, "default_gateway", lambda platform=None: self.gateway)
         monkeypatch.setattr(icmp.time, "sleep", self._sleep)
         monkeypatch.setattr(icmp, "_monotonic", lambda: self.clock)
         return self
+
+    def client_version(self, game: Game, roots=None):
+        self.clients_read.append(game.id)
+        return self.clients[game.id] if game.version_folder else None
 
     def _sleep(self, seconds):
         self.clock += seconds

@@ -11,6 +11,7 @@ from __future__ import annotations
 import sys
 
 from .checks import GATEWAY_PINGS, fmt_ms
+from .games import DOTA2, Game
 from .i18n import Msg
 from .models import CheckResult, Screen, Side, Status, Verdict
 
@@ -20,10 +21,13 @@ from .models import CheckResult, Screen, Side, Status, Verdict
 CLEAN_ROUTER_MAX_CHANCE = 0.1
 
 
-def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Verdict:
-    """The verdict for a run. `screen` is what the player says Dota shows (WL-148): only the last rule, where no check
-    found a problem, reads it, so it can fit that rule's text and first steps to the moment, but never override what
-    the checks found."""
+def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: Game = DOTA2) -> Verdict:
+    """The verdict for a run about `game`, which only the texts depend on, never the rules. `screen` is what the player
+    says the game shows (WL-148): only the last rule, where no check found a problem, reads it, so it can fit that rule's
+    text and first steps to the moment, but never override what the checks found. One the game doesn't have is no
+    answer."""
+    if screen not in game.screens:
+        screen = None
 
     def status(key: str) -> Status:
         res = results.get(key)
@@ -35,8 +39,12 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
 
     # Phrases used inside other advice. Made here, not at import, so they are in the language of the run.
     hotspot = Msg("advice.hotspot")
-    steamstat = Msg("advice.steamstat")
+    steamstat = Msg(game.own("advice.steamstat"), game=game.short)
     report_to_isp = Msg("advice.report_to_isp")
+    # Advice that names the game and is given by several rules.
+    firewall_allow = Msg("advice.firewall_allow", process=game.process)
+    nearest_region = Msg(game.own("advice.nearest_region"), game=game.short)
+    verify_files = Msg("advice.verify_files", title=game.name)
 
     # The home network (the `gateway` check): the router, or the first hop when it isn't private. A SKIP
     # (no router found, no reply, a crash) or a missing row leaves every rule as it was without the router.
@@ -81,7 +89,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
         return Verdict(
             Side.YOU,
             Msg("verdict.dns.headline"),
-            Msg("verdict.dns.explanation"),
+            Msg("verdict.dns.explanation", game=game.short),
             [Msg("advice.dns_change"), Msg("advice.dns_flush"), Msg("advice.dns_vpn_adblock")],
         )
     # The names resolve, but most login servers' only to local addresses: an ad-blocking DNS, a hosts file or a
@@ -108,7 +116,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
         return Verdict(
             Side.VALVE,
             Msg("verdict.valve.headline"),
-            Msg("verdict.valve.explanation"),
+            Msg("verdict.valve.explanation", game=game.short),
             [Msg("advice.steamstat_wait", steamstat=steamstat), Msg("advice.valve_recovers"),
              Msg("advice.after_patch")],
         )
@@ -129,7 +137,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
             Side.ISP,
             Msg("verdict.partial.headline"),
             Msg("verdict.partial.explanation"),
-            [Msg("advice.firewall_allow"), Msg("advice.vpn_proxy_off"), hotspot, report_to_isp],
+            [firewall_allow, Msg("advice.vpn_proxy_off"), hotspot, report_to_isp],
         )
 
     # 7. Steam is fine, but Valve's game relays don't answer.
@@ -142,7 +150,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
         )
 
     # 8. Connected, but the connection quality is bad. The router tells where it starts.
-    quality = _quality(flag, report_to_isp)
+    quality = _quality(flag, nearest_region, report_to_isp)
     if quality is not None:
         headline, problem, advice = quality
         # 8a. The router warns too: the trouble starts on the first hop. A private one is most likely the home
@@ -175,7 +183,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
             advice = [Msg("advice.close_downloads_everywhere"), Msg("advice.wifi_try_cable"), Msg("advice.vpn_off"),
                       hotspot, report_to_isp]
             if flag("relays", "high_ping"):
-                advice.insert(1, Msg("advice.nearest_region"))
+                advice.insert(1, nearest_region)
             return Verdict(Side.ISP, Msg("verdict.past_router.headline"), explanation, advice)
         # 8d. The router wasn't measured, lost one reply, or its pings were too few to rule out the relays' loss:
         # can't tell where it starts.
@@ -188,7 +196,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
         relays_note = [Msg("advice.relays_icmp_blocked") if flag("relays", "icmp_blocked")
                        else Msg("advice.relays_unchecked")]
 
-    # 9. Nothing above matched, but the Dota installed on this computer is older than the GC accepts
+    # 9. Nothing above matched, but the game installed on this computer is older than the GC accepts
     # (`client_outdated`): the GC refuses the login and Dota hangs on "Logging in" until Steam updates it. A network
     # problem found above is direct evidence and wins: this version comes from Steam's files, which any local user
     # may edit, so it is a hint. It comes before the GC's own switch below: restarting Steam is the sure step, waiting
@@ -196,23 +204,24 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
     if flag("dota_gc", "client_outdated"):
         # The GC answered (an outdated client needs its answer), so its note is the one for an answering GC: the
         # version is a hint, and an overloaded GC refuses logins too, so steamstat.us stays the step after the update.
-        advice = [Msg("advice.client_update"), Msg("advice.verify_files"),
+        advice = [Msg("advice.client_update", game=game.short), verify_files,
                   Msg("advice.gc_steamstat_first", steamstat=steamstat)]
         if router_uneven and private:
             advice.append(Msg("advice.wifi_try_cable"))
-        return Verdict(Side.CLIENT, Msg("verdict.client_outdated.headline"), Msg("verdict.client_outdated.explanation"),
-                       advice + relays_note)
+        return Verdict(Side.CLIENT, Msg("verdict.client_outdated.headline", game=game.short),
+                       Msg(game.own("verdict.client_outdated.explanation"), game=game.short), advice + relays_note)
 
     # 10. Nothing above matched, but Valve is switching the GC to another version (`gc_updating`): while it restarts,
-    # Dota can hang on "Logging in" and games drop to "Reconnect". A network problem found above is direct evidence
+    # the game can hang while it logs in and matches drop to "Reconnect". A network problem found above is direct evidence
     # and wins over this one. The texts never call the network fine (the router may warn, the relays may be
     # unmeasured), and the signal isn't confirmed live yet: restarting Steam stays as the step after waiting.
     if flag("dota_gc", "gc_updating"):
-        advice = [Msg("advice.gc_update_wait"), Msg("advice.valve_recovers"), steamstat, Msg("advice.steam_restart")]
+        advice = [Msg("advice.gc_update_wait", game=game.short), Msg("advice.valve_recovers"), steamstat,
+                  Msg("advice.steam_restart")]
         if router_uneven and private:
             advice.append(Msg("advice.wifi_try_cable"))
-        return Verdict(Side.VALVE, Msg("verdict.gc_updating.headline"), Msg("verdict.gc_updating.explanation"),
-                       advice + relays_note)
+        return Verdict(Side.VALVE, Msg("verdict.gc_updating.headline", game=game.short),
+                       Msg("verdict.gc_updating.explanation", game=game.short, login=game.login), advice + relays_note)
 
     # 11 and 12. Everything past the router answers. Valve's GC can still refuse logins (overloaded or restarting)
     # while it answers the Web API, and that can't be seen from outside: steamstat.us comes first.
@@ -221,9 +230,9 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
     advice = [
         gc_note,
         Msg("advice.steam_restart"),
-        Msg("advice.verify_files"),
-        Msg("advice.clear_launch_options"),
-        Msg("advice.firewall_allow"),
+        verify_files,
+        Msg("advice.clear_launch_options", title=game.name),
+        firewall_allow,
         Msg("advice.vpn_off"),
         *relays_note,
     ]
@@ -235,31 +244,32 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None) -> Ver
         if private:
             advice.insert(0, Msg("advice.wifi_try_cable"))
             return Verdict(Side.ROUTER, Msg("verdict.router_uneven.headline"),
-                           Msg("verdict.router_uneven.explanation"), advice)
+                           Msg("verdict.router_uneven.explanation", game=game.short), advice)
         return Verdict(Side.ROUTER, Msg("verdict.router_uneven.headline_first_hop"),
-                       Msg("verdict.router_uneven.explanation_first_hop"), advice)
+                       Msg("verdict.router_uneven.explanation_first_hop", game=game.short), advice)
 
-    # 12. Everything answers. What Dota shows (`screen`, if the player said) points at different places, so it picks
+    # 12. Everything answers. What the game shows (`screen`, if the player said) points at different places, so it picks
     # the explanation and the first steps; the headline stays, since the checks found the network fine either way.
     if screen == Screen.SEARCHING:
         # No GC session yet: it runs through Steam, so Steam comes first; the firewall and a VPN can block it.
-        advice = [Msg("advice.steam_online"), gc_note, Msg("advice.steam_restart"), Msg("advice.verify_files"),
-                  Msg("advice.firewall_allow"), Msg("advice.vpn_off"), *relays_note]
-        return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg("verdict.pc.explanation_searching"), advice)
+        advice = [Msg("advice.steam_online", game=game.short), gc_note, Msg("advice.steam_restart"), verify_files,
+                  firewall_allow, Msg("advice.vpn_off"), *relays_note]
+        return Verdict(Side.PC, Msg("verdict.pc.headline"),
+                       Msg(game.own("verdict.pc.explanation_searching"), game=game.short), advice)
     if screen == Screen.LOGGING_IN:
         # Connected, so a firewall isn't it: the GC's side first, then a Steam that has to start again.
-        advice = [gc_note, Msg("advice.steam_restart"), Msg("advice.verify_files"), Msg("advice.vpn_off"),
-                  *relays_note]
-        return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg("verdict.pc.explanation_logging_in"), advice)
+        advice = [gc_note, Msg("advice.steam_restart"), verify_files, Msg("advice.vpn_off"), *relays_note]
+        return Verdict(Side.PC, Msg("verdict.pc.headline"),
+                       Msg(game.own("verdict.pc.explanation_logging_in"), game=game.short), advice)
     if screen == Screen.LAG:
         # A lag isn't a stuck login: no GC note. The check is one 10-20 s sample, so it is run again during the lag.
-        advice = [Msg("advice.run_during_lag"), Msg("advice.nearest_region"), Msg("advice.close_downloads_everywhere"),
+        advice = [Msg("advice.run_during_lag"), nearest_region, Msg("advice.close_downloads_everywhere"),
                   Msg("advice.wifi_try_cable"), Msg("advice.vpn_off"), *relays_note]
         # Ping, loss and jitter are only "normal" when the relays were measured.
         explanation = (Msg("verdict.pc.explanation_lag_unmeasured") if status("relays") == Status.SKIP
                        else Msg("verdict.pc.explanation_lag"))
         return Verdict(Side.PC, Msg("verdict.pc.headline"), explanation, advice)
-    return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg("verdict.pc.explanation"), advice)
+    return Verdict(Side.PC, Msg("verdict.pc.headline"), Msg(game.own("verdict.pc.explanation"), game=game.short), advice)
 
 
 def _router_would_show(loss_pct: float | None) -> bool:
@@ -270,7 +280,7 @@ def _router_would_show(loss_pct: float | None) -> bool:
     return (1 - loss_pct / 100) ** GATEWAY_PINGS <= CLEAN_ROUTER_MAX_CHANCE
 
 
-def _quality(flag, report_to_isp: Msg) -> tuple[Msg, Msg, list[str]] | None:
+def _quality(flag, nearest_region: Msg, report_to_isp: Msg) -> tuple[Msg, Msg, list[str]] | None:
     """The relays' quality problem, if any: its headline, explanation and advice when the router can't say more."""
     if flag("relays", "lossy"):
         return (
@@ -283,7 +293,7 @@ def _quality(flag, report_to_isp: Msg) -> tuple[Msg, Msg, list[str]] | None:
         return (
             Msg("verdict.high_ping.headline"),
             Msg("verdict.high_ping.explanation", ms=fmt_ms(flag("relays", "best_ms"))),
-            [Msg("advice.nearest_region"), Msg("advice.network_hog"), report_to_isp],
+            [nearest_region, Msg("advice.network_hog"), report_to_isp],
         )
     if flag("relays", "jittery"):
         return (

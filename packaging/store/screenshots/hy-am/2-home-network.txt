@@ -2,9 +2,11 @@ wholagged
 ՀԱՅ
 РУС
 ENG
-DOTA 2
-Ստուգում է Dota 2-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից
-Ի՞նչ է ցույց տալիս Dota-ն
+Dota
+CS2
+Deadlock
+Ստուգում է Counter-Strike 2-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից
+Ի՞նչ է երևում CS2-ում
 Վստահ չեմ
 Նորից ստուգել
 Պատրաստ է
@@ -59,8 +61,8 @@ Steam-ի login սերվերները հասանելի են (4/4, մեդիան 35 
 35 ms
 Մանրամասներ ▸
 6
-Dota 2 Game Coordinator
-Dota GC-ն պատասխանում է (120 ms, version 7001)
+Counter-Strike 2 Game Coordinator
+CS2 GC-ն պատասխանում է (120 ms)
 Կարգին է
 120 ms
 Մանրամասներ ▸

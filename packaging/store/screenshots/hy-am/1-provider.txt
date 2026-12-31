@@ -2,9 +2,11 @@ wholagged
 ՀԱՅ
 РУС
 ENG
-DOTA 2
+Dota
+CS2
+Deadlock
 Ստուգում է Dota 2-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից
-Ի՞նչ է ցույց տալիս Dota-ն
+Ի՞նչ է երևում Dota-ում
 Վստահ չեմ
 Նորից ստուգել
 Պատրաստ է

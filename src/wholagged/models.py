@@ -31,13 +31,13 @@ class Side(StrEnum):
     ISP = "isp"  # the provider's route to Valve, VPN or firewall
     VALVE = "valve"  # Valve's servers
     PC = "pc"  # nothing found on the network: the PC / Steam client or Valve's GC; the window lights no zone for it
-    CLIENT = "client"  # the Dota installed here is older than Valve's servers accept (WL-155); lights the PC
+    CLIENT = "client"  # the game installed here is older than Valve's servers accept (WL-155); lights the PC
     ROUTER = "router"  # only the router (or the first hop) answered unevenly, nothing past it did (WL-158); lights home
     UNCLEAR = "unclear"
 
 
 class Screen(StrEnum):
-    """What Dota shows when it is stuck: the player's own optional answer (WL-148), which the window can't see.
+    """What the game shows when it is stuck: the player's own optional answer (WL-148), which the window can't see.
     Only `verdict.decide()` reads it, and only when no check found a problem (its last rule)."""
 
     SEARCHING = "searching"  # "Searching for…" or "Connecting to…" the Game Coordinator: no GC session yet

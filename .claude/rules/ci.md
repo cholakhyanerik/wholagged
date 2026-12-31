@@ -15,7 +15,7 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
   - Job `macos` (WL-3): the same steps (`steps: *test-steps`, a YAML anchor) on `macos-26-intel`, never on a push (a
     macOS minute costs ten Linux ones) and only after job `test` passed. Pull requests run it by themselves. 1 min 50 s.
   - Start it by hand (`gh workflow run ci.yml --ref main`) after a change to code that behaves differently on macOS:
-    `icmp.py`, `gateway.py`, `dota_install.py`, `i18n.system_language()`, the fonts in `gui.py`, or a test that uses paths,
+    `icmp.py`, `gateway.py`, `game_install.py`, `i18n.system_language()`, the fonts in `gui.py`, or a test that uses paths,
     links, processes or bash. Right after a push it replaces the push's run (one `concurrency` group), so it costs one
     run, not two.
   - An Intel Mac, not `macos-latest` (Arm): GitHub had no Arm machine twice in a row on 2026-12-24 ("Due to capacity

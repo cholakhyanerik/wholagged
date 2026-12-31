@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+# The games (`wholagged.games`): {game} is the chosen game's short name ("Dota", "CS2", "Deadlock"), {title} its name in
+# Steam's library ("Dota 2", "Counter-Strike 2", "Deadlock"), {login} its own words while it logs in ("Logging in…",
+# "Connecting to the Counter-Strike network…"). A key that ends in .cs2 or .deadlock is that game's own text; the key
+# without an ending is then Dota 2's (`games.OWN_TEXTS`).
+# The definite article depends on the name's last sound (Dota-ն, Deadlock-ը), so it never stands on a param: write
+# "{game} խաղը". The endings -ի and -ում are the same after every name.
 MESSAGES: dict[str, str] = {
-    "app.subtitle": "Ստուգում է Dota 2-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից",
+    "app.subtitle": "Ստուգում է {title}-ի կապը՝ խնդիրը քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից",
     # The seven checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs.
     "check.gateway.title": "Տնային ցանց (router)",
     "check.gateway.hint": "Ping, packet loss և jitter մինչև քո router-ը",
@@ -15,7 +21,7 @@ MESSAGES: dict[str, str] = {
     "check.steam_api.hint": "Valve-ից ստանում է login սերվերների ցուցակը",
     "check.steam_cm.title": "Steam login սերվերներ",
     "check.steam_cm.hint": "Միանում է Steam-ի մոտակա CM սերվերներին",
-    "check.dota_gc.title": "Dota 2 Game Coordinator",
+    "check.dota_gc.title": "{title} Game Coordinator",
     "check.dota_gc.hint": "Հարցնում է GC-ի version-ը Web API-ից",
     "check.relays.title": "Valve-ի խաղային ցանց",
     "check.relays.hint": "Ping, packet loss և jitter Valve-ի relay-ներին",
@@ -67,27 +73,27 @@ MESSAGES: dict[str, str] = {
     "check.steam_cm.ok": "Steam-ի login սերվերները հասանելի են ({ok}/{total}, մեդիան {ms})",
     "check.steam_cm.web_ok": "Steam-ի web սերվերները հասանելի են ({ok}/{total}, մեդիան {ms})",
     "check.steam_cm.partial": "Հասանելի է միայն {ok}/{total} սերվեր",
-    # Dota 2 Game Coordinator. {version} is Valve's version number; in check.dota_gc.updating, {active} is the GC
+    # The game's Game Coordinator. {version} is Valve's version number; in check.dota_gc.updating, {active} is the GC
     # version running now and {deploy} the one Valve is switching to; in check.dota_gc.client_outdated, {local} is the
-    # Dota version installed on this computer and {minimum} the oldest one the GC accepts (all version numbers, not
-    # counts). check.dota_gc.note is the detail line under every GC result. Dota's own messages ("Logging in…",
+    # game's version installed on this computer and {minimum} the oldest one the GC accepts (all version numbers, not
+    # counts). check.dota_gc.note is the detail line under every GC result. The games' own messages ("Logging in…",
     # "Reconnect") stay in English.
     "check.dota_gc.note": (
         "Ստուգվում է անուղղակի՝ Valve-ի Web API-ի միջոցով. նույնիսկ եթե GC-ն այստեղ պատասխանում է, երբ այն "
-        "ծանրաբեռնված է կամ վերագործարկվում է, Dota-ն կարող է անվերջ գրել «Logging in…»։ "
+        "ծանրաբեռնված է կամ վերագործարկվում է, {game} խաղը կարող է անվերջ գրել «{login}»։ "
         "Վստահ լինելու համար նայիր steamstat.us"
     ),
-    "check.dota_gc.down": "Dota GC-ն չի պատասխանում ({error})",
+    "check.dota_gc.down": "{game} GC-ն չի պատասխանում ({error})",
     "check.dota_gc.unknown": "Չհաջողվեց ստուգել ({error})",
     "check.dota_gc.bad_answer": "Պատասխանը սպասված ձևով չէ. չենք կարող գնահատել",
-    "check.dota_gc.ok": "Dota GC-ն պատասխանում է ({ms})",
-    "check.dota_gc.ok_version": "Dota GC-ն պատասխանում է ({ms}, version {version})",
+    "check.dota_gc.ok": "{game} GC-ն պատասխանում է ({ms})",
+    "check.dota_gc.ok_version": "{game} GC-ն պատասխանում է ({ms}, version {version})",
     "check.dota_gc.updating": (
         "Valve-ը փոխում է GC-ի version-ը ({active} → {deploy}, {ms}). մինչև ավարտը login-ը կարող է կախվել"
     ),
     "check.dota_gc.client_outdated": (
-        "Այս համակարգչում տեղադրված Dota-ն (version {local}) ավելի հին է, քան GC-ն ընդունում է (version {minimum}). "
-        "մինչև Steam-ը այն չթարմացնի, login-ը չի հաջողվի"
+        "Այս համակարգչում տեղադրված {game} խաղը (version {local}) ավելի հին է, քան GC-ն ընդունում է "
+        "(version {minimum}). մինչև Steam-ը այն չթարմացնի, login-ը չի հաջողվի"
     ),
     # Valve's game network (relays). {pop} is a relay site's name from Valve ("Frankfurt"); {loss} is a
     # percentage, keep its ":.0f" (no decimals); {avg} and {jitter} are formatted like {ms}, or "—".
@@ -127,7 +133,7 @@ MESSAGES: dict[str, str] = {
     ),
     "verdict.dns.headline": "Խնդիրը DNS-ն է",
     "verdict.dns.explanation": (
-        "Internet-ն աշխատում է, բայց Steam-ի հասցեները չեն լուծվում։ Dota-ն չի գտնում Valve-ի սերվերները։"
+        "Internet-ն աշխատում է, բայց Steam-ի հասցեները չեն լուծվում։ {game} խաղը չի գտնում Valve-ի սերվերները։"
     ),
     "verdict.dns.explanation_local": (
         "Internet-ն աշխատում է, բայց DNS-ը Steam-ի սերվերների համար իրական հասցեի փոխարեն local հասցե է տալիս, ուստի "
@@ -142,7 +148,7 @@ MESSAGES: dict[str, str] = {
     "verdict.valve.headline": "Խնդիրը, ամենայն հավանականությամբ, Valve-ի կողմից է",
     "verdict.valve.explanation": (
         "Քո կապը մինչև Valve-ի սերվերները հասնում է, բայց Valve-ը սխալ է վերադարձնում "
-        "կամ Dota GC-ն չի պատասխանում։ Քո կողմից ուղղելու բան չկա։"
+        "կամ {game} GC-ն չի պատասխանում։ Քո կողմից ուղղելու բան չկա։"
     ),
     "verdict.unreachable.headline": "Valve-ի սերվերներին չես հասնում",
     "verdict.unreachable.explanation": (
@@ -198,21 +204,27 @@ MESSAGES: dict[str, str] = {
         "խնդիրը սկսվում է ավելի հեռու՝ դեպի Valve տանող provider-ի route-ում։ Միակ բացառությունն այն է, "
         "երբ գիծը տնից է ծանրաբեռնված՝ մյուս սարքերի download-ներով, update-ներով կամ stream-ներով։"
     ),
-    # No network rule above matched, but Valve is switching the GC to another version (`gc_updating`). Dota's own
-    # messages ("Searching…", "Connecting…", "Logging in…", "Reconnect") are quoted in English in every language.
-    "verdict.gc_updating.headline": "Valve-ը հենց հիմա թարմացնում է Dota Game Coordinator-ը",
+    # No network rule above matched, but Valve is switching the GC to another version (`gc_updating`). The games'
+    # own messages ("Searching…", "Connecting…", "Logging in…", "Reconnect") are quoted in English in every language.
+    "verdict.gc_updating.headline": "Valve-ը հենց հիմա թարմացնում է {game} Game Coordinator-ը",
     "verdict.gc_updating.explanation": (
         "Steam-ը պատասխանում է, բայց Valve-ը փոխում է GC-ի version-ը։ Քանի դեռ GC-ն վերագործարկվում է, "
-        "Dota-ն կարող է անվերջ գրել «Logging in…», իսկ խաղի ընթացքում կարող է հայտնվել «Reconnect» կոճակը. "
+        "{game}-ում կարող է անվերջ երևալ «{login}», իսկ խաղի ընթացքում կարող է հայտնվել «Reconnect» կոճակը. "
         "սովորաբար դա մի քանի րոպեում ինքն իրեն անցնում է։"
     ),
-    # No network rule above matched, but the Dota installed on this computer is older than the GC accepts
-    # (`client_outdated`). It never says the network is fine: the router may warn, the relays may be unmeasured.
-    "verdict.client_outdated.headline": "Քո Dota-ն ավելի հին է, քան Valve-ի սերվերներն ընդունում են",
+    # No network rule above matched, but the game installed on this computer is older than the GC accepts
+    # (`client_outdated`). It never says the network is fine: the router may warn, the relays may be unmeasured. Valve
+    # doesn't publish CS2's oldest accepted version, so CS2 has no text of its own here.
+    "verdict.client_outdated.headline": "Քո {game} խաղն ավելի հին է, քան Valve-ի սերվերներն ընդունում են",
     "verdict.client_outdated.explanation": (
         "Steam-ը և Valve-ի սերվերները պատասխանում են, բայց Game Coordinator-ը ներս է թողնում միայն ավելի նոր "
         "Dota, քան քո համակարգչում տեղադրվածը։ Այն մերժում է login-ը, ուստի Dota-ն անվերջ գրում է "
         "«Logging in…», մինչև խաղը չթարմացվի։ Սովորաբար դա պատահում է հենց patch-ից հետո։"
+    ),
+    "verdict.client_outdated.explanation.deadlock": (
+        "Steam-ը և Valve-ի սերվերները պատասխանում են, բայց Game Coordinator-ը ներս է թողնում միայն ավելի նոր "
+        "{game}, քան քո համակարգչում տեղադրվածը։ Մինչև խաղը չթարմացվի, matchmaking-ը չի սկսվի, իսկ մենյուում "
+        "գրված կլինի «Update Available»։ Սովորաբար դա պատահում է հենց patch-ից հետո։"
     ),
     # Everything answers. A GC hang is then most often Valve's GC (overloaded or restarting), which looks fine
     # from outside, so these texts never blame the computer alone.
@@ -224,7 +236,21 @@ MESSAGES: dict[str, str] = {
         "կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը չի անցնում, պատճառը հավանաբար "
         "համակարգչում կամ Steam client-ում է։"
     ),
-    # The same verdict when the player said what Dota shows (the window's optional choice, `models.Screen`): only the
+    "verdict.pc.explanation.cs2": (
+        "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են։ Եթե {game} խաղը դեռ գրում է "
+        "«Connecting to the Counter-Strike network…», ամենից հաճախ պատճառը Valve-ի Game Coordinator (GC) սերվերն "
+        "է, որի վրա աշխատում է այդ ցանցը. այն ծանրաբեռնված է կամ վերագործարկվում է (հատկապես patch-ից հետո), "
+        "իսկ դրսից ամեն ինչ կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը չի անցնում, պատճառը "
+        "հավանաբար համակարգչում կամ Steam client-ում է։"
+    ),
+    "verdict.pc.explanation.deadlock": (
+        "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են։ Եթե {game} խաղը դեռ չի միանում իր "
+        "ցանցին («Network Not Connected» կամ «Logging in…»), ամենից հաճախ պատճառը Valve-ի Game Coordinator (GC) "
+        "սերվերն է, որի վրա աշխատում է այդ ցանցը. այն ծանրաբեռնված է կամ վերագործարկվում է (հատկապես patch-ից "
+        "հետո), իսկ դրսից ամեն ինչ կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը չի անցնում, "
+        "պատճառը հավանաբար համակարգչում կամ Steam client-ում է։"
+    ),
+    # The same verdict when the player said what the game shows (the window's optional choice, `models.Screen`): only the
     # explanation differs, as the checks found the network fine either way. They never promise that the GC is at
     # fault: from outside it can't be seen.
     "verdict.pc.explanation_searching": (
@@ -233,12 +259,33 @@ MESSAGES: dict[str, str] = {
         "այն ծանրաբեռնված է կամ վերագործարկվում է (հատկապես patch-ից հետո), իսկ դրսից ամեն ինչ կարգին է "
         "թվում։ Հաջորդ հավանական պատճառը այս համակարգչի Steam client-ն է, որը կախվել է կամ offline է։"
     ),
+    "verdict.pc.explanation_searching.cs2": (
+        "Internet-ը, DNS-ը և Steam-ի սերվերները պատասխանում են։ «Connecting to the Counter-Strike network…» "
+        "նշանակում է, որ {game} խաղը դեռ մուտք չի գործել Valve-ի Game Coordinator (GC) սերվեր, որին միանում է "
+        "Steam-ի միջոցով։ Ամենից հաճախ պատճառը հենց GC-ն է. այն ծանրաբեռնված է կամ վերագործարկվում է (հատկապես "
+        "patch-ից հետո), իսկ դրսից ամեն ինչ կարգին է թվում։ Հաջորդ հավանական պատճառը այս համակարգչի Steam "
+        "client-ն է, որը կախվել է կամ offline է։"
+    ),
+    "verdict.pc.explanation_searching.deadlock": (
+        "Internet-ը, DNS-ը և Steam-ի սերվերները պատասխանում են։ «Network Not Connected» նշանակում է, որ {game} "
+        "խաղը կապ չունի իր Game Coordinator (GC) սերվերի հետ, որին միանում է Steam-ի միջոցով։ Ամենից հաճախ "
+        "պատճառը հենց Valve-ի GC-ն է. այն ծանրաբեռնված է կամ վերագործարկվում է (հատկապես patch-ից հետո), իսկ "
+        "դրսից ամեն ինչ կարգին է թվում։ Հաջորդ հավանական պատճառը այս համակարգչի Steam client-ն է, որը կախվել է "
+        "կամ offline է։"
+    ),
     "verdict.pc.explanation_logging_in": (
         "Internet-ը, DNS-ը և Steam-ի սերվերները պատասխանում են։ «Connected…; logging in…» նշանակում է, որ "
         "Dota-ն արդեն միացել է Game Coordinator-ին և սպասում է, որ այն login-ը ընդունի։ Այդ սպասման պատճառը "
         "ամենից հաճախ Valve-ի կողմն է. ծանրաբեռնված կամ վերագործարկվող GC-ն login-ները մերժում է (հատկապես "
         "patch-ից հետո), իսկ դրսից ամեն ինչ կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը "
         "չի անցնում, պատճառը հավանաբար այս համակարգչի Steam client-ն է կամ հին Dota-ն։"
+    ),
+    "verdict.pc.explanation_logging_in.deadlock": (
+        "Internet-ը, DNS-ը և Steam-ի սերվերները պատասխանում են։ «Logging in…» նշանակում է, որ {game} խաղը "
+        "սպասում է, մինչև Game Coordinator-ը (GC) ընդունի իր login-ը։ Այդ սպասման պատճառը ամենից հաճախ Valve-ի "
+        "կողմն է. ծանրաբեռնված կամ վերագործարկվող GC-ն login-ները մերժում է (հատկապես patch-ից հետո), իսկ "
+        "դրսից ամեն ինչ կարգին է թվում։ Եթե steamstat.us-ում GC-ն կանաչ է, իսկ խնդիրը չի անցնում, պատճառը "
+        "հավանաբար այս համակարգչի Steam client-ն է կամ {game}-ի հին տարբերակը։"
     ),
     "verdict.pc.explanation_lag": (
         "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանեցին, իսկ ping-ը, packet loss-ը և jitter-ը "
@@ -258,16 +305,16 @@ MESSAGES: dict[str, str] = {
     "verdict.router_uneven.explanation": (
         "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են առանց խնդիրների։ Անկանոն էր միայն "
         "ping-ը մինչև հենց router-ը. շատ router-ներ ping-ին պատասխանում են վերջին հերթին, ուստի ինքնին սա "
-        "կարող է ոչինչ չնշանակել։ Եթե խաղում երբեմն lag ես զգում, առաջինը կասկածիր Wi-Fi-ին. իսկ եթե Dota-ն "
-        "չի միանում Game Coordinator-ին, ամենից հաճախ պատճառը Valve-ի GC-ն է (նայիր steamstat.us), "
+        "կարող է ոչինչ չնշանակել։ Եթե խաղում երբեմն lag ես զգում, առաջինը կասկածիր Wi-Fi-ին. իսկ եթե {game} "
+        "խաղը չի միանում Game Coordinator-ին, ամենից հաճախ պատճառը Valve-ի GC-ն է (նայիր steamstat.us), "
         "հակառակ դեպքում՝ համակարգիչը կամ Steam client-ը։"
     ),
     "verdict.router_uneven.explanation_first_hop": (
         "Internet-ը, DNS-ը, Steam-ը և Valve-ի խաղային ցանցը պատասխանում են առանց խնդիրների։ Անկանոն էր միայն "
         "ping-ը մինչև հենց առաջին hop-ը (provider-ի կամ VPN-ի սարքավորումը). նման սարքավորումը հաճախ ping-ին "
-        "պատասխանում է վերջին հերթին, ուստի ինքնին սա խնդիր չէ։ Եթե Dota-ն դեռ չի միանում Game Coordinator-ին, "
-        "ամենից հաճախ պատճառը Valve-ի GC-ն է (նայիր steamstat.us), հակառակ դեպքում՝ համակարգիչը կամ "
-        "Steam client-ը։"
+        "պատասխանում է վերջին հերթին, ուստի ինքնին սա խնդիր չէ։ Եթե {game} խաղը դեռ չի միանում "
+        "Game Coordinator-ին, ամենից հաճախ պատճառը Valve-ի GC-ն է (նայիր steamstat.us), հակառակ դեպքում՝ "
+        "համակարգիչը կամ Steam client-ը։"
     ),
     # Advice: things the user can do now. One key per piece of advice, shared by the verdicts that give it.
     # Phrases used inside other advice: {steamstat}, {hotspot} and {report_to_isp} are the advice of the same
@@ -277,6 +324,8 @@ MESSAGES: dict[str, str] = {
         "Եթե hotspot-ով աշխատում է, խնդիրը տան provider-ի մոտ է"
     ),
     "advice.steamstat": "Բաց արա steamstat.us և նայիր Dota 2 Game Coordinator տողը",
+    "advice.steamstat.cs2": "Բաց արա steamstat.us և նայիր {game}-ի տողերը",
+    "advice.steamstat.deadlock": "Բաց արա steamstat.us և նայիր {game}-ի տողերը",
     "advice.report_to_isp": (
         "Սեղմիր «Պատճենել report-ը» և ուղարկիր provider-ի support-ին. դա փաստ է, ոչ թե գանգատ"
     ),
@@ -304,12 +353,13 @@ MESSAGES: dict[str, str] = {
     "advice.valve_recovers": "Սովորաբար Valve-ը վերականգնում է րոպեներից մինչև մեկ ժամվա ընթացքում",
     "advice.after_patch": "Patch-ից հետո առաջին ժամին այսպիսի բան հաճախ է լինում",
     "advice.gc_update_wait": (
-        "Սպասիր 10–15 րոպե, հետո Dota-ն փակիր և նորից բաց արա. եթե խաղի մեջ ես, սեղմիր «Reconnect»"
+        "Սպասիր 10–15 րոպե, հետո փակիր {game} խաղը և նորից բաց արա. եթե խաղի մեջ ես, սեղմիր «Reconnect»"
     ),
     "advice.steamstat_all_red": "{steamstat}. եթե ամեն ինչ կարմիր է, խնդիրը Valve-ինն է",
     "advice.if_green_hotspot": "Եթե այնտեղ կանաչ է → {hotspot}",
     "advice.vpn_firewall_off": "Անջատիր VPN-ը և ժամանակավորապես antivirus-ի firewall-ը",
-    "advice.firewall_allow": "Windows Firewall-ում թույլատրիր steam.exe-ն և dota2.exe-ն",
+    # {process} is the game's program: dota2.exe, cs2.exe or deadlock.exe.
+    "advice.firewall_allow": "Windows Firewall-ում թույլատրիր steam.exe և {process} ծրագրերը",
     "advice.vpn_proxy_off": "Անջատիր VPN-ը / proxy-ն",
     "advice.gaming_vpn": "Gaming VPN-ը (route optimizer) երբեմն շրջանցում է վատ route-ը",
     "advice.use_cable": "Wi-Fi-ի փոխարեն միացիր cable-ով",
@@ -325,17 +375,28 @@ MESSAGES: dict[str, str] = {
     "advice.nearest_region": (
         "Dota-ի matchmaking-ում ընտրիր ամենամոտ region-ը (relay-ների ցուցակը տես «Valve-ի խաղային ցանց» տողում)"
     ),
+    # CS2 has no list of regions, only that setting (its name in the game's menu, in English). Deadlock has neither: it
+    # picks the region by itself and shows it in a corner of the main menu.
+    "advice.nearest_region.cs2": (
+        "{game}-ի կարգավորումներում (Game բաժին) իջեցրու «Max Acceptable Matchmaking Ping»-ը, որ matchmaking-ը "
+        "ավելի մոտ սերվերներ ընտրի (relay-ների ցուցակը տես «Valve-ի խաղային ցանց» տողում)"
+    ),
+    "advice.nearest_region.deadlock": (
+        "Նայիր region-ը {game}-ի գլխավոր մենյուում. խաղն ինքն է այն ընտրում։ Եթե դա ամենամոտը չէ (relay-ների "
+        "ցուցակը տես «Valve-ի խաղային ցանց» տողում), անջատիր VPN-ը և վերագործարկիր խաղը"
+    ),
     "advice.network_hog": "Ստուգիր՝ արդյոք մեկ ուրիշը ցանցը չի ծանրաբեռնում",
     "advice.steam_restart": "Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր",
     "advice.client_update": (
-        "Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր. Steam-ը ինքնուրույն կթարմացնի Dota-ն։ "
-        "Սպասիր թարմացման ավարտին, հետո սկսիր խաղը"
+        "Steam-ից ամբողջությամբ դուրս արի (Steam → Exit) և նորից մտիր. Steam-ը ինքնուրույն կթարմացնի {game} "
+        "խաղը։ Սպասիր թարմացման ավարտին, հետո նոր բաց արա խաղը"
     ),
-    "advice.verify_files": "Dota 2 → Properties → Installed Files → Verify integrity of game files",
-    "advice.clear_launch_options": "Dota 2 → Properties → ջնջիր Launch options-ը",
+    "advice.verify_files": "{title} → Properties → Installed Files → Verify integrity of game files",
+    "advice.clear_launch_options": "{title} → Properties → ջնջիր Launch options-ը",
     "advice.vpn_off": "Անջատիր VPN-ը, եթե միացված է",
     "advice.steam_online": (
-        "Համոզվիր, որ հենց Steam-ը online է և դու մուտք ես գործել. Dota-ն Game Coordinator-ին միանում է դրա միջոցով"
+        "Համոզվիր, որ հենց Steam-ը online է և դու մուտք ես գործել. {game} խաղը Game Coordinator-ին միանում է "
+        "դրա միջոցով"
     ),
     "advice.run_during_lag": (
         "Նորից ստուգիր հենց lag-ի պահին (Alt+Tab-ով դուրս արի խաղից). կարճ պոռթկումը մինչև հաջորդ ստուգումը "
@@ -350,7 +411,7 @@ MESSAGES: dict[str, str] = {
     "side.isp": "Provider-ի route-ը, VPN-ը կամ firewall-ը",
     "side.valve": "Valve-ի սերվերները",
     "side.pc": "Valve-ի GC-ն կամ քո համակարգիչը, ոչ թե ցանցը (տես խորհուրդները)",
-    "side.client": "Քո Dota-ի տարբերակը չափազանց հին է Valve-ի սերվերների համար (տես խորհուրդները)",
+    "side.client": "Քո խաղի տարբերակը չափազանց հին է Valve-ի սերվերների համար (տես խորհուրդները)",
     "side.router": (
         "Անկանոն պատասխանեց միայն առաջին hop-ը, սովորաբար քո router-ը. դրանից այն կողմ խնդիր չերևաց (տես խորհուրդները)"
     ),
@@ -360,7 +421,7 @@ MESSAGES: dict[str, str] = {
     "side.isp.chip": "PROVIDER / ROUTE",
     "side.valve.chip": "VALVE-Ի ԿՈՂՄԻՑ",
     "side.pc.chip": "ՑԱՆՑԸ ԿԱՐԳԻՆ Է",
-    "side.client.chip": "ՔՈ DOTA-Ն ՀԻՆ Է",
+    "side.client.chip": "ՔՈ ԽԱՂԸ ՀԻՆ Է",
     "side.router.chip": "ՄԻԱՅՆ ROUTER-Ը ԱՆԿԱՆՈՆ Է",
     "side.unclear.chip": "VALVE ԿԱՄ PROVIDER",
     # The window: a check row's state (`models.Status`, and status.running while the check runs).
@@ -371,6 +432,7 @@ MESSAGES: dict[str, str] = {
     "status.running": "Ստուգվում է…",
     # The window's buttons and the line next to the main button. The code adds the ▸ / ▾ after gui.details
     # and the ✓ after gui.copied; steamstat.us is a name and has no key.
+    # gui.outage_reports opens other players' outage reports for the chosen game (isdown.app).
     "gui.run": "Սկսել ստուգումը",
     "gui.run_again": "Նորից ստուգել",
     "gui.running": "Ստուգվում է…",
@@ -380,14 +442,17 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Պատճենել report-ը",
     "gui.copied": "Պատճենվեց",
     "gui.outage_reports": "Ուրիշների բողոքները",
-    # The optional question above the main button: what Dota shows (`models.Screen`; gui.screen.none = no answer).
+    # The optional question above the main button: what the game shows (`models.Screen`; gui.screen.none = no answer).
     # gui.screen.title is the small label left of the dropdown button, which shows the chosen option. It is for this
-    # window only: nothing is saved or sent. Dota's own messages are quoted in English in every language, so
-    # gui.screen.searching and .logging_in are the same string in hy, ru and en.
-    "gui.screen.title": "Ի՞նչ է ցույց տալիս Dota-ն",
+    # window only: nothing is saved or sent. The games' own messages are quoted in English in every language, so
+    # gui.screen.searching and .logging_in (each game's own too) are the same string in hy, ru and en.
+    "gui.screen.title": "Ի՞նչ է երևում {game}-ում",
     "gui.screen.none": "Վստահ չեմ",
     "gui.screen.searching": '"Searching…" / "Connecting…"',
     "gui.screen.logging_in": '"Connected…; logging in…"',
+    "gui.screen.searching.cs2": '"Connecting to the Counter-Strike network…"',
+    "gui.screen.searching.deadlock": '"Network Not Connected"',
+    "gui.screen.logging_in.deadlock": '"Connecting to Network" / "Logging in…"',
     "gui.screen.lag": "Lag խաղի ընթացքում",
     # The window's cards: their titles, the short labels under the nodes of the "where the problem is" diagram
     # (gui.zone.*) and the captions of the small metric tiles (gui.metric.*). gui.verdict_placeholder fills the
@@ -412,7 +477,7 @@ MESSAGES: dict[str, str] = {
     "report.verdict": "ԵԶՐԱԿԱՑՈՒԹՅՈՒՆ",
     "report.side": "Ում կողմից",
     "report.advice": "Ինչ անել",
-    # --cli: shown after "wholagged <version> · Dota 2 — " while the checks run.
+    # --cli: shown after "wholagged <version> · <the game> — " while the checks run.
     "cli.checking": "ստուգում եմ...",
     # --lang and --cli mistakes; the app then exits. They go to stderr, or into a message box when the program has
     # no console. cli.lang_invalid is in the computer's language, since the chosen one is the mistake; {value} is
@@ -423,6 +488,8 @@ MESSAGES: dict[str, str] = {
     # A wrong --screen (WL-157) is reported in the chosen language, which is already set; {value} is what was typed
     # (empty when missing), {screens} is "searching, logging-in, lag": the names are typed as they are, in any language.
     "cli.screen_invalid": "--screen: անհայտ արժեք՝ «{value}»։ Ընտրիր սրանցից մեկը՝ {screens}",
+    # The same for a wrong --game; {games} is "dota2, cs2, deadlock".
+    "cli.game_invalid": "--game: անհայտ խաղ՝ «{value}»։ Ընտրիր սրանցից մեկը՝ {games}",
     # Short error words, shown in brackets after what failed.
     "error.timeout": "timeout",
     "error.refused": "կապը մերժվեց",

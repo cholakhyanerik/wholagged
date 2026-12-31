@@ -5,6 +5,10 @@ description: Step-by-step recipe for adding or changing a network check or a ver
 
 # Add or change a check / verdict rule
 
+## A new game
+- One more `Game` in `src/wholagged/games.py`, its own texts (`OWN_TEXTS`) in the three catalogues, and its name in the READMEs,
+  the Store listing and the privacy policy. The checks and the rules stay as they are (`.claude/rules/checks.md`, Games).
+
 ## The check (`src/wholagged/checks.py`)
 - Standard library only (the CLI must run without Qt). Every socket/HTTP call has a timeout
   (`TCP_TIMEOUT_S`, `HTTP_TIMEOUT_S`, `icmp.DEFAULT_TIMEOUT_MS`). Fan out with `parallel()`.

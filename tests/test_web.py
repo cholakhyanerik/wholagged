@@ -17,6 +17,7 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 from wholagged import checks
+from wholagged.games import GAMES
 
 ROOT = Path(__file__).parents[1]
 WEB = ROOT / "web"
@@ -236,6 +237,11 @@ def test_wrangler_is_pinned_and_comes_from_npm_only():
     lock = json.loads((WEB / "package-lock.json").read_text(encoding="utf-8"))
     assert lock["lockfileVersion"] >= 3
     assert lock["packages"]["node_modules/wrangler"]["version"] == version
+    # A fixed release of something Wrangler brings, pinned exactly and really the one that is locked (web.md, Wrangler).
+    for name, fixed in package.get("overrides", {}).items():
+        assert re.fullmatch(r"\d+\.\d+\.\d+", fixed), name
+        locked = {entry["version"] for path, entry in lock["packages"].items() if path.endswith(f"node_modules/{name}")}
+        assert locked == {fixed}, name
     for name, entry in lock["packages"].items():
         if name:  # "" is the project itself
             assert entry["resolved"].startswith("https://registry.npmjs.org/"), name
@@ -243,14 +249,25 @@ def test_wrangler_is_pinned_and_comes_from_npm_only():
 
 
 def _contacted_hosts() -> set[str]:
-    """Every host the app contacts or opens, read from the code itself (gui.py as text: it needs Qt)."""
+    """Every host the app contacts or opens, read from the code itself (gui.py as text: it needs Qt): the constants, and
+    every address of every game."""
     gui = (ROOT / "src" / "wholagged" / "gui.py").read_text(encoding="utf-8")
     hosts = {ip for ip, _, _ in checks.INTERNET_PROBES} | set(checks.CONTROL_PING_IPS)
     hosts |= set(checks.STEAM_DNS_NAMES) | set(checks.OTHER_DNS_NAMES)
     hosts |= {host for host, _, _ in checks.STEAM_FALLBACK_HOSTS}
     hosts |= {urlsplit(value).hostname for name, value in vars(checks).items() if name.endswith("_URL")}
+    urls = {value for game in GAMES.values() for name in dir(game) if name.endswith("_url") and (value := getattr(game, name))}
+    hosts |= {urlsplit(url).hostname for url in urls}
     hosts |= {urlsplit(url).hostname for url in re.findall(r'^[A-Z_]+_URL = "(https://[^"]+)"', gui, re.MULTILINE)}
     return hosts
+
+
+@pytest.mark.parametrize("lang", PREFIXES)
+def test_the_privacy_policy_names_every_game(lang):
+    """Valve is told which game was picked, and some games' files are read: a translation left behind would say less than
+    the app does, with the same tags and hosts as before."""
+    text = _file(PRIVACY[lang]).read_text(encoding="utf-8")
+    assert [game.name for game in GAMES.values() if game.name not in text] == []
 
 
 @pytest.mark.parametrize("lang", PREFIXES)

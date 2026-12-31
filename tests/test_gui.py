@@ -33,6 +33,7 @@ from PySide6.QtGui import QFontDatabase, QFontMetricsF, QGuiApplication
 from PySide6.QtTest import QTest
 
 from wholagged import APP_NAME, checks, gui, i18n, verdict
+from wholagged.games import CS2, DEADLOCK, DOTA2, GAMES, Game
 from wholagged.locales import LANGUAGE_LABELS, LANGUAGE_NAMES
 from wholagged.locales.en import MESSAGES as EN
 from wholagged.locales.hy import MESSAGES as HY
@@ -110,9 +111,9 @@ def _finish(win: gui.MainWindow, results, made) -> None:
 
 
 def _run(win: gui.MainWindow) -> Verdict:
-    """A whole run on the `net` fixture's network, shown in the window."""
-    results = checks.run_checks()
-    made = verdict.decide(results)
+    """A whole run on the `net` fixture's network for the game chosen in the window, shown there."""
+    results = checks.run_checks(game=win.hero.game)
+    made = verdict.decide(results, game=win.hero.game)
     _finish(win, results, made)
     return made
 
@@ -159,13 +160,13 @@ def test_switching_before_a_run_changes_every_label(window):
     _switch(window, "en")
     assert i18n.get_language() == "en"
     assert [b.isChecked() for b in window.lang_buttons.values()] == [False, False, True]
-    assert window.subtitle.text() == EN["app.subtitle"]
+    assert window.subtitle.text() == EN["app.subtitle"].format(title="Dota 2")
     assert (window.run_btn.text(), window.status_lbl.text()) == (EN["gui.run"], EN["gui.duration"])
     assert (window.copy_btn.text(), window.isdown_btn.text()) == (EN["gui.copy_report"], EN["gui.outage_reports"])
     assert window.verdict_card.advice_title.text() == EN["report.advice"]
     for i, spec in enumerate(checks.CHECKS, 1):
         row = window.rows[spec.key]
-        assert (row.badge.text(), row.title.text()) == (str(i), EN[spec.title_key])
+        assert (row.badge.text(), row.title.text()) == (str(i), EN[spec.title_key].format(title="Dota 2"))
         assert (row.summary.text(), row.state.text(), row.latency.text()) == (EN[spec.hint_key], "", "")
     assert _armenian(window) == []
 
@@ -312,7 +313,7 @@ def _menu(window) -> dict[Screen | None, str]:
 def test_the_answer_is_optional_and_starts_unset(window):
     hero = window.hero
     assert hero.answer is None
-    assert hero.screen_title.text() == HY["gui.screen.title"]
+    assert hero.screen_title.text() == HY["gui.screen.title"].format(game="Dota")
     assert hero.screen_btn.text() == HY["gui.screen.none"]
     assert hero.screen_actions[None].isChecked()
     assert hero.screen_btn.isEnabled() and not hero.screen_btn.menu()  # the menu opens by hand, with its own arrow
@@ -335,7 +336,8 @@ def test_picking_an_answer_shows_it_and_tells_the_window_once(window):
     assert not window.hero.screen_actions[None].isChecked()
     window.hero.screen_actions[Screen.LOGGING_IN].trigger()  # the same again: nothing new to hear
     assert heard == [Screen.LOGGING_IN]
-    assert window.hero.screen_btn.accessibleName() == f"{HY['gui.screen.title']} {HY['gui.screen.logging_in']}"
+    title = HY["gui.screen.title"].format(game="Dota")
+    assert window.hero.screen_btn.accessibleName() == f"{title} {HY['gui.screen.logging_in']}"
 
 
 def test_the_menu_reads_left_to_right_though_the_buttons_arrow_comes_after_its_text(window):
@@ -377,14 +379,15 @@ def test_a_run_reads_the_answer_when_it_starts_and_locks_it_until_the_verdict(wi
 
 def test_the_workers_verdict_is_made_for_the_answer_it_was_given(net, monkeypatch):
     made = []
-    monkeypatch.setattr(gui, "decide", lambda results, screen=None: made.append(screen) or "verdict")
+    monkeypatch.setattr(gui, "decide", lambda results, screen, game: made.append((screen, game)) or "verdict")
     worker = gui.CheckWorker()
     got = []
     worker.all_done.connect(lambda results, answer: got.append(answer))
-    for screen in (None, Screen.LAG):
-        worker.screen = screen
+    for screen, game in ((None, DOTA2), (Screen.LAG, CS2)):
+        worker.screen, worker.game = screen, game
         worker.run()
-    assert made == [None, Screen.LAG] and got == ["verdict", "verdict"]
+    assert made == [(None, DOTA2), (Screen.LAG, CS2)] and got == ["verdict", "verdict"]
+    assert CS2.relays_url in net.requested  # the run asked about that game too, not only the verdict
 
 
 def test_an_answer_after_a_run_makes_the_verdict_again_at_once(window, net):
@@ -404,7 +407,7 @@ def test_an_answer_after_a_run_makes_the_verdict_again_at_once(window, net):
 
 
 def test_an_answer_changes_no_verdict_that_has_evidence_and_keeps_the_route_lit(window, net):
-    net.http[checks.GC_VERSION_URL] = {"result": {"success": False}}  # Valve's side
+    net.http[DOTA2.gc_version_url] = {"result": {"success": False}}  # Valve's side
     made = _run(window)
     before = window.verdict
     window.hero.choose(Screen.SEARCHING)
@@ -433,6 +436,198 @@ def test_every_answer_has_its_texts_in_every_language():
     assert _answer_text(RU, Screen.LOGGING_IN) == _answer_text(EN, Screen.LOGGING_IN)
 
 
+# --- the game selector (WL-168) -------------------------------------------------------------------
+
+EVERY_GAME = pytest.mark.parametrize("game", GAMES.values(), ids=GAMES)
+
+
+def _pick(win: gui.MainWindow, game: Game) -> None:
+    win.hero.games.buttons[game.id].click()  # through the button group, as a click does
+
+
+def _chosen(win: gui.MainWindow) -> list[str]:
+    return [key for key, button in win.hero.games.buttons.items() if button.isChecked()]
+
+
+def _named(win: gui.MainWindow) -> tuple[str, str, str]:
+    """The texts that name the game before a run: the question, the Game Coordinator's row, what the game shows."""
+    return win.hero.question.text(), win.rows["dota_gc"].title.text(), win.hero.screen_title.text()
+
+
+def _names_of(game: Game) -> tuple[str, str, str]:
+    return (i18n.t("app.subtitle", title=game.name), i18n.t("check.dota_gc.title", title=game.name),
+            i18n.t("gui.screen.title", game=game.short))
+
+
+def test_the_selector_offers_every_game_in_order_and_starts_with_dota(window):
+    assert type(window.hero.games) is gui.Segments
+    buttons = window.hero.games.buttons
+    assert list(buttons) == list(GAMES) == ["dota2", "cs2", "deadlock"]
+    assert [button.text() for button in buttons.values()] == ["Dota", "CS2", "Deadlock"]
+    names = ["Dota 2", "Counter-Strike 2", "Deadlock"]  # in full where the button is too small for it
+    assert [button.toolTip() for button in buttons.values()] == names
+    assert [button.accessibleName() for button in buttons.values()] == names
+    assert (_chosen(window), window.hero.game) == (["dota2"], DOTA2)
+
+
+def test_a_click_names_the_new_game_everywhere_and_tells_the_window_once(window):
+    _switch(window, "en")
+    heard = []
+    window.hero.game_chosen.connect(heard.append)
+    for game in (CS2, DEADLOCK, DOTA2):
+        _pick(window, game)
+        assert (_chosen(window), window.hero.game) == ([game.id], game)
+        assert _named(window) == _names_of(game)
+        assert all(name in text for name, text in zip((game.name, game.name, game.short), _named(window), strict=True))
+        assert game is DOTA2 or [text for text in _texts(window) if "Dota" in text] == ["Dota"]  # its button alone
+    assert heard == [CS2, DEADLOCK, DOTA2]
+
+
+def test_another_game_leaves_nothing_of_a_finished_run(window, net):
+    def in_sight() -> list[str]:  # the verdict's spare advice rows are made by the first run, and stay hidden
+        return [widget.text() for kind in (QtWidgets.QLabel, QtWidgets.QPushButton) for widget in window.findChildren(kind)
+                if widget.isVisibleTo(window) and widget.text()]
+
+    _switch(window, "en")
+    _pick(window, CS2)
+    never_ran = in_sight()
+    _pick(window, DOTA2)
+    net.loss_every = 3  # warning rows with open details, a lit route, all four tiles
+    _run(window)
+    card, strip = window.verdict_card, window.route.strip
+    assert window.copy_btn.isEnabled() and strip.lit_nodes() and card.verdict and window.rows["relays"].details_open()
+
+    _pick(window, CS2)
+    assert (window.results, window.verdict, card.verdict) == ({}, None, None)
+    assert not window.copy_btn.isEnabled()  # no report of the other game under this one's name
+    assert in_sight() == never_ran
+    assert [tile.value.text() for tile in window.tiles.tiles.values()] == ["—"] * 4
+    assert (window.ring.marks, set(strip.marks.values()), strip.lit_nodes()) == ([""] * 7, {""}, [])
+    assert card.answer.isHidden() and not card.placeholder.isHidden()
+    assert all(row.toggle.isHidden() and row.details.isHidden() for row in window.rows.values())
+
+
+def test_clicking_the_chosen_game_again_keeps_the_finished_run(window, net):
+    _pick(window, CS2)
+    made = _run(window)
+    shown, results, heard = _texts(window), window.results, []
+    window.hero.game_chosen.connect(heard.append)
+    _pick(window, CS2)
+    assert heard == [] and _chosen(window) == ["cs2"]
+    assert window.verdict is made and window.results is results and window.copy_btn.isEnabled()
+    assert _texts(window) == shown
+
+
+def test_the_game_is_read_when_a_run_starts_and_locked_until_the_verdict(window, net):
+    buttons = window.hero.games.buttons.values()
+    _pick(window, CS2)
+    window.start()
+    assert window.worker.game is CS2
+    assert not any(button.isEnabled() for button in buttons)
+    _pick(window, DEADLOCK)  # a click on a locked button
+    assert (_chosen(window), window.hero.game) == (["cs2"], CS2)
+    results = checks.run_checks(game=CS2)
+    window._on_all_done(results, verdict.decide(results, game=CS2))
+    assert all(button.isEnabled() for button in buttons)
+    _pick(window, DEADLOCK)
+    assert window.hero.game is DEADLOCK
+
+
+def test_an_answer_the_new_game_doesnt_have_is_dropped_before_the_window_hears_of_the_game(window):
+    hero, heard = window.hero, []
+    hero.choose(Screen.LOGGING_IN)
+    hero.game_chosen.connect(lambda game: heard.append((game, hero.answer)))
+    _pick(window, CS2)  # its menu says the same words while it connects and while it logs in
+    assert heard == [(CS2, None)]
+    assert hero.screen_actions[None].isChecked()
+    assert hero.screen_btn.text() == HY["gui.screen.none"]
+
+
+@pytest.mark.parametrize(("screen", "game"), [(Screen.LAG, CS2), (Screen.SEARCHING, CS2), (Screen.LOGGING_IN, DEADLOCK)],
+                         ids=lambda value: getattr(value, "id", value))
+def test_an_answer_the_new_game_has_is_kept_in_its_own_words(window, screen, game):
+    window.hero.choose(screen)
+    _pick(window, game)
+    assert window.hero.answer is screen and window.hero.screen_actions[screen].isChecked()
+    key = f"gui.screen.{screen}"
+    text = i18n.t(key if screen is Screen.LAG else game.own(key))  # a lag is the same in every game
+    assert window.hero.screen_btn.text() == window.hero.screen_actions[screen].text() == text
+    assert window.hero.screen_btn.accessibleName() == f"{window.hero.screen_title.text()} {text}"
+
+
+def test_the_menu_offers_only_what_the_game_can_show(window):
+    def offered() -> list[Screen | None]:
+        return [screen for screen, action in window.hero.screen_actions.items() if action.isVisible()]
+
+    for game in (CS2, DEADLOCK, CS2, DOTA2):  # hidden for CS2, and back for the next game
+        _pick(window, game)
+        assert offered() == [None, *game.screens]
+        assert all(window.hero.screen_actions[screen].text() for screen in offered())
+
+
+def test_an_answer_after_a_run_makes_the_chosen_games_verdict_again(window, net):
+    _pick(window, CS2)
+    _run(window)
+    assert window.verdict.explanation.key == "verdict.pc.explanation.cs2"
+    window.hero.choose(Screen.SEARCHING)
+    assert window.verdict.explanation.key == "verdict.pc.explanation_searching.cs2"
+
+
+def test_the_outage_button_opens_the_chosen_games_page_or_is_hidden(window, monkeypatch):
+    opened = []
+    monkeypatch.setattr(gui, "QDesktopServices", SimpleNamespace(openUrl=lambda url: opened.append(url.toString())))
+    for game in (DOTA2, CS2, DEADLOCK, DOTA2):
+        _pick(window, game)
+        assert window.isdown_btn.isHidden() is (game is DEADLOCK)  # another game's page would mislead
+        window.isdown_btn.click()  # a hidden button still answers: Deadlock's opens nothing
+    dota = "https://isdown.app/status/dota-2"
+    assert opened == [dota, "https://isdown.app/status/counter-strike-global-offensive", dota]
+
+
+@EVERY_GAME
+def test_the_copied_report_names_the_game(window, net, game):
+    _switch(window, "en")
+    _pick(window, game)
+    _run(window)
+    window.copy_btn.click()
+    copied = QGuiApplication.clipboard().text()
+    assert copied.splitlines()[0].endswith(f" · {game.name}")
+    assert f"{game.name} Game Coordinator: " in copied
+    assert game is DOTA2 or "Dota" not in copied
+
+
+def test_a_language_switch_keeps_the_game_and_its_run(window, net):
+    _pick(window, CS2)
+    made = _run(window)
+    for language in ("ru", "en", "hy"):
+        _switch(window, language)
+        assert (_chosen(window), window.hero.game) == (["cs2"], CS2)
+        assert [button.text() for button in window.hero.games.buttons.values()] == ["Dota", "CS2", "Deadlock"]
+        assert _named(window) == _names_of(CS2)
+        assert window.verdict is made
+        assert window.verdict_card.explanation.text() == i18n.render(made.explanation)
+
+
+@pytest.mark.parametrize(("args", "game"), [((), DOTA2), *(((game,), game) for game in GAMES.values())],
+                         ids=["without-a-game", *GAMES])
+def test_the_window_opens_with_the_game_of_the_command_line(qapp, monkeypatch, args, game):
+    windows, seen = [], []
+
+    def event_loop() -> int:  # in place of Qt's, which would wait for the player
+        win = windows[0]
+        seen.append((win.isVisible(), win.hero.game, _chosen(win), _named(win) == _names_of(game)))
+        return 7
+
+    window_class = gui.MainWindow
+    monkeypatch.setattr(gui, "MainWindow", lambda: windows.append(window_class()) or windows[0])
+    monkeypatch.setattr(gui, "_application", lambda: qapp)
+    monkeypatch.setattr(gui, "style_app", lambda app: SimpleNamespace(exec=event_loop))
+    monkeypatch.setattr(gui, "_dark_title_bar", lambda win: None)
+    assert gui.run_gui(*args) == 7
+    assert seen == [(True, game, [game.id], True)]
+    _delete(windows[0])
+
+
 # The Store screenshots' texts (WL-130): make_screenshots._texts() lists this window's texts by hand, and the committed
 # .txt files are checked against it on every runner (test_store_listing.py). Here it is checked against the window.
 _shots_spec = importlib.util.spec_from_file_location(
@@ -447,9 +642,11 @@ _shots_spec.loader.exec_module(shots)
 def test_the_store_screenshot_texts_are_what_the_window_shows(window, monkeypatch, language, scenario):
     """A label the window gained, lost or took from another key fails here, not only when the script runs."""
     _switch(window, language)
+    game = shots.SCENARIOS[scenario].game
+    window.hero.choose_game(game)
     results, made = shots._run(monkeypatch, shots.SCENARIOS[scenario])
     _finish(window, results, made)
-    assert Counter(shots._widget_texts(window)) == Counter(shots._texts(results, made))
+    assert Counter(shots._widget_texts(window)) == Counter(shots._texts(game, results, made))
 
 
 # --- the Dark Glass design (WL-142) ---------------------------------------------------------------
@@ -731,6 +928,12 @@ def _cut_off(win: gui.MainWindow) -> list[tuple]:
         need = widget.sizeHint()
         if widget.hasHeightForWidth():  # wrapped: any width, if it is high enough for it
             need = QSize(widget.minimumSizeHint().width(), widget.heightForWidth(widget.width()))
+        if widget is win.hero.screen_title:
+            # Its width is fixed, for one line or for two, and Qt remembers `minimumSizeHint()` from the one before. So the
+            # words are measured: a word too long for the line makes the text wider than the label.
+            room = widget.contentsRect().size()
+            need = widget.size() - room + widget.fontMetrics().boundingRect(
+                0, 0, room.width(), 10_000, int(Qt.TextFlag.TextWordWrap), widget.text()).size()
         if need.boundedTo(widget.size()) != need or not widget.parentWidget().rect().contains(widget.geometry()):
             found.append((widget.text(), widget.geometry().getRect(), need.toTuple()))
     return found
@@ -769,6 +972,84 @@ def test_nothing_is_cut_off_at_any_size(window, net, language, knobs):
     room = 2 * math.sqrt((ring.RADIUS - ring.WIDTH / 2) ** 2 - (16 + caption.height() / 2) ** 2)
     for key in ("status.running", "gui.ready"):
         assert caption.horizontalAdvance(i18n.t(key)) <= room, key
+
+
+WIDTHS = (1200, 1093, 1040, 760)  # as a player narrows the window: two columns, their narrowest (1040), one column
+# The answers too long for the narrowest two columns, even beside a wrapped question. The rest is always whole.
+LONG_ANSWERS = {(CS2, Screen.SEARCHING), (DEADLOCK, Screen.LOGGING_IN)}
+
+
+def _every_answer(win: gui.MainWindow):
+    """Chooses each game's answers in turn, all in one window: a new one for each would take most of the time."""
+    for game in GAMES.values():
+        _pick(win, game)
+        for screen in (None, *game.screens):
+            win.hero.choose(screen)
+            yield game, screen
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_no_games_words_push_anything_out_of_the_window(window, net, language):
+    # The longest answer made the hero wider than the scroll area from 1040 to about 1125 px: its right side was cut off.
+    _switch(window, language)
+    button = window.hero.screen_btn
+    for game, screen in _every_answer(window):
+        if screen is None:
+            _run(window)  # the verdict's texts are the game's own too, and follow the answer
+        for width in WIDTHS:
+            _show(window, width, 700)
+            case = (game.id, screen, width)
+            assert window.width() == width
+            assert window.scroll.widget().width() <= window.scroll.viewport().width(), case
+            assert button.parentWidget().rect().contains(button.geometry()), case
+            # The answer's button alone may be narrower than its text: it paints a shortened one (the next test).
+            assert [cut for cut in _cut_off(window) if cut[0] != button.text()] == [], case
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_only_a_long_answer_is_shortened_and_only_after_its_question_wrapped(window, language):
+    _switch(window, language)
+    question, button = window.hero.screen_title, window.hero.screen_btn
+
+    def lines() -> int:
+        return round(question.heightForWidth(question.width()) / question.fontMetrics().height())
+
+    for game, screen in _every_answer(window):
+        whole = window.hero.screen_actions[screen].text()
+        for width in WIDTHS:
+            _show(window, width, 700)
+            case, shown = (game.id, screen, width), button.shown_text()
+            assert button.text() == whole, case  # what a screen reader and the tests get
+            assert button.accessibleName() == f"{question.text()} {whole}", case
+            if shown != whole:
+                assert shown.endswith("…") and whole.startswith(shown[:-1]), case
+                assert (game, screen) in LONG_ANSWERS and width in (1093, 1040), case  # up to about 1130
+                assert lines() == 2, case  # the question gives up its one line first
+            elif width == 1040:
+                assert (game, screen) not in LONG_ANSWERS, case
+            if width == 1200:
+                assert lines() == 1, case  # free space beside it: "What does Dota show?" needs no second line
+
+
+def test_dragging_the_window_narrower_and_wider_settles_at_every_width(window, monkeypatch):
+    # The question's width once came from its layout's, which follows it: at some widths the card changed size for ever,
+    # until Qt overflowed the stack and took the app with it.
+    fit, calls = gui.HeroCard._fit_choice, []
+
+    def counted(hero) -> None:
+        calls.append(hero.width())
+        if len(calls) <= 20:  # past that it is going round in circles: stop it, or the whole test run dies
+            fit(hero)
+
+    monkeypatch.setattr(gui.HeroCard, "_fit_choice", counted)
+    _switch(window, "en")
+    for game, screen in sorted(LONG_ANSWERS, key=lambda answer: answer[0].id):
+        _pick(window, game)
+        window.hero.choose(screen)
+        for width in (*range(1240, 759, -8), *range(760, 1241, 8)):
+            calls.clear()
+            _show(window, width, 700)
+            assert len(calls) <= 3, (game.id, width)
 
 
 # The background, the focus, the screen and the title bar
@@ -836,6 +1117,9 @@ def test_focus_ring_is_for_the_keyboard_only(window):
     QTest.keyClick(russian, Qt.Key.Key_Right)  # an exclusive group: the arrows choose, Tab leaves it
     assert english.hasFocus() and english.keyboard and i18n.get_language() == "en"
     QTest.keyClick(english, Qt.Key.Key_Tab)
+    dota = window.hero.games.buttons["dota2"]
+    assert dota.hasFocus() and dota.keyboard  # the game selector: one stop, on the chosen game
+    QTest.keyClick(dota, Qt.Key.Key_Tab)
     assert window.hero.screen_btn.hasFocus() and window.hero.screen_btn.keyboard  # the optional answer, above it
     QTest.keyClick(window.hero.screen_btn, Qt.Key.Key_Tab)
     assert window.run_btn.hasFocus() and window.run_btn.keyboard

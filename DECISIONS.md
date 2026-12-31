@@ -3,6 +3,36 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2026-12-31
+
+- **All three games get the Game Coordinator check (WL-168).** The epic expected CS2 and Deadlock to have no public address for
+  it. Asked live, Valve answers `GetServerVersion` for both, at the moment of asking, and gives 404 for a game without a GC.
+  CS2's versions are zeros and it has no `GetClientVersion`, so an outdated CS2 can't be told and its files are never read.
+- **The rules don't know the game (WL-168).** The network is the same for all three, so the same trouble gets the same verdict;
+  only addresses and texts depend on the game. The check's key stays `dota_gc` for all of them (rule 4).
+- **The game's name is a parameter, and a text of its own is written only where the games really differ (WL-168):** their
+  messages, their region setting, their line on steamstat.us. A full set of texts per game would have been about 200 more
+  strings to keep in step.
+- **The games' words and file names were taken from SteamDB's GameTracking repositories (WL-168),** not from articles: these
+  hold the games' own text files. Two articles were already wrong about today's CS2 and Deadlock.
+- **"Connecting to the Counter-Strike network…" is one answer in the menu, not two (WL-168).** CS2 shows it both while it
+  connects and while it logs in, so `--screen logging-in` with `--game cs2` is refused with the names that fit.
+- **Picking another game clears the finished run (WL-168)** instead of starting a new one by itself: the old verdict was about
+  the other game, and a check starts only when the player asks.
+- **`Side.CLIENT` says "your game" (WL-168),** not a name: the report's first line and the headline have it already.
+- **The outage page for CS2 is isdown.app's `counter-strike-global-offensive`; Deadlock has no button (WL-168).** The site
+  refuses programs, so its pages were looked up in a search engine: that one is listed, and none for Deadlock is.
+- **The chosen game isn't remembered yet (WL-168).** Storing a setting is new for the app and changes the privacy policy, so it
+  went into WL-171, next to the language.
+- **"Names and trademarks of Valve Corporation" (WL-168)** in the READMEs and the Store: it holds for each of the three games
+  without a claim about the legal state of each name.
+- **Four Store screenshots stay, one with CS2 and one with Deadlock (WL-168),** instead of a set per game: the selector shows all
+  three names in each of them.
+
+- **`ws` is pinned over Wrangler's own choice (WL-168).** `npm audit` names four flaws in the 8.23.1 its newest release pins. Only
+  its local preview server uses `ws`, and this project never starts that, but the audit has to stay clean to be worth reading. An exact
+  `overrides` entry of the patch release is the smallest fix; npm's own suggestion was to go back to Wrangler 3.
+
 ## 2026-12-29
 
 - **The owner changed rule 5: a task is an epic (WL-167).** One large, complete part of the project with its goal, what to do and

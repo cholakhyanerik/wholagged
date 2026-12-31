@@ -6,9 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-31
+
+### Added
+- Counter-Strike 2 and Deadlock, next to Dota 2. Pick your game at the top of the window, or with `--game cs2` or
+  `--game deadlock` in the terminal: the relays, the Game Coordinator, the verdict, the advice and the report are then about
+  that game. Dota 2 stays the default. (WL-168)
+- When your Deadlock is older than Valve's servers accept, the verdict says so and how to update it, as it already did for
+  Dota 2. Valve doesn't publish that for CS2. (WL-168)
+
 ### Changed
+- "What does Dota show?" asks about the chosen game, with that game's own messages. (WL-168)
+- The first line of the report names the game that was checked; for Dota 2 it is the same as before. (WL-168)
+- For an outdated game the badge and the report's "Whose side" line say "your game" instead of "your Dota". (WL-168)
+- The privacy policy names the three games: a request to Valve says which game you picked, and only Dota 2's and Deadlock's
+  version files are read. (WL-168)
+- For contributors: `dota_install.py` is `game_install.py` now, and `games.py` holds what differs between the games. (WL-168)
 - For contributors: what git ignores and the agents' memory have a private copy on the owner's Google Drive, compared at the
   start of a session and saved at its end (`CLAUDE.md`, the skills `start-task` and `finish-task`).
+
+### Security
+- For contributors: the tool that deploys the website uses `ws` 8.23.4, which fixes four known ways to crash or exhaust it.
+  The app doesn't use it. (WL-168)
 
 ## [0.14.0] - 2026-12-29
 
@@ -1168,7 +1187,8 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
-[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.9...v0.14.0
 [0.13.9]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.8...v0.13.9
 [0.13.8]: https://github.com/cholakhyanerik/wholagged/compare/v0.13.7...v0.13.8

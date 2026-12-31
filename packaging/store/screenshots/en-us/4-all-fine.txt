@@ -2,9 +2,11 @@ wholagged
 ՀԱՅ
 РУС
 ENG
-DOTA 2
-Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?
-What does Dota show?
+Dota
+CS2
+Deadlock
+Checks your Deadlock connection: is the problem your internet, your provider, or Valve's servers?
+What does Deadlock show?
 Not sure
 Check again
 Done
@@ -57,8 +59,8 @@ OK
 35 ms
 Details ▸
 6
-Dota 2 Game Coordinator
-The Dota GC is answering (120 ms, version 7001)
+Deadlock Game Coordinator
+The Deadlock GC is answering (120 ms, version 7001)
 OK
 120 ms
 Details ▸
@@ -71,20 +73,19 @@ Details ▸
 VERDICT
 NETWORK IS FINE
 Your network is fine all the way to Valve
-The internet, DNS, Steam and Valve's game network all answer. If Dota is still stuck on the Game Coordinator ("Searching…", "Connecting…" or "Logging in…"), it's most often Valve's GC itself: overloaded or restarting, especially after a patch, while from outside it looks fine. If steamstat.us shows it green and the problem doesn't go away, it's probably on your computer or in the Steam client.
+The internet, DNS, Steam and Valve's game network all answer. If Deadlock still isn't connected ("Network Not Connected" or "Logging in…"), it's most often Valve's Game Coordinator (GC), the server its network runs on: overloaded or restarting, especially after a patch, while from outside it looks fine. If steamstat.us shows it green and the problem doesn't go away, it's probably on your computer or in the Steam client.
 What to do
 1
-Open steamstat.us and look at the Dota 2 Game Coordinator line; if it isn't green there, it's Valve's GC, so just wait
+Open steamstat.us and look at the lines about Deadlock; if it isn't green there, it's Valve's GC, so just wait
 2
 Quit Steam completely (Steam → Exit) and open it again
 3
-Dota 2 → Properties → Installed Files → Verify integrity of game files
+Deadlock → Properties → Installed Files → Verify integrity of game files
 4
-Dota 2 → Properties → clear the Launch Options
+Deadlock → Properties → clear the Launch Options
 5
-Allow steam.exe and dota2.exe through Windows Firewall
+Allow steam.exe and deadlock.exe through Windows Firewall
 6
 Turn off your VPN if it's on
 Copy report
 steamstat.us
-Outage reports

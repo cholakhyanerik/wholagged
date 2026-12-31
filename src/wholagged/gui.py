@@ -8,7 +8,7 @@ from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QActionGroup,
     QCloseEvent,
@@ -17,6 +17,7 @@ from PySide6.QtGui import (
     QFocusEvent,
     QFont,
     QFontDatabase,
+    QFontMetrics,
     QFontMetricsF,
     QGuiApplication,
     QIcon,
@@ -44,6 +45,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
+    QStylePainter,
     QVBoxLayout,
     QWidget,
 )
@@ -55,9 +59,11 @@ from .checks import (
     JITTER_WARN_MS,
     LOSS_WARN_PCT,
     CheckSpec,
+    checks_for,
     fmt_ms,
     run_checks,
 )
+from .games import DOTA2, GAMES, OWN_TEXTS, Game
 from .i18n import LANGUAGES, get_language, render, set_language, t
 from .icmp import LOAD_LIBRARY_SEARCH_SYSTEM32
 from .locales import LANGUAGE_LABELS, LANGUAGE_NAMES
@@ -66,10 +72,8 @@ from .report import build_report
 from .verdict import decide
 
 STEAMSTAT_URL = "https://steamstat.us/"
-ISDOWN_URL = "https://isdown.app/status/dota-2"
 # wholagged-<px>.png, made from packaging/icon/wholagged.svg by packaging/icon/make_icons.py (WL-76).
 ICONS = Path(__file__).with_name("icons")
-GAME = "DOTA 2"  # the game's name, the same in every language
 NO_VALUE = "—"
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 
@@ -112,6 +116,8 @@ MARGIN_X, MARGIN_Y = 24, 20
 CARD_GAP, COLUMN_GAP = 12, 16
 VERDICT_WIDTH = 400
 SCROLLBAR, SCROLLBAR_GAP = 4, 8  # its width, and what it keeps from the content
+CHOICE_GAP = 10  # between "What does Dota show?" and its answer
+SHORTENED_WIDTH = 120  # a button that may shorten its text keeps at least this much
 LINK_PAD = 6  # room for a link's focus ring: the link starts this much left of the texts around it
 
 # The fonts' points are the design's pixels at 96 to the inch; on a Mac Qt counts 72, so the same points come out small.
@@ -192,6 +198,13 @@ QPushButton#lang {{
 }}
 QPushButton#lang:hover {{ color: {TEXT}; }}
 QPushButton#lang:checked {{ background: {_vertical("#ff7a4d", "#e5482f")}; color: white; }}
+QPushButton#game {{
+    background: transparent; border: 1px solid transparent; border-radius: 14px; color: {TEXT2}; padding: 0 13px;
+}}
+QPushButton#game:hover {{ color: {TEXT}; }}
+QPushButton#game:checked {{ background: {_white(0.12)}; border-color: {_white(0.18)}; color: {TEXT}; }}
+QPushButton#game:disabled {{ color: {TEXT3}; }}
+QPushButton#game:checked:disabled {{ background: {_white(0.06)}; border-color: {_white(0.09)}; color: {TEXT2}; }}
 QScrollBar:vertical {{ background: transparent; border: none; width: {SCROLLBAR}px; margin: 0; }}
 QScrollBar::handle:vertical {{ background: {_white(0.16)}; border-radius: 2px; min-height: 32px; }}
 QScrollBar::handle:vertical:hover {{ background: {_white(0.3)}; }}
@@ -435,8 +448,11 @@ class Button(QPushButton):
         self.keyboard = keyboard
         self.update()
 
-    def paintEvent(self, event: QPaintEvent) -> None:
+    def draw_button(self, event: QPaintEvent) -> None:
         super().paintEvent(event)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        self.draw_button(event)
         if not (self.keyboard and self.hasFocus()):
             return
         p = _painter(self)
@@ -448,6 +464,57 @@ class Button(QPushButton):
             p.drawRoundedRect(rect.adjusted(3, 3, -3, -3), radius - 3, radius - 3)
         p.setPen(QPen(QColor(ACCENT_TEXT), 2))
         p.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius - 1, radius - 1)
+
+
+class ShorteningButton(Button):
+    """A button whose text ends in "…" where there is no room for all of it, in place of pushing its card wider than the
+    window. `text()` and the accessible name stay whole."""
+
+    def __init__(self, name: str, pt: float, weight: QFont.Weight, height: int) -> None:
+        super().__init__(name, pt, weight, height)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)  # QPushButton's own never shrinks
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        return QSize(min(hint.width(), SHORTENED_WIDTH), hint.height())
+
+    def shown_text(self) -> str:
+        metrics = self.fontMetrics()
+        around = self.sizeHint().width() - metrics.horizontalAdvance(self.text())  # the padding and the icon
+        return metrics.elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width() - around)
+
+    def draw_button(self, event: QPaintEvent) -> None:
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.text = self.shown_text()
+        QStylePainter(self).drawControl(QStyle.ControlElement.CE_PushButton, option)
+
+
+class Segments(QFrame):
+    """One choice of a few, all in sight: the language, the game. Each button is under a short name, the full one is its
+    tooltip and its accessible name. `picked` tells of a click; `buttons[key].setChecked(True)` chooses silently."""
+
+    picked = Signal(str)
+
+    def __init__(self, name: str, choices: dict[str, tuple[str, str]]) -> None:
+        super().__init__()
+        self.setObjectName("segment")
+        self.setFixedHeight(36)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(4, 4, 4, 4)
+        lay.setSpacing(2)
+        self.group = QButtonGroup(self)  # exclusive: one is chosen
+        self.buttons: dict[str, Button] = {}
+        for key, (short, full) in choices.items():
+            button = Button(name, 9, SEMIBOLD, 28)
+            button.setText(short)
+            button.setCheckable(True)
+            button.setAccessibleName(full)
+            button.setToolTip(full)
+            button.clicked.connect(lambda _checked=False, key=key: self.picked.emit(key))
+            self.group.addButton(button)
+            self.buttons[key] = button
+            lay.addWidget(button)
 
 
 class PrimaryButton(Button):
@@ -605,21 +672,31 @@ class ProgressRing(QWidget):
         p.drawText(rect.translated(0, 16), Qt.AlignmentFlag.AlignCenter, self.caption)
 
 
-SCREENS: tuple[Screen | None, ...] = (None, *Screen)  # what Dota can show, in the choice menu's order; None: not sure
+SCREENS: tuple[Screen | None, ...] = (None, *Screen)  # what a game can show, in the menu's order; None: not sure
 
 
-def _screen_text(screen: Screen | None) -> str:
-    return t(f"gui.screen.{screen or 'none'}")
+def _screen_text(screen: Screen | None, game: Game) -> str:
+    """The game's own words for what it shows; "not sure" and a lag are the same in every game."""
+    key = f"gui.screen.{screen or 'none'}"
+    return t(game.own(key) if key in OWN_TEXTS else key)
+
+
+def _in_two_lines(metrics: QFontMetrics, text: str, width: int) -> bool:
+    """Whether `text`, wrapped at `width`, takes two lines at most, with no word wider than that."""
+    rect = metrics.boundingRect(QRect(0, 0, width, 1000), Qt.TextFlag.TextWordWrap, text)
+    return rect.width() <= width and rect.height() <= 2 * metrics.lineSpacing()
 
 
 class HeroCard(QFrame):
+    game_chosen = Signal(object)  # a `Game`
     screen_chosen = Signal(object)  # a `Screen`, or None for "not sure"
 
     def __init__(self) -> None:
         super().__init__()
         self.setObjectName("hero")
-        self.setMinimumHeight(276)  # room for the question in three lines (Armenian) above the choice and the button
-        # What the player says Dota shows (WL-148): optional, and the window's own state, never saved or sent. Not named
+        self.setMinimumHeight(290)  # room for the question in three lines (Armenian) above the choice and the button
+        self.game = DOTA2
+        # What the player says the game shows (WL-148): optional, and the window's own state, never saved or sent. Not named
         # `screen`: that is `QWidget.screen()`.
         self.answer: Screen | None = None
         lay = QHBoxLayout(self)
@@ -627,13 +704,13 @@ class HeroCard(QFrame):
         lay.setSpacing(20)
         left = QVBoxLayout()
         left.setSpacing(0)
-        game = Pill(8.25, BOLD, (10, 4), dot=True, micro=True)
-        game.setText(GAME)
-        game.set_colors(TEXT2, _color("#000000", 0.24), _color("#ffffff", 0.06), ACCENT)
+        self.games = Segments("game", {key: (game.short, game.name) for key, game in GAMES.items()})
+        self.games.buttons[self.game.id].setChecked(True)
+        self.games.picked.connect(lambda key: self.choose_game(GAMES[key]))
         self.question = _label("question", 16, SEMIBOLD, wrap=True)
         self.question.setMaximumWidth(480)
         self.screen_title = _label("muted", 9.5, wrap=True)  # wraps in a narrow column instead of widening the card
-        self.screen_btn = Button("ghost", 9.5, MEDIUM, 36)
+        self.screen_btn = ShorteningButton("ghost", 9.5, MEDIUM, 36)
         _set_button_icon(self.screen_btn, "down", TEXT3, after=True)
         self.screen_btn.clicked.connect(self._open_menu)
         # The button shows the answer, the menu lists them. The button's arrow sits after its text, which makes the
@@ -649,7 +726,7 @@ class HeroCard(QFrame):
             action.triggered.connect(lambda _checked=False, picked=screen: self.choose(picked))
             self.screen_actions[screen] = action
         choice = QHBoxLayout()
-        choice.setSpacing(10)
+        choice.setSpacing(CHOICE_GAP)
         choice.addWidget(self.screen_title)
         choice.addWidget(self.screen_btn)
         choice.addStretch(1)
@@ -659,7 +736,7 @@ class HeroCard(QFrame):
         run_row.setSpacing(14)
         run_row.addWidget(self.run_btn)
         run_row.addWidget(self.status_lbl, 1)
-        left.addWidget(game)
+        left.addWidget(self.games, 0, Qt.AlignmentFlag.AlignLeft)
         left.addSpacing(14)
         left.addWidget(self.question)
         left.addStretch(1)
@@ -674,6 +751,18 @@ class HeroCard(QFrame):
     def _open_menu(self) -> None:
         self.screen_menu.popup(self.screen_btn.mapToGlobal(QPoint(0, self.screen_btn.height() + 4)))
 
+    def choose_game(self, game: Game) -> None:
+        """The player's game, from the selector or `--game`. An answer the new game doesn't have is dropped before the
+        window hears of the game, so nobody reads it."""
+        if game is self.game:
+            return
+        self.game = game
+        self.games.buttons[game.id].setChecked(True)
+        if self.answer not in (None, *game.screens):
+            self.answer = None
+        self.retranslate()
+        self.game_chosen.emit(game)
+
     def choose(self, screen: Screen | None) -> None:
         """The player's answer, from the menu: the button shows it, and the window hears of it."""
         if screen != self.answer:
@@ -682,15 +771,39 @@ class HeroCard(QFrame):
             self.screen_chosen.emit(screen)
 
     def show_screen(self) -> None:
-        text = _screen_text(self.answer)
+        text = _screen_text(self.answer, self.game)
         self.screen_btn.setText(text)
-        self.screen_btn.setAccessibleName(f"{t('gui.screen.title')} {text}")  # the title ends with its own "?"
+        self.screen_btn.setAccessibleName(f"{self.screen_title.text()} {text}")  # the title ends with its own "?"
         self.screen_actions[self.answer].setChecked(True)
+        self._fit_choice()
+
+    def _fit_choice(self) -> None:
+        """The question and the answer on one line where both fit whole. Where they don't, the question takes two lines, and
+        only what then still doesn't fit is cut from the answer. Left to itself, a wrapping label takes a second line
+        beside free space, and Qt takes the missing pixels from both.
+
+        The width set here is part of the card's own minimum. So it comes from the text and its font alone, never from
+        what the label or a layout says: these follow it, and a very narrow card would then change size for ever."""
+        title, card = self.screen_title, self.layout()
+        text, metrics = title.text(), title.fontMetrics()
+        margins = card.contentsMargins()
+        room = self.width() - margins.left() - margins.right() - card.spacing() - self.ring.width()
+        width = metrics.horizontalAdvance(text) + 2
+        if width + CHOICE_GAP + self.screen_btn.sizeHint().width() > room:
+            width = next((w for w in range(width // 2, width, 4) if _in_two_lines(metrics, text, w)), width)
+        title.setFixedWidth(width)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit_choice()
 
     def retranslate(self) -> None:
-        self.screen_title.setText(t("gui.screen.title"))
+        self.question.setText(t("app.subtitle", title=self.game.name))
+        self.screen_title.setText(t("gui.screen.title", game=self.game.short))
         for screen, action in self.screen_actions.items():
-            action.setText(_screen_text(screen))
+            offered = screen in (None, *self.game.screens)
+            action.setVisible(offered)
+            action.setText(_screen_text(screen, self.game) if offered else "")
         self.show_screen()
 
     def paintEvent(self, event: QPaintEvent) -> None:
@@ -810,7 +923,7 @@ ZONES = ("pc", "home", "isp", "valve")  # the nodes, named `gui.zone.<zone>`
 SEGMENTS = (("gateway",), ("internet", "dns"), ("steam_api", "steam_cm", "dota_gc", "relays"))  # the checks between
 # A verdict's side → its first and last node, and the segment in its colour. "isp" ends before Valve's node. `Side.PC` has
 # none: nothing on the route was found at fault, and the verdict says a stuck login is most often Valve's GC, so lighting
-# the PC would blame it (WL-149). `Side.CLIENT` lights the PC: an outdated Dota is a cause on it. `Side.ROUTER` lights the
+# the PC would blame it (WL-149). `Side.CLIENT` lights the PC: an outdated game is a cause on it. `Side.ROUTER` lights the
 # home node alone, where the first check sits: the warning is there, and nothing past it (WL-158).
 HIGHLIGHTS: dict[Side, tuple[int, int, int | None]] = {
     Side.CLIENT: (0, 0, None),
@@ -1279,14 +1392,16 @@ class CheckWorker(QThread):
     check_started = Signal(str)
     check_done = Signal(object)
     all_done = Signal(object, object)
-    screen: Screen | None = None  # what the player said Dota shows when the run started (WL-148)
+    game: Game = DOTA2
+    screen: Screen | None = None  # what the player said the game shows when the run started (WL-148)
 
     def run(self) -> None:
         results = run_checks(
             on_start=lambda spec: self.check_started.emit(spec.key),
             on_result=self.check_done.emit,
+            game=self.game,
         )
-        self.all_done.emit(results, decide(results, self.screen))
+        self.all_done.emit(results, decide(results, self.screen, self.game))
 
 
 class TopBar(QFrame):
@@ -1310,24 +1425,8 @@ class TopBar(QFrame):
         lay.addWidget(self.version)
         lay.addStretch(1)
         # The language switcher: each language under its own name, so a player finds theirs in any language.
-        segment = QFrame()
-        segment.setObjectName("segment")
-        segment.setFixedHeight(36)
-        languages = QHBoxLayout(segment)
-        languages.setContentsMargins(4, 4, 4, 4)
-        languages.setSpacing(2)
-        self.lang_group = QButtonGroup(self)  # exclusive: one language is chosen
-        self.lang_buttons: dict[str, QPushButton] = {}
-        for i, code in enumerate(LANGUAGES):
-            button = Button("lang", 9, SEMIBOLD, 28)
-            button.setText(LANGUAGE_LABELS[code])
-            button.setCheckable(True)
-            button.setAccessibleName(LANGUAGE_NAMES[code])
-            button.setToolTip(LANGUAGE_NAMES[code])
-            self.lang_group.addButton(button, i)
-            self.lang_buttons[code] = button
-            languages.addWidget(button)
-        lay.addWidget(segment)
+        self.languages = Segments("lang", {code: (LANGUAGE_LABELS[code], LANGUAGE_NAMES[code]) for code in LANGUAGES})
+        lay.addWidget(self.languages)
 
 
 class MainWindow(QMainWindow):
@@ -1347,12 +1446,13 @@ class MainWindow(QMainWindow):
         self.copied.timeout.connect(self._show_copy_label)
 
         self.topbar = TopBar()
-        self.lang_buttons = self.topbar.lang_buttons
-        self.topbar.lang_group.idClicked.connect(lambda i: self.switch_language(LANGUAGES[i]))
+        self.lang_buttons = self.topbar.languages.buttons
+        self.topbar.languages.picked.connect(self.switch_language)
         self.hero = HeroCard()
         self.subtitle, self.ring = self.hero.question, self.hero.ring
         self.run_btn, self.status_lbl = self.hero.run_btn, self.hero.status_lbl
         self.run_btn.clicked.connect(self.start)
+        self.hero.game_chosen.connect(self._on_game)
         self.hero.screen_chosen.connect(self._on_screen)
         self.tiles = MetricTiles()
         self.route = RouteCard()
@@ -1362,7 +1462,7 @@ class MainWindow(QMainWindow):
         self.copy_btn, self.isdown_btn = self.verdict_card.copy_btn, self.verdict_card.isdown_btn
         self.copy_btn.clicked.connect(self.copy_report)
         self.verdict_card.steamstat_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(STEAMSTAT_URL)))
-        self.isdown_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ISDOWN_URL)))
+        self.isdown_btn.clicked.connect(self._open_outage_reports)
 
         content = QWidget()
         self.column = QVBoxLayout(content)
@@ -1429,7 +1529,7 @@ class MainWindow(QMainWindow):
         # Tab goes as the eye does: the verdict's buttons before the checks in one column, after them in two.
         answer = [card.scroll, self.copy_btn, card.steamstat_btn, self.isdown_btn]
         checks = [row.toggle for row in self.rows.values()]
-        order = [*self.lang_buttons.values(), self.hero.screen_btn, self.run_btn,
+        order = [*self.lang_buttons.values(), *self.hero.games.buttons.values(), self.hero.screen_btn, self.run_btn,
                  *(answer + checks if narrow else checks + answer), self.scroll]
         for first, second in pairwise(order):
             QWidget.setTabOrder(first, second)
@@ -1450,7 +1550,6 @@ class MainWindow(QMainWindow):
         """Every text in the current language: the labels with `t()`, from the window's state, and the results and
         the verdict with `render()`, by the rows and the verdict card."""
         self.lang_buttons[get_language()].setChecked(True)  # the group is exclusive: this unchecks the others
-        self.subtitle.setText(t("app.subtitle"))
         self.hero.retranslate()
         self._show_run_state()
         self._show_copy_label()
@@ -1482,27 +1581,37 @@ class MainWindow(QMainWindow):
         self.copy_btn.setText(f"{t('gui.copied')} ✓" if self.copied.isActive() else t("gui.copy_report"))
 
     # -- actions -------------------------------------------------------------- #
-    def start(self) -> None:
-        if self.worker and self.worker.isRunning():
-            return
+    def _forget_run(self) -> None:
+        """The window as before the first run: nothing measured, no verdict, nothing to copy."""
         self.results = {}
         self.verdict = None
-        self.running = True
         self.current = None
         self.verdict_card.clear()
         self.tiles.show_results({})
         self.copy_btn.setEnabled(False)
         for row in self.rows.values():
             row.set_pending()
+
+    def _lock_choices(self, locked: bool) -> None:
+        """The game and the answer are read when a run starts, and its verdict is made for them."""
+        for button in (*self.hero.games.buttons.values(), self.hero.screen_btn):
+            button.setEnabled(not locked)
+
+    def start(self) -> None:
+        if self.worker and self.worker.isRunning():
+            return
+        self._forget_run()
+        self.running = True
         if self.focusWidget() is self.run_btn:  # not hasFocus(): the window may be in the background
             # Park it on the background: from a disabled button Qt moves the focus on, as if Tab was pressed, and a
             # window with no focus gives it to its first button, a language, when the user comes back to it.
             self.centralWidget().setFocus()
         self.run_btn.setEnabled(False)
-        self.hero.screen_btn.setEnabled(False)  # the answer is read now: the run's verdict is made for it
+        self._lock_choices(True)
         self._show_run_state()
 
         self.worker = CheckWorker(self)
+        self.worker.game = self.hero.game
         self.worker.screen = self.hero.answer
         self.worker.check_started.connect(self._on_started)
         self.worker.check_done.connect(self._on_done)
@@ -1528,23 +1637,36 @@ class MainWindow(QMainWindow):
         self.verdict_card.show_verdict(verdict)
         self.copy_btn.setEnabled(True)
         self.run_btn.setEnabled(True)
-        self.hero.screen_btn.setEnabled(True)
+        self._lock_choices(False)
         if self.focusWidget() in (None, self.centralWidget()):
             self.run_btn.setFocus()  # back where start() took it from, unless the user moved on
         self._show_run_state()
 
+    def _on_game(self, game: Game) -> None:
+        """Another game: its name in the texts, and nothing of a finished run left. Those relays, that Game Coordinator
+        and that verdict were the other game's. Never during a run: the selector is locked then."""
+        for spec in checks_for(game):
+            self.rows[spec.key].spec = spec
+        self.isdown_btn.setVisible(game.outages_url is not None)  # another game's page would mislead
+        self._forget_run()
+        self._show_run_state()
+
+    def _open_outage_reports(self) -> None:
+        if url := self.hero.game.outages_url:
+            QDesktopServices.openUrl(QUrl(url))
+
     def _on_screen(self, screen: Screen | None) -> None:
-        """The player says what Dota shows: a verdict that is already there is made again from the same results at
+        """The player says what the game shows: a verdict that is already there is made again from the same results at
         once, so nobody has to wait for another run. Before the first verdict, and during a run (`start()` clears it,
         and the button is locked), there is nothing to make again."""
         if self.verdict is None:
             return
-        self.verdict = decide(self.results, screen)
+        self.verdict = decide(self.results, screen, self.hero.game)
         self.verdict_card.show_verdict(self.verdict)
         self._show_run_state()
 
     def copy_report(self) -> None:
-        QGuiApplication.clipboard().setText(build_report(self.results, self.verdict))
+        QGuiApplication.clipboard().setText(build_report(self.results, self.verdict, self.hero.game))
         self.copied.start()  # a second copy within the 1.6 s starts it again, so the ✓ stays its full time
         self._show_copy_label()
 
@@ -1638,9 +1760,10 @@ def _fit_to_screen(win: QWidget) -> None:
     win.resize(WINDOW.boundedTo(room))
 
 
-def run_gui() -> int:
+def run_gui(game: Game = DOTA2) -> int:
     app = style_app(_application())
     win = MainWindow()
+    win.hero.choose_game(game)
     _fit_to_screen(win)
     _dark_title_bar(win)  # before show(), or the bar would flash white
     win.show()

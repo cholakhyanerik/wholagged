@@ -61,7 +61,7 @@ the style sheet `STYLE` and `QPainter` (no QtSvg, no image files but the app ico
 - Accent `#f0603c`; main buttons and the chosen language are a gradient `#ff7a4d` → `#e5482f`; `ACCENT_TEXT` `#ff8a65`
   for advice numbers and the keyboard focus; `RUNNING` `#5ab0ff`. The app icon keeps its own `#c8402e` (WL-174).
 - Status: OK `#3fc56b`, WARN `#f2b33d`, FAIL `#ff5a5f`, SKIP `#8a909b`.
-  Side: you `#ff5a5f`, provider, your outdated Dota (`client`), only the router warning (`router`) and unclear `#f2b33d`,
+  Side: you `#ff5a5f`, provider, your outdated game (`client`), only the router warning (`router`) and unclear `#f2b33d`,
   Valve `#b48cff`, PC / fine `#3fc56b`.
 - A tint of a colour: pill fill 14 % + border 40 %; outlined chip 10 % + 45 %; number badge 16 % + 42 %; halo 22–25 %.
 
@@ -92,20 +92,34 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 - Top bar 52 high, right column 400 wide, main button 44 high, ghost button 36, inside a card 18–24, a row 12 × 11.
 
 **Components** (object names for `STYLE`: `glass`, `hero`, `verdict`, `tile`, `topbar`, `segment`, `line`; buttons
-`primary`, `ghost`, `link`, `lang`; labels `muted`, `faint`, `explanation`, `advice`, `adviceNumber`, `details`)
+`primary`, `ghost`, `link`, `lang`, `game`; labels `muted`, `faint`, `explanation`, `advice`, `adviceNumber`, `details`)
 - `Backdrop`: the background, drawn once per size into a pixmap; `resizeEvent` drops it, a screen with another scale too.
-- `TopBar`: icon 26, name, version pill, then the languages as one segmented control (36 high, buttons 28).
-- `HeroCard`: glass at 3 % with wine 38 % from the top left (135°) and accent 20 % behind the ring; pill `DOTA 2` (the
-  game selector's future place, WL-168), question (at most 480 wide), the answer row, main button, `status_lbl` (blue
-  during a run). Minimum height 276: the Armenian question takes three lines.
+- `TopBar`: icon 26, name, version pill, then the languages as one segmented control
+  (`Segments`: 36 high, buttons 28).
+- `HeroCard`: glass at 3 % with wine 38 % from the top left (135°) and accent 20 % behind the ring; the game
+  selector, question (at most 480 wide), the answer row, main button, `status_lbl` (blue
+  during a run). Minimum height 290: the Armenian question takes three lines.
+  - The game selector (WL-168): `Segments` ("game" buttons), short names, the full one as tooltip and accessible name. The
+    chosen one is white 12 % with a white 18 % border, not orange: the main button stays the one obvious action.
+    `HeroCard.game` is the state, `choose_game()` the way in (also for `--game`), `game_chosen` tells the window.
+    `_on_game()` forgets the finished run (`_forget_run()`): its relays and its verdict were the other game's. An answer
+    the new game doesn't have goes back to "not sure". The selector and the answer are locked during a run
+    (`_lock_choices()`). Not saved between starts yet (WL-171).
+  - Where the question and the longest answers (CS2's, Deadlock's) don't fit on one line (windows of 1040 to about 1130),
+    the question takes two lines (`_fit_choice()`), and what still doesn't fit of the answer ends in "…"
+    (`ShorteningButton`; `text()` stays whole). A card wider than its column would be cut off with no way to scroll there
+    (`ScrollBarAlwaysOff`): check a longer text anywhere in the hero at 760, 1040, 1093 and 1200.
+  - A width set in a `resizeEvent` must not depend on what the widget or its layout says about itself: it is part of the
+    card's minimum, so in a narrow card the two changed each other for ever, and Qt overflowed the stack (WL-168).
   - The answer row (WL-148): a muted, wrapping title (`gui.screen.title`) and a 36 high `ghost` button that shows the
     chosen answer with a `down` arrow icon; a click pops a `QMenu` of the four answers (`SCREENS`, checkable, exclusive)
     under it, left to right (the button's arrow after its text makes the button right-to-left, which a menu would inherit).
     The title wraps instead of widening the card. `HeroCard.answer` is the state (`None` = not sure; never saved; not
     `screen`, which is Qt's `QWidget.screen()`); `MainWindow.start()` copies it to the worker and locks the button until
     `_on_all_done()`, and `_on_screen()` makes the verdict again from `self.results` when an answer is picked after a run. The button comes before the main button
-    in the tab order, which keeps the first focus. Its texts are `t(f"gui.screen.{screen or 'none'}")`: a run-time key, so
-    `test_gui.py` checks the catalogues.
+    in the tab order, which keeps the first focus. Its texts are `gui.screen.<screen or none>`, or the game's own
+    (`_screen_text()`): run-time keys, so `test_gui.py` and `test_games.py` check the catalogues. An answer the game doesn't
+    have is hidden in the menu.
 - `ProgressRing` 128 × 128: radius 52, width 10, an arc per check clockwise from 12 o'clock, 12° between the arcs' ends
   (round caps take most of it). Arc = `MARK_COLORS`; running has a halo; waiting white 10 % on a full circle of white 7 %.
   In the middle "N/7" and below it, 8 pt, `status.running` during a run, `gui.ready` after, nothing before.
@@ -128,7 +142,7 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
   details as an inset; at the right the status pill and the latency. Waiting: grey badge, hint, no pill. Running: row blue
   7 %, blue badge, hint with "…", pill `status.running`.
 - `VerdictCard`, always visible: label `report.verdict`, filled chip (text `BG`), headline, explanation, numbered advice;
-  below a line the copy button and the two links. Border in the side's colour at 45 %, its glow (22 %) at the top.
+  below a line the copy button and the two links (*Outage reports* only for a game with `outages_url`). Border in the side's colour at 45 %, its glow (22 %) at the top.
   Without a verdict (before and during a run): `gui.verdict_placeholder`, `gui.outcomes` and four outlined chips.
   A long text scrolls inside (`Scroll`), the buttons stay.
 - `Pill`: every fully round label. `Button`: every button; `PrimaryButton`: its card draws its glow (`_draw_button_glow()`).

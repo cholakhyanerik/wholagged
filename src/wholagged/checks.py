@@ -21,11 +21,12 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Any
 
-from . import APP_NAME, __version__, dota_install, gateway, icmp
+from . import APP_NAME, __version__, game_install, gateway, icmp
+from .games import DOTA2, Game
 from .i18n import Msg
 from .models import CheckResult, Status
 
@@ -43,9 +44,6 @@ CM_LIST_URL = (
     "https://api.steampowered.com/ISteamDirectory/GetCMListForConnect/v1/"
     "?cellid=0&format=json"
 )
-SDR_CONFIG_URL = "https://api.steampowered.com/ISteamApps/GetSDRConfig/v1/?appid=570"
-GC_VERSION_URL = "https://api.steampowered.com/IGCVersion_570/GetServerVersion/v1/"
-GC_CLIENT_URL = "https://api.steampowered.com/IGCVersion_570/GetClientVersion/v1/"
 
 # Plain IPs, so the internet check does not depend on DNS.
 INTERNET_PROBES = [
@@ -85,6 +83,7 @@ GATEWAY_HIGH_PING_MS = 50.0
 
 @dataclass
 class Context:
+    game: Game = DOTA2  # the one the player chose: its relays, its Game Coordinator and its installed version
     internet_ok: bool = True
     cm_servers: list[dict[str, Any]] = field(default_factory=list)
     router: str | None = None  # the home router's address: private, else None
@@ -392,7 +391,7 @@ def http_get_json(url: str, timeout: float = HTTP_TIMEOUT_S) -> tuple[Any, float
 
     Raises HttpFailure, `timeout` seconds after the call at the latest, or BadAddressError.
     """
-    req = urllib.request.Request(  # noqa: S310 - only the constant https URLs above
+    req = urllib.request.Request(  # noqa: S310 - only our own https URLs: CM_LIST_URL and a Game's
         url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
     )
     opener = _opener()  # before the clock starts: the time shown is the network's
@@ -699,7 +698,8 @@ def check_steam_cm(ctx: Context) -> CheckResult:
 
 
 # --------------------------------------------------------------------------- #
-# 5. Dota 2 Game Coordinator (indirect, through the Web API)
+# 5. The game's Game Coordinator (indirect, through the Web API). The key `dota_gc` is from the time of one game and
+#    stays: users' reports, the verdict and the tests know it (rule 4).
 # --------------------------------------------------------------------------- #
 GC_VERSION_MAX_CHARS = 20  # Valve's version is a number; anything longer is not one
 CLIENT_READ_DEADLINE_S = 1.5  # the installed version takes milliseconds to read; longer means a stuck network mount
@@ -708,9 +708,9 @@ CLIENT_READ_DEADLINE_S = 1.5  # the installed version takes milliseconds to read
 CLIENT_REQUEST_TIMEOUT_S = 4.0
 
 
-def _gc_note() -> list[str]:
+def _gc_note(game: Game) -> list[str]:
     # Made on every call, not once at import, so it is in the language of the run.
-    return [Msg("check.dota_gc.note")]
+    return [Msg("check.dota_gc.note", game=game.short, login=game.login)]
 
 
 def _gc_number(value: object) -> int | None:
@@ -737,8 +737,8 @@ def _gc_version(result: dict[str, Any]) -> str | None:
 _last_client_read: list[threading.Thread] = []  # the newest read of the installed version: at most one thread
 
 
-def start_client_read() -> Callable[[], int | None]:
-    """Starts reading the installed Dota's version and returns the function that waits for it.
+def start_client_read(game: Game) -> Callable[[], int | None]:
+    """Starts reading the installed game's version and returns the function that waits for it.
 
     The read runs in a daemon thread of its own, never in `parallel()`: that pool waits for every task, and a library on
     a dead network mount can block a read for minutes. The wait ends `CLIENT_READ_DEADLINE_S` after the start and gives
@@ -749,7 +749,7 @@ def start_client_read() -> Callable[[], int | None]:
     if _last_client_read and _last_client_read[0].is_alive():
         return lambda: None
     answer: list[int | None] = []
-    thread = threading.Thread(target=lambda: answer.append(dota_install.client_version()), name="dota-client-read",
+    thread = threading.Thread(target=lambda: answer.append(game_install.client_version(game)), name="client-read",
                               daemon=True)
     deadline = time.monotonic() + CLIENT_READ_DEADLINE_S
     try:
@@ -773,76 +773,82 @@ def _ask(url: str, timeout: float = HTTP_TIMEOUT_S) -> tuple[Any, float] | HttpF
         return exc
 
 
-def _client_versions(installed: Callable[[], int | None], timeout: float) -> tuple[int, int] | None:
-    """(the installed Dota's version, the oldest one Valve's GC accepts), or None when either is unknown.
+def _client_versions(game: Game, installed: Callable[[], int | None], timeout: float) -> tuple[int, int] | None:
+    """(the installed game's version, the oldest one Valve's GC accepts), or None when either is unknown.
 
-    Valve is asked only once the local version is known: with no Dota to compare, the request would be needless. Any
+    Valve is asked only once the local version is known: with no game to compare, the request would be needless. Any
     odd answer is None, never an accusation: this only adds a hint to what the network checks found, and a hint must
     never cost the GC check its own answer, so even a crash here is None."""
     try:
         local = installed()
         if local is None:
             return None
-        answer = _ask(GC_CLIENT_URL, timeout=timeout)
+        answer = _ask(game.gc_client_url, timeout=timeout)
         result = answer[0].get("result") if not isinstance(answer, HttpFailure) and isinstance(answer[0], dict) else None
         if not isinstance(result, dict) or result.get("success") is not True:
             return None
         minimum = _gc_number(result.get("min_allowed_version"))
         # A version has at most as many digits as the local one can: a longer number from Valve isn't one.
-        return (local, minimum) if minimum and minimum < 10**dota_install.VERSION_MAX_DIGITS else None
+        return (local, minimum) if minimum and minimum < 10**game_install.VERSION_MAX_DIGITS else None
     except Exception:  # noqa: BLE001 - the hint must never cost the GC check its answer
         return None
 
 
 def check_dota_gc(ctx: Context) -> CheckResult:
+    game = ctx.game
+    note = _gc_note(game)
     # The two requests and the read of Steam's files run side by side: the run takes as long as the slowest.
-    wait_for_installed = start_client_read()
+    wait_for_installed = start_client_read(game)
     hint_timeout = min(CLIENT_REQUEST_TIMEOUT_S, ctx.request_s - CLIENT_READ_DEADLINE_S)
-    answer, versions = parallel(lambda job: job(), [lambda: _ask(GC_VERSION_URL, timeout=ctx.request_s),
-                                                    lambda: _client_versions(wait_for_installed, hint_timeout)])
+    answer, versions = parallel(lambda job: job(), [lambda: _ask(game.gc_version_url, timeout=ctx.request_s),
+                                                    lambda: _client_versions(game, wait_for_installed, hint_timeout)])
     if isinstance(answer, HttpFailure):
         if answer.status is not None and answer.status >= 500:
-            return CheckResult("dota_gc", Status.FAIL, Msg("check.dota_gc.down", error=answer.message),
-                               _gc_note(), data={"gc_down": True})
+            return CheckResult("dota_gc", Status.FAIL,
+                               Msg("check.dota_gc.down", game=game.short, error=answer.message),
+                               note, data={"gc_down": True})
         # 4xx, bad JSON or a network error: we can't judge.
-        return CheckResult("dota_gc", Status.SKIP, Msg("check.dota_gc.unknown", error=answer.message), _gc_note(),
+        return CheckResult("dota_gc", Status.SKIP, Msg("check.dota_gc.unknown", error=answer.message), note,
                            data={"unknown": True})
 
     data, ms = answer
     result = data.get("result") if isinstance(data, dict) else None
     if not isinstance(result, dict) or "success" not in result:
         return CheckResult("dota_gc", Status.SKIP, Msg("check.dota_gc.bad_answer"),
-                           _gc_note(), data={"unknown": True})
+                           note, data={"unknown": True})
     if result.get("success") is not True:
-        return CheckResult("dota_gc", Status.FAIL, Msg("check.dota_gc.down", error="success = false"),
-                           _gc_note(), data={"gc_down": True})
+        return CheckResult("dota_gc", Status.FAIL,
+                           Msg("check.dota_gc.down", game=game.short, error="success = false"),
+                           note, data={"gc_down": True})
 
-    # The installed Dota is older than the GC accepts: it refuses the login, and Dota hangs on "Logging in" until Steam
-    # updates the game. A hint only: Steam's files are the user's to edit, so the verdict puts it after every network
+    # The installed game is older than the GC accepts: it refuses the login, and Dota hangs on "Logging in" until Steam
+    # updates it. A hint only: Steam's files are the user's to edit, so the verdict puts it after every network
     # rule (the row still shows it). Both flags can hold at once; the row then tells the actionable one.
     flags: dict[str, bool] = {}
     outdated = versions is not None and versions[0] < versions[1]
     if outdated:
         flags["client_outdated"] = True
     # The deployed version differs from the running one: Valve is switching the GC to another version. While it
-    # restarts, Dota can hang on "Logging in" and games drop to "Reconnect", although the GC still answers here.
+    # restarts, the game can hang while it logs in and matches drop to "Reconnect", although the GC still answers here.
+    # CS2's are always 0, "no version", so nothing is claimed for it.
     active, deploy = _gc_number(result.get("active_version")), _gc_number(result.get("deploy_version"))
     updating = bool(active and deploy and active != deploy)
     if updating:
         flags["gc_updating"] = True
     if outdated:
         local, minimum = versions
-        return CheckResult("dota_gc", Status.WARN, Msg("check.dota_gc.client_outdated", local=local, minimum=minimum),
-                           _gc_note(), latency_ms=ms, data=flags)
+        return CheckResult("dota_gc", Status.WARN,
+                           Msg("check.dota_gc.client_outdated", game=game.short, local=local, minimum=minimum),
+                           note, latency_ms=ms, data=flags)
     if updating:
         return CheckResult("dota_gc", Status.WARN,
                            Msg("check.dota_gc.updating", ms=fmt_ms(ms), active=active, deploy=deploy),
-                           _gc_note(), latency_ms=ms, data=flags)
+                           note, latency_ms=ms, data=flags)
 
     version = _gc_version(result)
-    summary = (Msg("check.dota_gc.ok_version", ms=fmt_ms(ms), version=version) if version
-               else Msg("check.dota_gc.ok", ms=fmt_ms(ms)))
-    return CheckResult("dota_gc", Status.OK, summary, _gc_note(), latency_ms=ms)
+    summary = (Msg("check.dota_gc.ok_version", game=game.short, ms=fmt_ms(ms), version=version) if version
+               else Msg("check.dota_gc.ok", game=game.short, ms=fmt_ms(ms)))
+    return CheckResult("dota_gc", Status.OK, summary, note, latency_ms=ms)
 
 
 # --------------------------------------------------------------------------- #
@@ -888,7 +894,7 @@ def measure_quality(pop: Pop, count: int = QUALITY_PINGS) -> Quality:
 
 def check_relays(ctx: Context) -> CheckResult:
     try:
-        cfg, _ = http_get_json(SDR_CONFIG_URL, timeout=ctx.relay_list_s)
+        cfg, _ = http_get_json(ctx.game.relays_url, timeout=ctx.relay_list_s)
     except HttpFailure as exc:
         return CheckResult("relays", Status.SKIP, Msg("check.relays.list_failed", error=exc.message))
     pops = parse_sdr_pops(cfg)
@@ -971,10 +977,12 @@ class CheckSpec:
     title_key: str  # i18n keys; `title` and `hint` look them up in the language current when they are read
     hint_key: str
     func: Callable[[Context], CheckResult]
+    game: Game = DOTA2  # named in the Game Coordinator's title (`checks_for()`)
 
     @property
     def title(self) -> str:
-        return Msg(self.title_key)  # a Msg, so `CheckResult.title` can be shown again in another language
+        # A Msg, so `CheckResult.title` can be shown again in another language.
+        return Msg(self.title_key, title=self.game.name)
 
     @property
     def hint(self) -> str:
@@ -993,13 +1001,19 @@ CHECKS: list[CheckSpec] = [
 ]
 
 
+def checks_for(game: Game) -> list[CheckSpec]:
+    """`CHECKS` for one game: the same checks in the same order, with that game's name in their titles."""
+    return [replace(spec, game=game) for spec in CHECKS]
+
+
 def run_checks(
     on_start: Callable[[CheckSpec], None] | None = None,
     on_result: Callable[[CheckResult], None] | None = None,
+    game: Game = DOTA2,
 ) -> dict[str, CheckResult]:
-    ctx = Context()
+    ctx = Context(game=game)
     results: dict[str, CheckResult] = {}
-    for spec in CHECKS:
+    for spec in checks_for(game):
         if on_start:
             on_start(spec)
         if not ctx.internet_ok:

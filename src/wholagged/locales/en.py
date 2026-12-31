@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+# The games (`wholagged.games`): {game} is the chosen game's short name ("Dota", "CS2", "Deadlock"), {title} its name in
+# Steam's library ("Dota 2", "Counter-Strike 2", "Deadlock"), {login} its own words while it logs in ("Logging in…",
+# "Connecting to the Counter-Strike network…"). A key that ends in .cs2 or .deadlock is that game's own text; the key
+# without an ending is then Dota 2's (`games.OWN_TEXTS`).
 MESSAGES: dict[str, str] = {
-    "app.subtitle": "Checks your Dota 2 connection: is the problem your internet, your provider, or Valve's servers?",
+    "app.subtitle": "Checks your {title} connection: is the problem your internet, your provider, or Valve's servers?",
     # The seven checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs
     # (the window adds "…" after the hint while the check runs).
     "check.gateway.title": "Home network (router)",
@@ -16,7 +20,7 @@ MESSAGES: dict[str, str] = {
     "check.steam_api.hint": "Gets the list of login servers from Valve",
     "check.steam_cm.title": "Steam login servers",
     "check.steam_cm.hint": "Connects to the nearest Steam CM servers",
-    "check.dota_gc.title": "Dota 2 Game Coordinator",
+    "check.dota_gc.title": "{title} Game Coordinator",
     "check.dota_gc.hint": "Asks the Web API for the GC version",
     "check.relays.title": "Valve's game network",
     "check.relays.hint": "Ping, packet loss and jitter to Valve's relays",
@@ -72,25 +76,25 @@ MESSAGES: dict[str, str] = {
     "check.steam_cm.ok": "Steam login servers are reachable ({ok}/{total}, median {ms})",
     "check.steam_cm.web_ok": "Steam web servers are reachable ({ok}/{total}, median {ms})",
     "check.steam_cm.partial": "Only some servers are reachable ({ok}/{total})",
-    # Dota 2 Game Coordinator. {version} is Valve's version number; in check.dota_gc.updating, {active} is the GC
+    # The game's Game Coordinator. {version} is Valve's version number; in check.dota_gc.updating, {active} is the GC
     # version running now and {deploy} the one Valve is switching to; in check.dota_gc.client_outdated, {local} is the
-    # Dota version installed on this computer and {minimum} the oldest one the GC accepts (all version numbers, not
-    # counts). check.dota_gc.note is the detail line under every GC result. Dota's own messages ("Logging in…",
+    # game's version installed on this computer and {minimum} the oldest one the GC accepts (all version numbers, not
+    # counts). check.dota_gc.note is the detail line under every GC result. The games' own messages ("Logging in…",
     # "Reconnect") stay in English.
     "check.dota_gc.note": (
         "Checked indirectly, through Valve's Web API: even when the GC answers here, an overloaded or restarting "
-        'GC can keep Dota on "Logging in…". To be sure, look at steamstat.us'
+        'GC can keep {game} on "{login}". To be sure, look at steamstat.us'
     ),
-    "check.dota_gc.down": "The Dota GC isn't answering ({error})",
+    "check.dota_gc.down": "The {game} GC isn't answering ({error})",
     "check.dota_gc.unknown": "Couldn't check ({error})",
     "check.dota_gc.bad_answer": "The answer isn't what we expected, so we can't tell",
-    "check.dota_gc.ok": "The Dota GC is answering ({ms})",
-    "check.dota_gc.ok_version": "The Dota GC is answering ({ms}, version {version})",
+    "check.dota_gc.ok": "The {game} GC is answering ({ms})",
+    "check.dota_gc.ok_version": "The {game} GC is answering ({ms}, version {version})",
     "check.dota_gc.updating": (
         "Valve is switching the GC to another version ({active} → {deploy}, {ms}): logins may hang until it's done"
     ),
     "check.dota_gc.client_outdated": (
-        "The Dota on this computer (version {local}) is older than the GC accepts (version {minimum}): logins fail "
+        "The {game} on this computer (version {local}) is older than the GC accepts (version {minimum}): logins fail "
         "until Steam updates it"
     ),
     # Valve's game network (relays). {pop} is a relay site's name from Valve ("Frankfurt"); {loss} is a
@@ -133,7 +137,7 @@ MESSAGES: dict[str, str] = {
     ),
     "verdict.dns.headline": "The problem is DNS",
     "verdict.dns.explanation": (
-        "The internet works, but Steam's addresses don't resolve, so Dota can't find Valve's servers."
+        "The internet works, but Steam's addresses don't resolve, so {game} can't find Valve's servers."
     ),
     "verdict.dns.explanation_local": (
         "The internet works, but for Steam's servers your DNS gives a local address instead of the real one, so Steam "
@@ -148,7 +152,7 @@ MESSAGES: dict[str, str] = {
     "verdict.valve.headline": "The problem is most likely on Valve's side",
     "verdict.valve.explanation": (
         "Your connection gets through to Valve's servers, but Valve returns an error "
-        "or the Dota GC isn't answering. There's nothing to fix on your side."
+        "or the {game} GC isn't answering. There's nothing to fix on your side."
     ),
     "verdict.unreachable.headline": "You can't reach Valve's servers",
     "verdict.unreachable.explanation": (
@@ -203,20 +207,26 @@ MESSAGES: dict[str, str] = {
         "trouble starts further along the provider's route to Valve. The one exception is a line filled from "
         "home: downloads, updates or streams on other devices."
     ),
-    # No network rule above matched, but Valve is switching the GC to another version (`gc_updating`). Dota's own
-    # messages ("Searching…", "Connecting…", "Logging in…", "Reconnect") are quoted in English in every language.
-    "verdict.gc_updating.headline": "Valve is updating the Dota Game Coordinator right now",
+    # No network rule above matched, but Valve is switching the GC to another version (`gc_updating`). The games'
+    # own messages ("Searching…", "Connecting…", "Logging in…", "Reconnect") are quoted in English in every language.
+    "verdict.gc_updating.headline": "Valve is updating the {game} Game Coordinator right now",
     "verdict.gc_updating.explanation": (
-        "Steam answers, but Valve is switching the GC to another version. While it restarts, Dota can hang on "
-        '"Logging in…" and matches can drop to "Reconnect"; it usually passes on its own within minutes.'
+        "Steam answers, but Valve is switching the GC to another version. While it restarts, {game} can hang on "
+        '"{login}" and matches can drop to "Reconnect"; it usually passes on its own within minutes.'
     ),
-    # No network rule above matched, but the Dota installed on this computer is older than the GC accepts
-    # (`client_outdated`). It never says the network is fine: the router may warn, the relays may be unmeasured.
-    "verdict.client_outdated.headline": "Your Dota is older than Valve's servers accept",
+    # No network rule above matched, but the game installed on this computer is older than the GC accepts
+    # (`client_outdated`). It never says the network is fine: the router may warn, the relays may be unmeasured. Valve
+    # doesn't publish CS2's oldest accepted version, so CS2 has no text of its own here.
+    "verdict.client_outdated.headline": "Your {game} is older than Valve's servers accept",
     "verdict.client_outdated.explanation": (
         "Steam and Valve's servers answer, but the Game Coordinator only lets in a newer Dota than the one installed "
         'on this computer. It refuses the login, so Dota hangs on "Logging in…" until the game is updated. This '
         "usually happens right after a patch."
+    ),
+    "verdict.client_outdated.explanation.deadlock": (
+        "Steam and Valve's servers answer, but the Game Coordinator only lets in a newer {game} than the one "
+        'installed on this computer. Until the game is updated, matchmaking won\'t start and the menu says "Update '
+        'Available". This usually happens right after a patch.'
     ),
     # Everything answers. A GC hang is then most often Valve's GC (overloaded or restarting), which looks fine
     # from outside, so these texts never blame the computer alone.
@@ -227,7 +237,19 @@ MESSAGES: dict[str, str] = {
         "overloaded or restarting, especially after a patch, while from outside it looks fine. If steamstat.us "
         "shows it green and the problem doesn't go away, it's probably on your computer or in the Steam client."
     ),
-    # The same verdict when the player said what Dota shows (the window's optional choice, `models.Screen`): only the
+    "verdict.pc.explanation.cs2": (
+        "The internet, DNS, Steam and Valve's game network all answer. If {game} still says \"Connecting to the "
+        "Counter-Strike network…\", it's most often Valve's Game Coordinator (GC), the server behind that network: "
+        "overloaded or restarting, especially after a patch, while from outside it looks fine. If steamstat.us shows "
+        "it green and the problem doesn't go away, it's probably on your computer or in the Steam client."
+    ),
+    "verdict.pc.explanation.deadlock": (
+        "The internet, DNS, Steam and Valve's game network all answer. If {game} still isn't connected (\"Network Not "
+        "Connected\" or \"Logging in…\"), it's most often Valve's Game Coordinator (GC), the server its network runs "
+        "on: overloaded or restarting, especially after a patch, while from outside it looks fine. If steamstat.us "
+        "shows it green and the problem doesn't go away, it's probably on your computer or in the Steam client."
+    ),
+    # The same verdict when the player said what the game shows (the window's optional choice, `models.Screen`): only the
     # explanation differs, as the checks found the network fine either way. They never promise that the GC is at
     # fault: from outside it can't be seen.
     "verdict.pc.explanation_searching": (
@@ -236,12 +258,30 @@ MESSAGES: dict[str, str] = {
         "especially after a patch), which looks fine from outside; next comes a Steam client on this computer that "
         "is stuck or offline."
     ),
+    "verdict.pc.explanation_searching.cs2": (
+        'The internet, DNS and Steam\'s servers answer. "Connecting to the Counter-Strike network…" means {game} '
+        "isn't logged in to Valve's Game Coordinator (GC) yet, which it reaches through Steam. Most often that's the "
+        "GC itself (overloaded or restarting, especially after a patch), which looks fine from outside; next comes a "
+        "Steam client on this computer that is stuck or offline."
+    ),
+    "verdict.pc.explanation_searching.deadlock": (
+        'The internet, DNS and Steam\'s servers answer. "Network Not Connected" means {game} has no connection to its '
+        "Game Coordinator (GC), which it reaches through Steam. Most often that's Valve's GC itself (overloaded or "
+        "restarting, especially after a patch), which looks fine from outside; next comes a Steam client on this "
+        "computer that is stuck or offline."
+    ),
     "verdict.pc.explanation_logging_in": (
         'The internet, DNS and Steam\'s servers answer. "Connected…; logging in…" means Dota reached the Game '
         "Coordinator and waits for it to accept the login. That wait is most often on Valve's side: an overloaded "
         "or restarting GC refuses logins, especially after a patch, while from outside it looks fine. If "
         "steamstat.us shows it green and the problem doesn't go away, it's probably the Steam client or an old "
         "Dota on this computer."
+    ),
+    "verdict.pc.explanation_logging_in.deadlock": (
+        'The internet, DNS and Steam\'s servers answer. "Logging in…" means {game} waits for its Game Coordinator '
+        "(GC) to let it in. That wait is most often on Valve's side: an overloaded or restarting GC refuses logins, "
+        "especially after a patch, while from outside it looks fine. If steamstat.us shows it green and the problem "
+        "doesn't go away, it's probably the Steam client or an old {game} on this computer."
     ),
     "verdict.pc.explanation_lag": (
         "The internet, DNS, Steam and Valve's game network all answered, and ping, packet loss and jitter to "
@@ -261,14 +301,14 @@ MESSAGES: dict[str, str] = {
     "verdict.router_uneven.explanation": (
         "The internet, DNS, Steam and Valve's game network answer without trouble. Only pings to the router "
         "itself were uneven: many routers answer them last, so this alone may be nothing. If the game lags "
-        "now and then, suspect the Wi-Fi first; if Dota is stuck on the Game Coordinator, it's most often "
-        "Valve's GC (look at steamstat.us), otherwise your computer or the Steam client."
+        "now and then, suspect the Wi-Fi first; if {game} is stuck while it connects, it's most often Valve's "
+        "Game Coordinator (look at steamstat.us), otherwise your computer or the Steam client."
     ),
     "verdict.router_uneven.explanation_first_hop": (
         "The internet, DNS, Steam and Valve's game network answer without trouble. Only pings to the first hop "
         "itself (the provider's equipment, or a VPN's) were uneven: such equipment often answers them last, so "
-        "this alone isn't a problem. If Dota is still stuck on the Game Coordinator, it's most often "
-        "Valve's GC (look at steamstat.us), otherwise your computer or the Steam client."
+        "this alone isn't a problem. If {game} is still stuck while it connects, it's most often Valve's "
+        "Game Coordinator (look at steamstat.us), otherwise your computer or the Steam client."
     ),
     # Advice: things the user can do now, without a final full stop. One key per piece of advice, shared by the
     # verdicts that give it. Phrases used inside other advice: {steamstat}, {hotspot} and {report_to_isp} are the
@@ -281,6 +321,8 @@ MESSAGES: dict[str, str] = {
         "If it works over the hotspot, the problem is with your home provider"
     ),
     "advice.steamstat": "Open steamstat.us and look at the Dota 2 Game Coordinator line",
+    "advice.steamstat.cs2": "Open steamstat.us and look at the lines about {game}",
+    "advice.steamstat.deadlock": "Open steamstat.us and look at the lines about {game}",
     "advice.report_to_isp": 'Click "Copy report" and send it to your provider\'s support: it\'s evidence, not a complaint',
     "advice.router_power_cycle": "Check the router: turn it off for 30 seconds, then turn it back on",
     "advice.wifi_try_cable": "If you're on Wi-Fi, try a cable or move closer to the router",
@@ -309,11 +351,12 @@ MESSAGES: dict[str, str] = {
     "advice.steamstat_wait": "{steamstat}; if it's red there too, just wait",
     "advice.valve_recovers": "Valve usually fixes it within a few minutes to an hour",
     "advice.after_patch": "This often happens in the first hour after a patch",
-    "advice.gc_update_wait": 'Wait 10–15 minutes, then restart Dota; in a match, press "Reconnect"',
+    "advice.gc_update_wait": 'Wait 10–15 minutes, then restart {game}; in a match, press "Reconnect"',
     "advice.steamstat_all_red": "{steamstat}; if everything is red, it's Valve's problem",
     "advice.if_green_hotspot": "If it's green there → {hotspot}",
     "advice.vpn_firewall_off": "Turn off your VPN and, for now, your antivirus firewall",
-    "advice.firewall_allow": "Allow steam.exe and dota2.exe through Windows Firewall",
+    # {process} is the game's program: dota2.exe, cs2.exe or deadlock.exe.
+    "advice.firewall_allow": "Allow steam.exe and {process} through Windows Firewall",
     "advice.vpn_proxy_off": "Turn off your VPN / proxy",
     "advice.gaming_vpn": "A gaming VPN (route optimizer) can sometimes get around a bad route",
     "advice.use_cable": "Connect with a cable instead of Wi-Fi",
@@ -329,16 +372,26 @@ MESSAGES: dict[str, str] = {
     "advice.nearest_region": (
         "Pick the nearest region in Dota's matchmaking (see the relay list under Valve's game network)"
     ),
+    # CS2 has no list of regions, only that setting (its name in the game's menu, in English). Deadlock has neither: it
+    # picks the region by itself and shows it in a corner of the main menu.
+    "advice.nearest_region.cs2": (
+        'Lower "Max Acceptable Matchmaking Ping" in {game}\'s settings (Game), so it looks for matches on nearer servers '
+        "(see the relay list under Valve's game network)"
+    ),
+    "advice.nearest_region.deadlock": (
+        "Look at the region in {game}'s main menu: the game picks it by itself. If it isn't the nearest one (see the "
+        "relay list under Valve's game network), turn off your VPN and restart the game"
+    ),
     "advice.network_hog": "Check whether someone else is hogging the network",
     "advice.steam_restart": "Quit Steam completely (Steam → Exit) and open it again",
     "advice.client_update": (
-        "Quit Steam completely (Steam → Exit) and open it again: it updates Dota by itself. Wait for the update to "
+        "Quit Steam completely (Steam → Exit) and open it again: it updates {game} by itself. Wait for the update to "
         "finish, then start the game"
     ),
-    "advice.verify_files": "Dota 2 → Properties → Installed Files → Verify integrity of game files",
-    "advice.clear_launch_options": "Dota 2 → Properties → clear the Launch Options",
+    "advice.verify_files": "{title} → Properties → Installed Files → Verify integrity of game files",
+    "advice.clear_launch_options": "{title} → Properties → clear the Launch Options",
     "advice.vpn_off": "Turn off your VPN if it's on",
-    "advice.steam_online": "Make sure Steam itself is online and signed in: Dota reaches the Game Coordinator through it",
+    "advice.steam_online": "Make sure Steam itself is online and signed in: {game} reaches the Game Coordinator through it",
     "advice.run_during_lag": (
         "Run the check again while the lag is happening (Alt+Tab out of the game): a short burst may be over by "
         "the next check"
@@ -352,7 +405,7 @@ MESSAGES: dict[str, str] = {
     "side.isp": "Your provider's route, a VPN or a firewall",
     "side.valve": "Valve's servers",
     "side.pc": "Valve's GC or your computer, not the network (see the advice)",
-    "side.client": "Your Dota: its version is too old for Valve's servers (see the advice)",
+    "side.client": "Your game: its version is too old for Valve's servers (see the advice)",
     "side.router": (
         "Only the first hop, usually your router, answered unevenly; nothing past it showed a problem (see the advice)"
     ),
@@ -362,7 +415,7 @@ MESSAGES: dict[str, str] = {
     "side.isp.chip": "PROVIDER / ROUTE",
     "side.valve.chip": "VALVE'S SIDE",
     "side.pc.chip": "NETWORK IS FINE",
-    "side.client.chip": "YOUR DOTA IS OLD",
+    "side.client.chip": "YOUR GAME IS OLD",
     "side.router.chip": "ONLY THE ROUTER WARNS",
     "side.unclear.chip": "VALVE OR PROVIDER",
     # The window: a check row's state (`models.Status`, and status.running while the check runs).
@@ -373,7 +426,7 @@ MESSAGES: dict[str, str] = {
     "status.running": "Checking…",
     # The window's buttons and the line next to the main button (gui.duration before a run, gui.ready after it).
     # The code adds the ▸ / ▾ after gui.details and the ✓ after gui.copied; steamstat.us is a name and has no key.
-    # gui.outage_reports opens other players' outage reports for Dota 2 (isdown.app).
+    # gui.outage_reports opens other players' outage reports for the chosen game (isdown.app).
     "gui.run": "Start check",
     "gui.run_again": "Check again",
     "gui.running": "Checking…",
@@ -383,12 +436,15 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Copy report",
     "gui.copied": "Copied",
     "gui.outage_reports": "Outage reports",
-    # The optional question above the main button: what Dota shows (`models.Screen`; gui.screen.none = no answer). It
-    # is for this window only: nothing is saved or sent. Dota's own messages are quoted in English in every language.
-    "gui.screen.title": "What does Dota show?",
+    # The optional question above the main button: what the game shows (`models.Screen`; gui.screen.none = no answer). It
+    # is for this window only: nothing is saved or sent. The games' own messages are quoted in English in every language.
+    "gui.screen.title": "What does {game} show?",
     "gui.screen.none": "Not sure",
     "gui.screen.searching": '"Searching…" / "Connecting…"',
     "gui.screen.logging_in": '"Connected…; logging in…"',
+    "gui.screen.searching.cs2": '"Connecting to the Counter-Strike network…"',
+    "gui.screen.searching.deadlock": '"Network Not Connected"',
+    "gui.screen.logging_in.deadlock": '"Connecting to Network" / "Logging in…"',
     "gui.screen.lag": "Lag in a match",
     # The window's cards: their titles, the short labels under the nodes of the "where the problem is" diagram
     # (gui.zone.*) and the captions of the small metric tiles (gui.metric.*). gui.verdict_placeholder fills the
@@ -413,7 +469,7 @@ MESSAGES: dict[str, str] = {
     "report.verdict": "VERDICT",
     "report.side": "Whose side",
     "report.advice": "What to do",
-    # --cli: shown after "wholagged <version> · Dota 2 — " while the checks run.
+    # --cli: shown after "wholagged <version> · <the game> — " while the checks run.
     "cli.checking": "checking...",
     # --lang and --cli mistakes; the app then exits. They go to stderr, or into a message box when the program has
     # no console. cli.lang_invalid is in the computer's language, since the chosen one is the mistake; {value} is
@@ -424,6 +480,8 @@ MESSAGES: dict[str, str] = {
     # A wrong --screen (WL-157) is reported in the chosen language, which is already set; {value} is what was typed
     # (empty when missing), {screens} is "searching, logging-in, lag": the names are typed as they are, in any language.
     "cli.screen_invalid": '--screen: unknown value "{value}". Use one of: {screens}',
+    # The same for a wrong --game; {games} is "dota2, cs2, deadlock".
+    "cli.game_invalid": '--game: unknown game "{value}". Use one of: {games}',
     # Short error words, lowercase, shown in brackets after what failed.
     "error.timeout": "timed out",
     "error.refused": "connection refused",

@@ -21,6 +21,7 @@ import pytest
 
 import wholagged
 from wholagged import checks, i18n, locales, models, report, verdict
+from wholagged.games import CS2, DEADLOCK, DOTA2, OWN_TEXTS, Game
 from wholagged.i18n import Msg, render, t
 from wholagged.models import Side, Status
 
@@ -656,7 +657,7 @@ def test_system_language_is_asked_only_when_the_app_starts():
 def test_main_sets_the_computers_language_before_the_cli_runs(monkeypatch):
     seen = []
 
-    def fake_cli(screen=None):
+    def fake_cli(screen=None, game=None):
         seen.append(i18n.get_language())
         return 0
 
@@ -668,7 +669,7 @@ def test_main_sets_the_computers_language_before_the_cli_runs(monkeypatch):
     assert seen == ["ru"]
 
 
-def _stand_in_gui(monkeypatch, run_gui: Callable[[], int]) -> None:
+def _stand_in_gui(monkeypatch, run_gui: Callable[..., int]) -> None:
     """A stand-in for gui.py: importing the real one needs PySide6 and, on a Linux runner, Qt's system libraries."""
     gui = ModuleType("wholagged.gui")
     gui.run_gui = run_gui
@@ -677,7 +678,7 @@ def _stand_in_gui(monkeypatch, run_gui: Callable[[], int]) -> None:
 
 def test_main_sets_the_computers_language_before_the_window_opens(monkeypatch):
     seen = []
-    _stand_in_gui(monkeypatch, lambda: seen.append(i18n.get_language()) or 3)
+    _stand_in_gui(monkeypatch, lambda game: seen.append(i18n.get_language()) or 3)
     monkeypatch.setattr(i18n, "system_language", lambda: "en")
     monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
     monkeypatch.setattr(sys, "argv", ["wholagged"])
@@ -718,8 +719,8 @@ def _start(monkeypatch, system: str, *args: str) -> list[tuple[str, str]]:
     """
     went = []
     monkeypatch.setattr(i18n, "system_language", lambda: system)
-    monkeypatch.setattr(wholagged, "run_cli", lambda screen=None: went.append(("cli", i18n.get_language())) or 0)
-    _stand_in_gui(monkeypatch, lambda: went.append(("window", i18n.get_language())) or 3)
+    monkeypatch.setattr(wholagged, "run_cli", lambda screen=None, game=None: went.append(("cli", i18n.get_language())) or 0)
+    _stand_in_gui(monkeypatch, lambda game: went.append(("window", i18n.get_language())) or 3)
     monkeypatch.setattr(sys, "argv", ["wholagged", *args])
     return went
 
@@ -754,7 +755,7 @@ def test_lang_option_leaves_qts_options_on_the_command_line(monkeypatch):
     monkeypatch.setattr(i18n, "system_language", lambda: "hy")
     monkeypatch.setattr(sys, "argv", ["wholagged", *args])
     seen = []
-    _stand_in_gui(monkeypatch, lambda: seen.append((i18n.get_language(), list(sys.argv))) or 3)
+    _stand_in_gui(monkeypatch, lambda game: seen.append((i18n.get_language(), list(sys.argv))) or 3)
     assert wholagged.main() == 3
     assert seen == [("en", ["wholagged", *args])]  # QApplication(sys.argv) still gets -platform and -style
 
@@ -860,8 +861,8 @@ def test_screen_from_name_refuses_anything_else(value):
 
 def test_screen_from_name_checks_ascii_before_lowering(monkeypatch):
     # No screen name has a "k" today, so the Kelvin sign (which lower() turns into "k") could not match one; with a name
-    # that has one, the guard is what keeps `la<Kelvin>` from reading as "lak".
-    monkeypatch.setattr(wholagged, "screen_names", lambda: {"lak": models.Screen.LAG})
+    # that has one, the guard is what keeps `la<Kelvin>` from reading as "lak". ("deadlock" has one: test_games.py.)
+    monkeypatch.setattr(wholagged, "screen_names", lambda game=None: {"lak": models.Screen.LAG})
     assert wholagged.screen_from_name("LAK") is models.Screen.LAG
     with pytest.raises(ValueError, match="unknown screen"):
         wholagged.screen_from_name("la" + chr(0x212A))
@@ -880,7 +881,7 @@ def test_screen_from_name_checks_ascii_before_lowering(monkeypatch):
 def test_screen_option_gives_the_terminal_program_the_answer(monkeypatch, capsys, args, screen):
     seen = []
     monkeypatch.setattr(i18n, "system_language", lambda: "en")
-    monkeypatch.setattr(wholagged, "run_cli", lambda screen=None: seen.append(screen) or 0)
+    monkeypatch.setattr(wholagged, "run_cli", lambda screen=None, game=None: seen.append(screen) or 0)
     _stand_in_gui(monkeypatch, _must_not_be_called)
     monkeypatch.setattr(sys, "argv", ["wholagged", *args])
     assert wholagged.main() == 0
@@ -965,7 +966,7 @@ def _windowed(monkeypatch, system: str, *args: str, frozen_as: str | None = BUIL
     """
     went = SimpleNamespace(boxes=[], cli=[])
     monkeypatch.setattr(i18n, "system_language", lambda: system)
-    monkeypatch.setattr(wholagged, "run_cli", lambda screen=None: went.cli.append(i18n.get_language()) or 0)
+    monkeypatch.setattr(wholagged, "run_cli", lambda screen=None, game=None: went.cli.append(i18n.get_language()) or 0)
     gui = ModuleType("wholagged.gui")
     gui.run_gui = _must_not_be_called
     gui.show_error = went.boxes.append
@@ -1045,7 +1046,7 @@ def test_terminal_program_is_named_after_the_app():
 def test_window_without_a_console_still_opens(monkeypatch):
     went = _windowed(monkeypatch, "en", "--lang", "ru")
     opened = []
-    sys.modules["wholagged.gui"].run_gui = lambda: opened.append(i18n.get_language()) or 3
+    sys.modules["wholagged.gui"].run_gui = lambda game: opened.append(i18n.get_language()) or 3
     assert wholagged.main() == 3
     assert (opened, went.boxes, went.cli) == (["ru"], [], [])
 
@@ -1388,7 +1389,7 @@ def test_every_count_parameter_is_still_used_by_the_armenian_texts():
 def test_check_title_and_hint_are_armenian_catalogue_entries(spec):
     hy = _messages("hy")
     assert (spec.title_key, spec.hint_key) == (f"check.{spec.key}.title", f"check.{spec.key}.hint")
-    assert spec.title == hy[spec.title_key]
+    assert spec.title == hy[spec.title_key].format(title="Dota 2")  # `CHECKS` are the default game's
     assert spec.hint == hy[spec.hint_key]
 
 
@@ -1607,7 +1608,7 @@ RUN_EN = {
     "check.dns.title": "Name lookup (DNS)",
     "check.steam_api.title": "Steam Web API reachability",
     "check.steam_cm.title": "Steam login servers",
-    "check.dota_gc.title": "Dota 2 Game Coordinator status",
+    "check.dota_gc.title": "{title} Game Coordinator status",
     "check.relays.title": "Valve game network",
     "check.probe_failed": "{target} — failed ({error})",
     "check.gateway.not_found": "Couldn't find your router's address",
@@ -1650,14 +1651,14 @@ RUN_EN = {
     "check.steam_cm.ok": "Steam login servers reachable ({ok}/{total}, median {ms})",
     "check.steam_cm.web_ok": "Steam web servers reachable ({ok}/{total}, median {ms})",
     "check.steam_cm.partial": "Only {ok}/{total} servers reachable",
-    "check.dota_gc.note": "Checked indirectly: even when the GC answers, it may not let you log in; see steamstat.us",
-    "check.dota_gc.down": "Dota GC is not answering ({error})",
+    "check.dota_gc.note": 'Checked indirectly: even when the GC answers, {game} may hang on "{login}"; see steamstat.us',
+    "check.dota_gc.down": "{game} GC is not answering ({error})",
     "check.dota_gc.unknown": "Could not check ({error})",
     "check.dota_gc.bad_answer": "Unexpected answer: can't judge",
-    "check.dota_gc.ok": "Dota GC answers ({ms})",
-    "check.dota_gc.ok_version": "Dota GC answers ({ms}, version {version})",
+    "check.dota_gc.ok": "{game} GC answers ({ms})",
+    "check.dota_gc.ok_version": "{game} GC answers ({ms}, version {version})",
     "check.dota_gc.updating": "Valve moves the GC to another version ({active} → {deploy}, {ms}); logins may hang",
-    "check.dota_gc.client_outdated": "This PC's Dota ({local}) is older than the GC lets in ({minimum}); logins fail",
+    "check.dota_gc.client_outdated": "This PC's {game} ({local}) is older than the GC lets in ({minimum}); logins fail",
     "check.relays.list_failed": "Could not get the relay list ({error})",
     "check.relays.empty": "The relay list is empty",
     "check.relays.routing": "Valve's relays don't answer ping, though the rest of the internet does",
@@ -1683,12 +1684,12 @@ RUN_EN = {
     "verdict.no_internet.headline": "It's your internet",
     "verdict.no_internet.explanation": "Your PC can't reach any outside server, not just Valve's.",
     "verdict.dns.headline": "It's DNS",
-    "verdict.dns.explanation": "The internet works, but Steam's names don't resolve, so Dota can't find Valve's servers.",
+    "verdict.dns.explanation": "The internet works, but Steam's names don't resolve, so {game} can't find Valve's servers.",
     "verdict.dns.explanation_local": "The internet works, but DNS leads Steam's servers into your own network.",
     "verdict.cert.headline": "HTTPS certificate checks fail",
     "verdict.cert.explanation": "The internet works, but the certificate check stops a secure (HTTPS) connection to Steam.",
     "verdict.valve.headline": "Most likely it's Valve's side",
-    "verdict.valve.explanation": "You reach Valve's servers, but Valve answers with an error or the Dota GC is silent.",
+    "verdict.valve.explanation": "You reach Valve's servers, but Valve answers with an error or the {game} GC is silent.",
     "verdict.unreachable.headline": "You can't reach Valve's servers",
     "verdict.unreachable.explanation": "The internet works, but no Steam server could be reached.",
     "verdict.partial.headline": "Some of Valve's servers are closed to you",
@@ -1703,17 +1704,23 @@ RUN_EN = {
     "verdict.jittery.explanation": "Jitter is {jitter}: in a game that feels like rubber-banding.",
     "verdict.pc.headline": "Your network is fine up to Valve",
     "verdict.pc.explanation": "Everything answers: a GC hang is most often Valve's; green on steamstat.us? Then the PC.",
-    # The same verdict for what the player says Dota shows (WL-148).
+    "verdict.pc.explanation.cs2": "Everything answers: a {game} that can't get on its network is most often Valve's GC.",
+    "verdict.pc.explanation.deadlock": "Everything answers: a {game} without its network is most often Valve's GC.",
+    # The same verdict for what the player says the game shows (WL-148).
+    "verdict.pc.explanation_searching.cs2": "{game} isn't logged in yet: Valve's GC, or a stuck Steam.",
+    "verdict.pc.explanation_searching.deadlock": "{game} has no network yet: Valve's GC, or a stuck Steam.",
+    "verdict.pc.explanation_logging_in.deadlock": "{game} waits for the login: most often Valve's side.",
     "verdict.pc.explanation_searching": "Dota hasn't reached its GC through Steam yet: Valve's GC, or a stuck Steam.",
     "verdict.pc.explanation_logging_in": "Dota reached the GC and waits for the login: most often Valve's side.",
     "verdict.pc.explanation_lag": "Ping, loss and jitter were normal; a lag can be a short burst the check missed.",
     "verdict.pc.explanation_lag_unmeasured": "The relays weren't measured; a lag can be a short burst the check missed.",
     # Valve is switching the GC to another version (WL-145).
-    "verdict.gc_updating.headline": "Valve is updating the Dota GC right now",
-    "verdict.gc_updating.explanation": "Steam answers, but the GC is changing versions: logins can hang meanwhile.",
+    "verdict.gc_updating.headline": "Valve is updating the {game} GC right now",
+    "verdict.gc_updating.explanation": 'Steam answers, but the GC is changing versions: {game} can hang on "{login}".',
     # The Dota installed on this PC is older than the GC lets in (WL-155).
-    "verdict.client_outdated.headline": "Your Dota is older than Valve accepts",
+    "verdict.client_outdated.headline": "Your {game} is older than Valve accepts",
     "verdict.client_outdated.explanation": "The GC lets in only a newer Dota than this PC's: logins hang until it's updated.",
+    "verdict.client_outdated.explanation.deadlock": "The GC lets in only a newer {game}: no matches until it's updated.",
     # Where the trouble starts, from the home network check (WL-52). {problem} is a relay verdict's whole explanation.
     "verdict.not_connected.headline": "Your PC isn't on any network",
     "verdict.not_connected.explanation": "No router to reach the internet through: no cable, no Wi-Fi, or the dial-up is down.",
@@ -1729,10 +1736,14 @@ RUN_EN = {
     "verdict.past_router.explanation_first_hop": "{problem} The first hop answers fast and loses nothing: it's further on.",
     "verdict.router_uneven.headline": "Valve answers fine; only your router answered unevenly",
     "verdict.router_uneven.headline_first_hop": "Valve answers fine; only the first hop answered unevenly",
-    "verdict.router_uneven.explanation": "Routers answer their own pings last; a GC hang is most often Valve's GC.",
-    "verdict.router_uneven.explanation_first_hop": "The first hop answered unevenly; a GC hang is most often Valve's GC.",
+    "verdict.router_uneven.explanation": "Routers answer their own pings last; a {game} that hangs is most often Valve's GC.",
+    "verdict.router_uneven.explanation_first_hop": (
+        "The first hop answered unevenly; a {game} that hangs is most often Valve's GC."
+    ),
     "advice.hotspot": "Hotspot test: connect to your phone's mobile internet and check again",
     "advice.steamstat": "Open steamstat.us and look at the Dota 2 Game Coordinator line",
+    "advice.steamstat.cs2": "Open steamstat.us and find {game}'s lines",
+    "advice.steamstat.deadlock": "Open steamstat.us and find the lines of {game}",
     "advice.report_to_isp": 'Press "Copy report" and send it to your provider\'s support',
     "advice.router_power_cycle": "Switch the router off for 30 seconds and back on",
     "advice.wifi_try_cable": "On Wi-Fi, try a cable or sit closer to the router",
@@ -1748,12 +1759,12 @@ RUN_EN = {
     "advice.steamstat_wait": "{steamstat}; red there too? Just wait",
     "advice.valve_recovers": "Valve usually fixes it within minutes to an hour",
     "advice.after_patch": "This often happens in the first hour after a patch",
-    "advice.gc_update_wait": 'Wait 10–15 minutes and start Dota again; in a match, press "Reconnect"',
-    "advice.client_update": "Quit Steam completely and start it again: it updates Dota by itself",
+    "advice.gc_update_wait": 'Wait 10–15 minutes and start {game} again; in a match, press "Reconnect"',
+    "advice.client_update": "Quit Steam completely and start it again: it updates {game} by itself",
     "advice.steamstat_all_red": "{steamstat}; all red? Then it's Valve",
     "advice.if_green_hotspot": "Green there? {hotspot}",
     "advice.vpn_firewall_off": "Turn off the VPN and, for a moment, the antivirus firewall",
-    "advice.firewall_allow": "Allow steam.exe and dota2.exe in Windows Firewall",
+    "advice.firewall_allow": "Allow steam.exe and {process} in Windows Firewall",
     "advice.vpn_proxy_off": "Turn off the VPN / proxy",
     "advice.gaming_vpn": "A gaming VPN (route optimizer) can get around a bad route",
     "advice.use_cable": "Use a cable instead of Wi-Fi",
@@ -1762,12 +1773,14 @@ RUN_EN = {
     "advice.restart_router": "Restart the router",
     "advice.report_if_loss_on_cable": "Packets lost on a cable too? {report_to_isp}",
     "advice.nearest_region": "Pick the nearest region in Dota's matchmaking",
+    "advice.nearest_region.cs2": "Lower the ping limit in {game}'s settings",
+    "advice.nearest_region.deadlock": "Look which region {game} picked",
     "advice.network_hog": "Check that nobody else is loading the network",
     "advice.steam_restart": "Quit Steam completely (Steam → Exit) and start it again",
-    "advice.verify_files": "Steam → Dota 2 → Properties → Installed Files → Verify integrity of game files",
-    "advice.clear_launch_options": "Dota 2 → Properties → clear the Launch options",
+    "advice.verify_files": "Steam → {title} → Properties → Installed Files → Verify integrity of game files",
+    "advice.clear_launch_options": "{title} → Properties → clear the Launch options",
     "advice.vpn_off": "Turn off the VPN if it's on",
-    "advice.steam_online": "Make sure Steam itself is online and signed in",
+    "advice.steam_online": "Make sure Steam itself is online and signed in: {game} needs it",
     "advice.run_during_lag": "Run the check again while the lag is on",
     "advice.gc_unchecked": "The GC couldn't be checked directly: {steamstat}",
     "advice.gc_steamstat_first": "{steamstat}; not green there? It's Valve's GC: just wait",
@@ -1784,7 +1797,7 @@ RUN_EN = {
     "side.isp": "The provider's route, a VPN or a firewall",
     "side.valve": "Valve's servers",
     "side.pc": "Valve's GC or the PC, not the network",
-    "side.client": "Your Dota, too old for Valve's servers",
+    "side.client": "Your game, too old for Valve's servers",
     "side.router": "Only the first hop, usually the router, answered unevenly",
     "side.unclear": "Valve or the provider (see the advice)",
     "report.time": "Time",
@@ -1795,6 +1808,7 @@ RUN_EN = {
     "cli.checking": "checking...",
     "cli.lang_invalid": 'No such language: "{value}". Pick one of {languages}',
     "cli.screen_invalid": 'No such screen: "{value}". Pick one of {screens}',
+    "cli.game_invalid": 'No such game: "{value}". Pick one of {games}',
     "cli.no_console": "Window only. For the terminal, run {program}",
 }
 
@@ -1839,7 +1853,7 @@ STEAM_CM_OK = [
     "Steam login servers reachable (4/4, median 35 ms)",
     *[f"{target} — 35 ms" for target in CM_LOGIN],
 ]
-GC_NOTE = RUN_EN["check.dota_gc.note"]
+GC_NOTE = 'Checked indirectly: even when the GC answers, Dota may hang on "Logging in…"; see steamstat.us'
 DOTA_GC_OK = ["Dota 2 Game Coordinator status", "Dota GC answers (120 ms, version 7001)", GC_NOTE]
 RELAY_SITES = [  # fakes.RELAY_MS, fastest first
     "Vienna (vie) — 47 ms",
@@ -1865,6 +1879,10 @@ def _skipped(title):
 
 def _set(name, value):
     return lambda net: setattr(net, name, value)
+
+
+def _installed(game, version):
+    return lambda net: net.clients.update({game.id: version})
 
 
 def _answer(url, value):
@@ -2138,11 +2156,11 @@ RERUN_CASES = {
     ),
     # 5. Dota 2 Game Coordinator
     "gc-without-version": (
-        _answer(checks.GC_VERSION_URL, {"result": {"success": True}}),
+        _answer(DOTA2.gc_version_url, {"result": {"success": True}}),
         {"dota_gc": ["Dota 2 Game Coordinator status", "Dota GC answers (120 ms)", GC_NOTE]},
     ),
     "gc-updating": (
-        _answer(checks.GC_VERSION_URL, {"result": {"success": True, "active_version": "7001", "deploy_version": 7002}}),
+        _answer(DOTA2.gc_version_url, {"result": {"success": True, "active_version": "7001", "deploy_version": 7002}}),
         {
             "dota_gc": [
                 "Dota 2 Game Coordinator status",
@@ -2152,19 +2170,19 @@ RERUN_CASES = {
         },
     ),
     "gc-503": (
-        _answer(checks.GC_VERSION_URL, 503),
+        _answer(DOTA2.gc_version_url, 503),
         {"dota_gc": ["Dota 2 Game Coordinator status", "Dota GC is not answering (HTTP 503)", GC_NOTE]},
     ),
     "gc-success-false": (
-        _answer(checks.GC_VERSION_URL, {"result": {"success": False}}),
+        _answer(DOTA2.gc_version_url, {"result": {"success": False}}),
         {"dota_gc": ["Dota 2 Game Coordinator status", "Dota GC is not answering (success = false)", GC_NOTE]},
     ),
     "gc-404": (
-        _answer(checks.GC_VERSION_URL, 404),
+        _answer(DOTA2.gc_version_url, 404),
         {"dota_gc": ["Dota 2 Game Coordinator status", "Could not check (HTTP 404)", GC_NOTE]},
     ),
     "gc-bad-answer": (
-        _answer(checks.GC_VERSION_URL, {"result": ["success"]}),
+        _answer(DOTA2.gc_version_url, {"result": ["success"]}),
         {"dota_gc": ["Dota 2 Game Coordinator status", "Unexpected answer: can't judge", GC_NOTE]},
     ),
     # 6. Valve's game network
@@ -2229,12 +2247,12 @@ RERUN_CASES = {
         {"relays": ["Valve game network", "ICMP ping looks blocked on this network, so the relays can't be checked"]},
     ),
     "relay-list-empty": (
-        _answer(checks.SDR_CONFIG_URL, {"revision": 2, "pops": {}}),
+        _answer(DOTA2.relays_url, {"revision": 2, "pops": {}}),
         {"relays": ["Valve game network", "The relay list is empty"]},
     ),
     # The runner: a check that crashes. The error word is a Msg too, so it is rendered again.
     "check-crashes": (
-        _answer(checks.GC_VERSION_URL, ConnectionResetError()),
+        _answer(DOTA2.gc_version_url, ConnectionResetError()),
         {
             "dota_gc": ["Dota 2 Game Coordinator status", "Internal error in the check: connection reset"],
             "relays": RELAYS_OK,  # the run goes on
@@ -2287,8 +2305,8 @@ def test_every_result_title_is_shown_again_in_the_new_language(net, monkeypatch)
     _use(monkeypatch, "en", RUN_EN)
     for spec in checks.CHECKS:
         title = results[spec.key].title
-        assert (title.key, str(title)) == (spec.title_key, hy[spec.title_key])
-        assert render(title) == RUN_EN[spec.title_key]
+        assert (title.key, str(title)) == (spec.title_key, hy[spec.title_key].format(title="Dota 2"))
+        assert render(title) == RUN_EN[spec.title_key].format(title="Dota 2")
 
 
 @pytest.mark.parametrize(
@@ -2359,7 +2377,7 @@ def test_http_failure_word_reaches_the_summary_as_a_msg_not_flattened_by_str(net
     ids=["503", "404"],
 )
 def test_http_status_in_a_gc_summary_is_plain_text(net, answer, summary, error):
-    net.http[checks.GC_VERSION_URL] = answer
+    net.http[DOTA2.gc_version_url] = answer
     res = checks.run_checks()["dota_gc"]
     assert res.summary.key == summary
     assert res.summary.params["error"] == error
@@ -2399,7 +2417,7 @@ def test_every_steam_server_probe_failure_is_a_msg_with_a_msg_error_word(net, br
     ids=lambda exc: type(exc).__name__,
 )
 def test_internal_error_carries_short_error_of_the_exception(net, exc):
-    net.http[checks.GC_VERSION_URL] = exc  # an exception the check doesn't expect escapes it
+    net.http[DOTA2.gc_version_url] = exc  # an exception the check doesn't expect escapes it
     results = checks.run_checks()
     res = results["dota_gc"]
     assert res.status == models.Status.SKIP
@@ -2487,7 +2505,21 @@ class VerdictCase:
     problem: str | None = None
     headline: str = "headline"  # the last part of the headline's and the explanation's keys: a first hop has its own
     explanation: str = "explanation"
-    screen: models.Screen | None = None  # what the player says Dota shows (WL-148): only the last rule reads it
+    screen: models.Screen | None = None  # what the player says the game shows (WL-148): only the last rule reads it
+    game: Game = DOTA2  # the keys above are the plain ones: `_own()` gives this game's
+
+    def own(self, key: str) -> str:
+        return self.game.own(key) if key in OWN_TEXTS else key
+
+    @property
+    def words(self) -> dict[str, str]:
+        """The game's words a text may take as params: ours, never Valve's."""
+        return {"game": self.game.short, "title": self.game.name, "login": self.game.login, "process": self.game.process}
+
+    def without_words(self, params: dict[str, object]) -> dict[str, object]:
+        """A text's other params, after checking that the game's words in it are this game's."""
+        assert {name: value for name, value in params.items() if name in self.words}.items() <= self.words.items()
+        return {name: value for name, value in params.items() if name not in self.words}
 
 
 VERDICT_CASES = {
@@ -2543,7 +2575,7 @@ VERDICT_CASES = {
     ),
     "valve-503": VerdictCase(_answer(checks.CM_LIST_URL, 503), Side.VALVE, "valve", VALVE_ADVICE, VALVE_EN),
     "gc-down": VerdictCase(
-        _answer(checks.GC_VERSION_URL, {"result": {"success": False}}), Side.VALVE, "valve", VALVE_ADVICE, VALVE_EN
+        _answer(DOTA2.gc_version_url, {"result": {"success": False}}), Side.VALVE, "valve", VALVE_ADVICE, VALVE_EN
     ),
     "valve-unreachable": VerdictCase(
         _set("tcp_ok", False),
@@ -2629,13 +2661,13 @@ VERDICT_CASES = {
         params={"jitter": "40 ms"},
     ),
     "gc-updating": VerdictCase(
-        _answer(checks.GC_VERSION_URL, {"result": {"success": True, "active_version": 7001, "deploy_version": 7002}}),
+        _answer(DOTA2.gc_version_url, {"result": {"success": True, "active_version": 7001, "deploy_version": 7002}}),
         Side.VALVE,
         "gc_updating",
         ["advice.gc_update_wait", "advice.valve_recovers", "advice.steamstat", "advice.steam_restart"],
         [
             "Valve is updating the Dota GC right now",
-            "Steam answers, but the GC is changing versions: logins can hang meanwhile.",
+            'Steam answers, but the GC is changing versions: Dota can hang on "Logging in…".',
             'Wait 10–15 minutes and start Dota again; in a match, press "Reconnect"',
             "Valve usually fixes it within minutes to an hour",
             STEAMSTAT_EN,
@@ -2643,7 +2675,7 @@ VERDICT_CASES = {
         ],
     ),
     "client-outdated": VerdictCase(
-        _set("dota_client", 7000),  # the PC's Dota is older than the 7001 the fake GC lets in
+        _installed(DOTA2, 7000),  # the PC's Dota is older than the 7001 the fake GC lets in
         Side.CLIENT,
         "client_outdated",
         ["advice.client_update", "advice.verify_files", GC_FIRST],  # steamstat.us last: the version is only a hint
@@ -2666,7 +2698,7 @@ VERDICT_CASES = {
         [
             PC_EN[0],
             RUN_EN["verdict.pc.explanation_searching"],
-            RUN_EN["advice.steam_online"],
+            "Make sure Steam itself is online and signed in: Dota needs it",
             GC_FIRST_EN,
             PC_ADVICE_EN[0],
             PC_ADVICE_EN[1],
@@ -2724,7 +2756,7 @@ VERDICT_CASES = {
         screen=models.Screen.LAG,
     ),
     "gc-unchecked": VerdictCase(
-        _answer(checks.GC_VERSION_URL, 404),
+        _answer(DOTA2.gc_version_url, 404),
         Side.PC,
         "pc",
         ["advice.gc_unchecked", *PC_ADVICE],  # in place of the GC note: the GC wasn't checked at all
@@ -2738,14 +2770,14 @@ VERDICT_CASES = {
         [*PC_EN, GC_FIRST_EN, *PC_ADVICE_EN, "Relay ping wasn't checked (ICMP is blocked): packet loss unknown"],
     ),
     "relay-list-empty": VerdictCase(
-        _answer(checks.SDR_CONFIG_URL, {"revision": 2, "pops": {}}),
+        _answer(DOTA2.relays_url, {"revision": 2, "pops": {}}),
         Side.PC,
         "pc",
         [GC_FIRST, *PC_ADVICE, "advice.relays_unchecked"],
         [*PC_EN, GC_FIRST_EN, *PC_ADVICE_EN, "Relay ping wasn't checked: packet loss unknown"],
     ),
     "gc-and-relays-unchecked": VerdictCase(
-        _all(_answer(checks.GC_VERSION_URL, 404), _answer(checks.SDR_CONFIG_URL, 503)),
+        _all(_answer(DOTA2.gc_version_url, 404), _answer(DOTA2.relays_url, 503)),
         Side.PC,
         "pc",
         ["advice.gc_unchecked", *PC_ADVICE, "advice.relays_unchecked"],
@@ -2882,7 +2914,7 @@ VERDICT_CASES = {
         ["advice.wifi_try_cable", GC_FIRST, *PC_ADVICE],
         [
             "Valve answers fine; only your router answered unevenly",
-            "Routers answer their own pings last; a GC hang is most often Valve's GC.",
+            "Routers answer their own pings last; a Dota that hangs is most often Valve's GC.",
             WIFI_EN,
             GC_FIRST_EN,
             *PC_ADVICE_EN,
@@ -2895,12 +2927,148 @@ VERDICT_CASES = {
         [GC_FIRST, *PC_ADVICE],  # no Wi-Fi tip: a cable to the provider's own equipment is not the user's Wi-Fi
         [
             "Valve answers fine; only the first hop answered unevenly",
-            "The first hop answered unevenly; a GC hang is most often Valve's GC.",
+            "The first hop answered unevenly; a Dota that hangs is most often Valve's GC.",
             GC_FIRST_EN,
             *PC_ADVICE_EN,
         ],
         headline="headline_first_hop",
         explanation="explanation_first_hop",
+    ),
+    # --- the texts CS2 and Deadlock have of their own (WL-168), a case for each ---
+    "cs2-all-ok": VerdictCase(
+        lambda net: None,
+        Side.PC,
+        "pc",
+        [GC_FIRST, *PC_ADVICE],
+        [
+            PC_EN[0],
+            "Everything answers: a CS2 that can't get on its network is most often Valve's GC.",
+            "Open steamstat.us and find CS2's lines; not green there? It's Valve's GC: just wait",
+            PC_ADVICE_EN[0],
+            "Steam → Counter-Strike 2 → Properties → Installed Files → Verify integrity of game files",
+            "Counter-Strike 2 → Properties → clear the Launch options",
+            "Allow steam.exe and cs2.exe in Windows Firewall",
+            VPN_OFF_EN,
+        ],
+        game=CS2,
+    ),
+    "cs2-connecting": VerdictCase(
+        lambda net: None,
+        Side.PC,
+        "pc",
+        ["advice.steam_online", GC_FIRST, "advice.steam_restart", "advice.verify_files", "advice.firewall_allow",
+         "advice.vpn_off"],
+        [
+            PC_EN[0],
+            "CS2 isn't logged in yet: Valve's GC, or a stuck Steam.",
+            "Make sure Steam itself is online and signed in: CS2 needs it",
+            "Open steamstat.us and find CS2's lines; not green there? It's Valve's GC: just wait",
+            PC_ADVICE_EN[0],
+            "Steam → Counter-Strike 2 → Properties → Installed Files → Verify integrity of game files",
+            "Allow steam.exe and cs2.exe in Windows Firewall",
+            VPN_OFF_EN,
+        ],
+        explanation="explanation_searching",
+        screen=models.Screen.SEARCHING,
+        game=CS2,
+    ),
+    "cs2-high-ping": VerdictCase(
+        _all(_set("relay_extra_ms", 140.0), SILENT_ROUTER),
+        Side.YOU,
+        "high_ping",
+        ["advice.nearest_region", "advice.network_hog", "advice.report_to_isp"],
+        [
+            "Connected, but the ping is high",
+            HIGH_PING_EN,
+            "Lower the ping limit in CS2's settings",
+            "Check that nobody else is loading the network",
+            REPORT_EN,
+        ],
+        params={"ms": "187 ms"},
+        game=CS2,
+    ),
+    "deadlock-all-ok": VerdictCase(
+        lambda net: None,
+        Side.PC,
+        "pc",
+        [GC_FIRST, *PC_ADVICE],
+        [
+            PC_EN[0],
+            "Everything answers: a Deadlock without its network is most often Valve's GC.",
+            "Open steamstat.us and find the lines of Deadlock; not green there? It's Valve's GC: just wait",
+            PC_ADVICE_EN[0],
+            "Steam → Deadlock → Properties → Installed Files → Verify integrity of game files",
+            "Deadlock → Properties → clear the Launch options",
+            "Allow steam.exe and deadlock.exe in Windows Firewall",
+            VPN_OFF_EN,
+        ],
+        game=DEADLOCK,
+    ),
+    "deadlock-not-connected": VerdictCase(
+        lambda net: None,
+        Side.PC,
+        "pc",
+        ["advice.steam_online", GC_FIRST, "advice.steam_restart", "advice.verify_files", "advice.firewall_allow",
+         "advice.vpn_off"],
+        [
+            PC_EN[0],
+            "Deadlock has no network yet: Valve's GC, or a stuck Steam.",
+            "Make sure Steam itself is online and signed in: Deadlock needs it",
+            "Open steamstat.us and find the lines of Deadlock; not green there? It's Valve's GC: just wait",
+            PC_ADVICE_EN[0],
+            "Steam → Deadlock → Properties → Installed Files → Verify integrity of game files",
+            "Allow steam.exe and deadlock.exe in Windows Firewall",
+            VPN_OFF_EN,
+        ],
+        explanation="explanation_searching",
+        screen=models.Screen.SEARCHING,
+        game=DEADLOCK,
+    ),
+    "deadlock-logging-in": VerdictCase(
+        lambda net: None,
+        Side.PC,
+        "pc",
+        [GC_FIRST, "advice.steam_restart", "advice.verify_files", "advice.vpn_off"],
+        [
+            PC_EN[0],
+            "Deadlock waits for the login: most often Valve's side.",
+            "Open steamstat.us and find the lines of Deadlock; not green there? It's Valve's GC: just wait",
+            PC_ADVICE_EN[0],
+            "Steam → Deadlock → Properties → Installed Files → Verify integrity of game files",
+            VPN_OFF_EN,
+        ],
+        explanation="explanation_logging_in",
+        screen=models.Screen.LOGGING_IN,
+        game=DEADLOCK,
+    ),
+    "deadlock-high-ping": VerdictCase(
+        _all(_set("relay_extra_ms", 140.0), SILENT_ROUTER),
+        Side.YOU,
+        "high_ping",
+        ["advice.nearest_region", "advice.network_hog", "advice.report_to_isp"],
+        [
+            "Connected, but the ping is high",
+            HIGH_PING_EN,
+            "Look which region Deadlock picked",
+            "Check that nobody else is loading the network",
+            REPORT_EN,
+        ],
+        params={"ms": "187 ms"},
+        game=DEADLOCK,
+    ),
+    "deadlock-outdated": VerdictCase(
+        _installed(DEADLOCK, 7000),
+        Side.CLIENT,
+        "client_outdated",
+        ["advice.client_update", "advice.verify_files", GC_FIRST],
+        [
+            "Your Deadlock is older than Valve accepts",
+            "The GC lets in only a newer Deadlock: no matches until it's updated.",
+            "Quit Steam completely and start it again: it updates Deadlock by itself",
+            "Steam → Deadlock → Properties → Installed Files → Verify integrity of game files",
+            "Open steamstat.us and find the lines of Deadlock; not green there? It's Valve's GC: just wait",
+        ],
+        game=DEADLOCK,
     ),
 }
 
@@ -2908,13 +3076,13 @@ VERDICT_CASES = {
 def _run(net, case: VerdictCase) -> dict[str, models.CheckResult]:
     """The checks with the case's break, in the current language."""
     case.breaks(net)
-    return checks.run_checks()
+    return checks.run_checks(game=case.game)
 
 
 def _decide(monkeypatch, case: VerdictCase, results: dict[str, models.CheckResult]) -> models.Verdict:
     with monkeypatch.context() as patch:  # only decide() sees the case's platform; the checks run on the real one
         patch.setattr(sys, "platform", case.platform)
-        return verdict.decide(results, case.screen)
+        return verdict.decide(results, case.screen, case.game)
 
 
 def _verdict_texts(made: models.Verdict) -> list[str]:
@@ -2927,11 +3095,11 @@ def test_verdict_cases_cover_every_rule_and_every_piece_of_advice():
     # 11, the GC switching versions (WL-145), an outdated Dota (WL-155), and the router's six (WL-52)
     assert len(rules) == 19
     assert {case.rule for case in VERDICT_CASES.values()} == rules
-    shown = {f"verdict.{case.rule}.{part}" for case in VERDICT_CASES.values() for part in (case.headline, case.explanation)}
+    shown = {case.own(f"verdict.{case.rule}.{part}") for case in VERDICT_CASES.values() for part in (case.headline, case.explanation)}
     assert shown == {key for key in hy if key.startswith("verdict.")}  # the first hop's own wordings too
     assert {case.problem for case in VERDICT_CASES.values()} - {None} == {"lossy", "high_ping", "jittery"}  # each nested
-    given = {key for case in VERDICT_CASES.values() for key in case.advice}
-    assert given | set(NESTED.values()) == {key for key in hy if key.startswith("advice.")}
+    given = {case.own(key) for case in VERDICT_CASES.values() for key in (*case.advice, *NESTED.values())}
+    assert given == {key for key in hy if key.startswith("advice.")}
     assert {key for key in hy if key.startswith(("verdict.", "advice."))} <= RUN_EN.keys()  # test English for all
 
 
@@ -2943,9 +3111,9 @@ def test_every_verdict_text_is_a_msg_with_the_key_of_its_rule(net, monkeypatch, 
     texts = _verdict_texts(made)
     assert [type(text) for text in texts] == [Msg] * len(texts)
     assert made.headline.key == f"verdict.{case.rule}.{case.headline}"
-    assert made.explanation.key == f"verdict.{case.rule}.{case.explanation}"
-    assert made.headline.params == {}
-    assert str(made.headline) == hy[made.headline.key]
+    assert made.explanation.key == case.own(f"verdict.{case.rule}.{case.explanation}")
+    assert case.without_words(made.headline.params) == {}
+    assert str(made.headline) == hy[made.headline.key].format(**case.words)
     explained = made.explanation
     if case.problem:  # the relays' problem, nested whole: a Msg kept with its key and params, never flattened
         assert list(explained.params) == ["problem"]
@@ -2953,17 +3121,18 @@ def test_every_verdict_text_is_a_msg_with_the_key_of_its_rule(net, monkeypatch, 
         assert type(explained) is Msg
         assert explained.key == f"verdict.{case.problem}.explanation"
         assert explained in made.explanation
-    assert explained.params == case.params
+    assert case.without_words(explained.params) == case.params
     for name, value in explained.params.items():  # loss raw for `{loss:.0f}`; times are fmt_ms() text
         assert type(value) is (float if name == "loss" else str), name
-    assert [tip.key for tip in made.advice] == case.advice
+    assert [tip.key for tip in made.advice] == [case.own(key) for key in case.advice]
     for tip in made.advice:
-        for name, phrase in tip.params.items():  # a phrase inside the advice is a Msg, never glued on with `+`
+        phrases = case.without_words(tip.params)
+        for name, phrase in phrases.items():  # a phrase inside the advice is a Msg, never glued on with `+`
             assert type(phrase) is Msg, (tip.key, name)
-            assert (phrase.key, phrase.params) == (NESTED[name], {}), (tip.key, name)
+            assert (phrase.key, case.without_words(phrase.params)) == (case.own(NESTED[name]), {}), (tip.key, name)
             assert phrase in tip
-        if not tip.params:
-            assert str(tip) == hy[tip.key]
+        if not phrases:
+            assert str(tip) == hy[tip.key].format(**case.words)
 
 
 @pytest.mark.parametrize("case", VERDICT_CASES.values(), ids=VERDICT_CASES.keys())
@@ -3254,7 +3423,7 @@ def test_armenian_report_keeps_its_exact_layout(net, monkeypatch):
             for target in ("Cloudflare (1.1.1.1:443)", "Google (8.8.8.8:443)", "Quad9 (9.9.9.9:443)")
         ],
         *[
-            f"[ - ] {hy[f'check.{key}.title']}: {hy['check.skipped_no_internet']}"
+            f"[ - ] {hy[f'check.{key}.title'].format(title='Dota 2')}: {hy['check.skipped_no_internet']}"
             for key in ("dns", "steam_api", "steam_cm", "dota_gc", "relays")
         ],
     ]
@@ -3289,7 +3458,7 @@ WINDOW_HY = {
     "side.isp.chip": "PROVIDER / ROUTE",
     "side.valve.chip": "VALVE-Ի ԿՈՂՄԻՑ",
     "side.pc.chip": "ՑԱՆՑԸ ԿԱՐԳԻՆ Է",
-    "side.client.chip": "ՔՈ DOTA-Ն ՀԻՆ Է",  # new in WL-149, pinned like the old ones
+    "side.client.chip": "ՔՈ ԽԱՂԸ ՀԻՆ Է",  # new in WL-149, pinned like the old ones; "your game" since WL-168
     "side.router.chip": "ՄԻԱՅՆ ROUTER-Ը ԱՆԿԱՆՈՆ Է",  # new in WL-158
     "side.unclear.chip": "VALVE ԿԱՄ PROVIDER",
     "status.ok": "Կարգին է",
@@ -3353,7 +3522,7 @@ def test_chip_and_status_texts_are_one_line_of_words(key):
 
 def test_window_shows_the_same_armenian_words_as_before():
     i18n.set_language("hy")
-    assert {key: t(key) for key in WINDOW_HY} == WINDOW_HY
+    assert {key: t(key, title="Dota 2") for key in WINDOW_HY} == WINDOW_HY
     assert {*CHIP_KEYS, *STATUS_KEYS} <= WINDOW_HY.keys()  # every chip and every row state is pinned
 
 

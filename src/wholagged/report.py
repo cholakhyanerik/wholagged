@@ -12,6 +12,7 @@ import platform
 from datetime import datetime
 
 from . import APP_NAME, __version__
+from .games import DOTA2, Game
 from .i18n import render, t
 from .models import CheckResult, Side, Status, Verdict
 
@@ -34,9 +35,9 @@ def side_label(side: str) -> str:
     return t(key) if key else str(side)
 
 
-def build_report(results: dict[str, CheckResult], verdict: Verdict | None) -> str:
+def build_report(results: dict[str, CheckResult], verdict: Verdict | None, game: Game = DOTA2) -> str:
     lines = [
-        f"{APP_NAME} {__version__} · Dota 2",
+        f"{APP_NAME} {__version__} · {game.name}",
         f"{t('report.time')}: {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z}",
         f"{t('report.system')}: {platform.system()} {platform.release()}",
         "",

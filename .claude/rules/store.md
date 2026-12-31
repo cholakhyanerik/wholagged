@@ -132,8 +132,8 @@ description: "The Microsoft Store: the listing's fields and limits, how a releas
 
 ## Store screenshots (WL-120)
 - `packaging/store/make_screenshots.py` (Windows only) writes `screenshots/<listing language>/<n>-<scenario>.png`:
-  the real `MainWindow` after a FakeNet run (`SCENARIOS`: provider, home network, Valve, all fine), drawn on Qt's
-  offscreen platform. Run it after any visible change to the window or the verdict texts, and commit what it
+  the real `MainWindow` after a FakeNet run (`SCENARIOS`: provider, home network, Valve, all fine; each with its game, so
+  that every game is chosen in one image at least), drawn on Qt's offscreen platform. Run it after any visible change to the window or the verdict texts, and commit what it
   writes; the same code gives the same bytes, so a run without a change leaves git clean.
 - `QT_SCALE_FACTOR=2` gives 2400 × 1720 from the 1200 × 860 window: Partner Center wants 1366 × 768 or larger.
   `QT_QPA_FONTDIR` points at Windows' fonts (offscreen has none), and `gui.style_app()` gives the app's own font

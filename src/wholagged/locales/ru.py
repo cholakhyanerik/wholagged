@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+# The games (`wholagged.games`): {game} is the chosen game's short name ("Dota", "CS2", "Deadlock"), {title} its name in
+# Steam's library ("Dota 2", "Counter-Strike 2", "Deadlock"), {login} its own words while it logs in ("Logging in…",
+# "Connecting to the Counter-Strike network…"). A key that ends in .cs2 or .deadlock is that game's own text; the key
+# without an ending is then Dota 2's (`games.OWN_TEXTS`).
+# The names differ in gender (твоя Dota, твой Deadlock), so no adjective, pronoun or past-tense verb agrees with a
+# param: write "твоя версия {game}".
 MESSAGES: dict[str, str] = {
-    "app.subtitle": "Проверяет соединение с Dota 2: проблема в твоём интернете, у провайдера или на серверах Valve?",
+    "app.subtitle": "Проверяет соединение с {title}: проблема в твоём интернете, у провайдера или на серверах Valve?",
     # The seven checks (`checks.CHECKS`): the row title, and the hint shown before and while the check runs
     # (the window adds "…" after the hint while the check runs).
     "check.gateway.title": "Домашняя сеть (роутер)",
@@ -16,7 +22,7 @@ MESSAGES: dict[str, str] = {
     "check.steam_api.hint": "Получает у Valve список серверов входа",
     "check.steam_cm.title": "Серверы входа Steam",
     "check.steam_cm.hint": "Подключается к ближайшим CM-серверам Steam",
-    "check.dota_gc.title": "Dota 2 Game Coordinator",
+    "check.dota_gc.title": "{title} Game Coordinator",
     "check.dota_gc.hint": "Запрашивает версию GC через Web API",
     "check.relays.title": "Игровая сеть Valve",
     "check.relays.hint": "Пинг, потери пакетов и джиттер до релей-серверов Valve",
@@ -74,26 +80,26 @@ MESSAGES: dict[str, str] = {
     "check.steam_cm.ok": "Серверы входа Steam доступны ({ok}/{total}, медиана {ms})",
     "check.steam_cm.web_ok": "Веб-серверы Steam доступны ({ok}/{total}, медиана {ms})",
     "check.steam_cm.partial": "Доступна только часть серверов ({ok}/{total})",
-    # Dota 2 Game Coordinator. {version} is Valve's version number; in check.dota_gc.updating, {active} is the GC
+    # The game's Game Coordinator. {version} is Valve's version number; in check.dota_gc.updating, {active} is the GC
     # version running now and {deploy} the one Valve is switching to; in check.dota_gc.client_outdated, {local} is the
-    # Dota version installed on this computer and {minimum} the oldest one the GC accepts (all version numbers, not
-    # counts). check.dota_gc.note is the detail line under every GC result. Dota's own messages ("Logging in…",
+    # game's version installed on this computer and {minimum} the oldest one the GC accepts (all version numbers, not
+    # counts). check.dota_gc.note is the detail line under every GC result. The games' own messages ("Logging in…",
     # "Reconnect") stay in English.
     "check.dota_gc.note": (
         "Проверка косвенная, через Web API Valve: даже если GC здесь отвечает, при перегрузке или перезапуске "
-        "Dota может зависать на «Logging in…». Чтобы знать наверняка, загляни на steamstat.us"
+        "{game} может зависать на «{login}». Чтобы знать наверняка, загляни на steamstat.us"
     ),
-    "check.dota_gc.down": "Dota GC не отвечает ({error})",
+    "check.dota_gc.down": "{game} GC не отвечает ({error})",
     "check.dota_gc.unknown": "Не удалось проверить ({error})",
     "check.dota_gc.bad_answer": "Ответ не такой, как ожидалось, поэтому оценить не получается",
-    "check.dota_gc.ok": "Dota GC отвечает ({ms})",
-    "check.dota_gc.ok_version": "Dota GC отвечает ({ms}, версия {version})",
+    "check.dota_gc.ok": "{game} GC отвечает ({ms})",
+    "check.dota_gc.ok_version": "{game} GC отвечает ({ms}, версия {version})",
     "check.dota_gc.updating": (
         "Valve переводит GC на другую версию ({active} → {deploy}, {ms}): пока переход не закончится, "
         "вход может зависать"
     ),
     "check.dota_gc.client_outdated": (
-        "Dota на этом компьютере (версия {local}) устарела: GC принимает версии от {minimum}, поэтому вход "
+        "Версия {game} на этом компьютере ({local}) устарела: GC принимает версии от {minimum}, поэтому вход "
         "не пройдёт, пока Steam не обновит игру"
     ),
     # Valve's game network (relays). {pop} is a relay site's name from Valve ("Frankfurt"); {loss} is a
@@ -139,7 +145,7 @@ MESSAGES: dict[str, str] = {
     ),
     "verdict.dns.headline": "Проблема в DNS",
     "verdict.dns.explanation": (
-        "Интернет работает, но адреса Steam не определяются, поэтому Dota не может найти серверы Valve."
+        "Интернет работает, но адреса Steam не определяются, поэтому {game} не может найти серверы Valve."
     ),
     "verdict.dns.explanation_local": (
         "Интернет работает, но твой DNS выдаёт для серверов Steam локальный адрес вместо настоящего, поэтому Steam не "
@@ -154,7 +160,7 @@ MESSAGES: dict[str, str] = {
     "verdict.valve.headline": "Проблема, скорее всего, на стороне Valve",
     "verdict.valve.explanation": (
         "Твоё соединение доходит до серверов Valve, но Valve возвращает ошибку "
-        "или Dota GC не отвечает. С твоей стороны исправлять нечего."
+        "или {game} GC не отвечает. С твоей стороны исправлять нечего."
     ),
     "verdict.unreachable.headline": "Серверы Valve для тебя недоступны",
     "verdict.unreachable.explanation": (
@@ -209,21 +215,27 @@ MESSAGES: dict[str, str] = {
         "начинается дальше, на маршруте провайдера к Valve. Единственное исключение — канал, забитый из дома: "
         "загрузки, обновления или стримы на других устройствах."
     ),
-    # No network rule above matched, but Valve is switching the GC to another version (`gc_updating`). Dota's own
-    # messages ("Searching…", "Connecting…", "Logging in…", "Reconnect") are quoted in English in every language.
-    "verdict.gc_updating.headline": "Valve прямо сейчас обновляет Dota Game Coordinator",
+    # No network rule above matched, but Valve is switching the GC to another version (`gc_updating`). The games'
+    # own messages ("Searching…", "Connecting…", "Logging in…", "Reconnect") are quoted in English in every language.
+    "verdict.gc_updating.headline": "Valve прямо сейчас обновляет {game} Game Coordinator",
     "verdict.gc_updating.explanation": (
         "Steam отвечает, но Valve переводит GC на другую версию. Пока он перезапускается, "
-        "Dota может зависать на «Logging in…», а в матче может появиться кнопка «Reconnect»; "
+        "{game} может зависать на «{login}», а в матче может появиться кнопка «Reconnect»; "
         "обычно это проходит само за несколько минут."
     ),
-    # No network rule above matched, but the Dota installed on this computer is older than the GC accepts
-    # (`client_outdated`). It never says the network is fine: the router may warn, the relays may be unmeasured.
-    "verdict.client_outdated.headline": "Твоя Dota слишком старая для серверов Valve",
+    # No network rule above matched, but the game installed on this computer is older than the GC accepts
+    # (`client_outdated`). It never says the network is fine: the router may warn, the relays may be unmeasured. Valve
+    # doesn't publish CS2's oldest accepted version, so CS2 has no text of its own here.
+    "verdict.client_outdated.headline": "Твоя версия {game} слишком старая для серверов Valve",
     "verdict.client_outdated.explanation": (
         "Steam и серверы Valve отвечают, но Game Coordinator пускает только более новую версию Dota, чем та, "
         "что установлена на этом компьютере. Вход он отклоняет, поэтому Dota зависает на «Logging in…», пока игра "
         "не обновится. Обычно так бывает сразу после патча."
+    ),
+    "verdict.client_outdated.explanation.deadlock": (
+        "Steam и серверы Valve отвечают, но Game Coordinator пускает только более новую версию {game}, чем та, "
+        "что установлена на этом компьютере. Пока игра не обновится, поиск матча не начнётся, а в меню будет "
+        "написано «Update Available». Обычно так бывает сразу после патча."
     ),
     # Everything answers. A GC hang is then most often Valve's GC (overloaded or restarting), which looks fine
     # from outside, so these texts never blame the computer alone.
@@ -234,7 +246,21 @@ MESSAGES: dict[str, str] = {
         "или перезапускается, особенно после патча, а снаружи всё выглядит нормально. Если на steamstat.us "
         "GC горит зелёным, а проблема не уходит, она, скорее всего, на твоём компьютере или в клиенте Steam."
     ),
-    # The same verdict when the player said what Dota shows (the window's optional choice, `models.Screen`): only the
+    "verdict.pc.explanation.cs2": (
+        "Интернет, DNS, Steam и игровая сеть Valve отвечают. Если {game} всё ещё пишет «Connecting to the "
+        "Counter-Strike network…», чаще всего дело в Game Coordinator (GC) у Valve — сервере, на котором работает "
+        "эта сеть: он перегружен или перезапускается, особенно после патча, а снаружи всё выглядит нормально. "
+        "Если на steamstat.us GC горит зелёным, а проблема не уходит, она, скорее всего, на твоём компьютере или "
+        "в клиенте Steam."
+    ),
+    "verdict.pc.explanation.deadlock": (
+        "Интернет, DNS, Steam и игровая сеть Valve отвечают. Если {game} всё ещё не подключается к своей сети "
+        "(«Network Not Connected» или «Logging in…»), чаще всего дело в Game Coordinator (GC) у Valve — сервере, "
+        "на котором работает эта сеть: он перегружен или перезапускается, особенно после патча, а снаружи всё "
+        "выглядит нормально. Если на steamstat.us GC горит зелёным, а проблема не уходит, она, скорее всего, на "
+        "твоём компьютере или в клиенте Steam."
+    ),
+    # The same verdict when the player said what the game shows (the window's optional choice, `models.Screen`): only the
     # explanation differs, as the checks found the network fine either way. They never promise that the GC is at
     # fault: from outside it can't be seen.
     "verdict.pc.explanation_searching": (
@@ -243,12 +269,31 @@ MESSAGES: dict[str, str] = {
         "или перезапускается, особенно после патча), а снаружи всё выглядит нормально; на втором месте — клиент "
         "Steam на этом компьютере, который завис или не в сети."
     ),
+    "verdict.pc.explanation_searching.cs2": (
+        "Интернет, DNS и серверы Steam отвечают. «Connecting to the Counter-Strike network…» означает, что {game} "
+        "пока не может войти в Game Coordinator (GC) у Valve, к которому подключается через Steam. Чаще всего дело "
+        "в самом GC (он перегружен или перезапускается, особенно после патча), а снаружи всё выглядит нормально; "
+        "на втором месте — клиент Steam на этом компьютере, который завис или не в сети."
+    ),
+    "verdict.pc.explanation_searching.deadlock": (
+        "Интернет, DNS и серверы Steam отвечают. «Network Not Connected» означает, что у {game} нет связи с "
+        "Game Coordinator (GC), к которому игра подключается через Steam. Чаще всего дело в самом GC у Valve (он "
+        "перегружен или перезапускается, особенно после патча), а снаружи всё выглядит нормально; на втором "
+        "месте — клиент Steam на этом компьютере, который завис или не в сети."
+    ),
     "verdict.pc.explanation_logging_in": (
         "Интернет, DNS и серверы Steam отвечают. «Connected…; logging in…» означает, что Dota подключилась к "
         "Game Coordinator и ждёт, пока он примет вход. Чаще всего это ожидание на стороне Valve: GC, который "
         "перегружен или перезапускается, отклоняет вход, особенно после патча, а снаружи всё выглядит нормально. "
         "Если на steamstat.us GC горит зелёным, а проблема не уходит, дело, скорее всего, в клиенте Steam или в "
         "устаревшей Dota на этом компьютере."
+    ),
+    "verdict.pc.explanation_logging_in.deadlock": (
+        "Интернет, DNS и серверы Steam отвечают. «Logging in…» означает, что {game} ждёт, пока Game Coordinator "
+        "(GC) примет вход. Чаще всего это ожидание на стороне Valve: GC, который перегружен или перезапускается, "
+        "отклоняет вход, особенно после патча, а снаружи всё выглядит нормально. Если на steamstat.us GC горит "
+        "зелёным, а проблема не уходит, дело, скорее всего, в клиенте Steam или в устаревшей версии {game} на "
+        "этом компьютере."
     ),
     "verdict.pc.explanation_lag": (
         "Интернет, DNS, Steam и игровая сеть Valve ответили нормально, а пинг, потери пакетов и джиттер до "
@@ -268,15 +313,15 @@ MESSAGES: dict[str, str] = {
     "verdict.router_uneven.explanation": (
         "Интернет, DNS, Steam и игровая сеть Valve отвечают без проблем. Нестабильно отвечал только сам "
         "роутер: многие роутеры отвечают на пинг в последнюю очередь, так что само по себе это может ничего "
-        "не значить. Если игра время от времени лагает, сначала подозревай Wi-Fi; а если Dota висит на "
-        "Game Coordinator, чаще всего виноват GC у Valve (загляни на steamstat.us), иначе — твой компьютер "
+        "не значить. Если игра время от времени лагает, сначала подозревай Wi-Fi; а если {game} зависает "
+        "при подключении, чаще всего виноват Game Coordinator у Valve (загляни на steamstat.us), иначе — твой компьютер "
         "или клиент Steam."
     ),
     "verdict.router_uneven.explanation_first_hop": (
         "Интернет, DNS, Steam и игровая сеть Valve отвечают без проблем. Нестабильно отвечал только сам "
         "первый узел (оборудование провайдера или VPN): такое оборудование часто отвечает на пинг в последнюю "
-        "очередь, так что само по себе это не проблема. Если Dota всё ещё висит на Game Coordinator, "
-        "чаще всего виноват GC у Valve (загляни на steamstat.us), иначе — твой компьютер или клиент Steam."
+        "очередь, так что само по себе это не проблема. Если {game} всё ещё зависает при подключении, "
+        "чаще всего виноват Game Coordinator у Valve (загляни на steamstat.us), иначе — твой компьютер или клиент Steam."
     ),
     # Advice: things the user can do now, without a final full stop. One key per piece of advice, shared by the
     # verdicts that give it. Phrases used inside other advice: {steamstat}, {hotspot} and {report_to_isp} are the
@@ -289,6 +334,8 @@ MESSAGES: dict[str, str] = {
         "Если так всё работает, проблема у домашнего провайдера"
     ),
     "advice.steamstat": "Открой steamstat.us и посмотри на строку Dota 2 Game Coordinator",
+    "advice.steamstat.cs2": "Открой steamstat.us и посмотри на строки про {game}",
+    "advice.steamstat.deadlock": "Открой steamstat.us и посмотри на строки про {game}",
     "advice.report_to_isp": (
         "Нажми «Копировать отчёт» и отправь его в поддержку провайдера: это факты, а не жалоба"
     ),
@@ -321,11 +368,12 @@ MESSAGES: dict[str, str] = {
     "advice.steamstat_wait": "{steamstat}; если и там горит красным, просто подожди",
     "advice.valve_recovers": "Обычно Valve всё чинит за несколько минут, иногда — за час",
     "advice.after_patch": "В первый час после патча такое бывает часто",
-    "advice.gc_update_wait": "Подожди 10–15 минут и перезапусти Dota; если ты в матче, нажми «Reconnect»",
+    "advice.gc_update_wait": "Подожди 10–15 минут и перезапусти {game}; если ты в матче, нажми «Reconnect»",
     "advice.steamstat_all_red": "{steamstat}; если там всё красное, проблема у Valve",
     "advice.if_green_hotspot": "Если там всё зелёное → {hotspot}",
     "advice.vpn_firewall_off": "Отключи VPN и временно — файрвол антивируса",
-    "advice.firewall_allow": "Разреши steam.exe и dota2.exe в брандмауэре Windows",
+    # {process} is the game's program: dota2.exe, cs2.exe or deadlock.exe.
+    "advice.firewall_allow": "Разреши steam.exe и {process} в брандмауэре Windows",
     "advice.vpn_proxy_off": "Отключи VPN / прокси",
     "advice.gaming_vpn": "Игровой VPN (сервис для снижения пинга) иногда помогает обойти плохой маршрут",
     "advice.use_cable": "Подключись по кабелю вместо Wi-Fi",
@@ -343,17 +391,27 @@ MESSAGES: dict[str, str] = {
     "advice.nearest_region": (
         "В поиске матча Dota выбери ближайший регион (список релей-серверов смотри в строке «Игровая сеть Valve»)"
     ),
+    # CS2 has no list of regions, only that setting (its name in the game's menu, in English). Deadlock has neither: it
+    # picks the region by itself and shows it in a corner of the main menu.
+    "advice.nearest_region.cs2": (
+        "Уменьши «Max Acceptable Matchmaking Ping» в настройках {game} (раздел Game), чтобы матчи искались на более "
+        "близких серверах (список релей-серверов смотри в строке «Игровая сеть Valve»)"
+    ),
+    "advice.nearest_region.deadlock": (
+        "Посмотри на регион в главном меню {game}: игра выбирает его сама. Если он не ближайший (список "
+        "релей-серверов смотри в строке «Игровая сеть Valve»), отключи VPN и перезапусти игру"
+    ),
     "advice.network_hog": "Проверь, не забивает ли кто-то ещё канал",
     "advice.steam_restart": "Полностью закрой Steam (Steam → Выход) и запусти его снова",
     "advice.client_update": (
-        "Полностью закрой Steam (Steam → Выход) и запусти его снова: он сам обновит Dota. Дождись конца "
+        "Полностью закрой Steam (Steam → Выход) и запусти его снова: он сам обновит {game}. Дождись конца "
         "обновления и только потом запускай игру"
     ),
-    "advice.verify_files": "Dota 2 → Свойства → Установленные файлы → Проверить целостность файлов игры",
-    "advice.clear_launch_options": "Dota 2 → Свойства → очисти «Параметры запуска»",
+    "advice.verify_files": "{title} → Свойства → Установленные файлы → Проверить целостность файлов игры",
+    "advice.clear_launch_options": "{title} → Свойства → очисти «Параметры запуска»",
     "advice.vpn_off": "Отключи VPN, если он включён",
     "advice.steam_online": (
-        "Убедись, что сам Steam в сети и ты вошёл в аккаунт: Dota связывается с Game Coordinator через него"
+        "Убедись, что сам Steam в сети и ты вошёл в аккаунт: {game} связывается с Game Coordinator через него"
     ),
     "advice.run_during_lag": (
         "Запусти проверку снова прямо во время лага (сверни игру через Alt+Tab): короткий всплеск может "
@@ -370,7 +428,7 @@ MESSAGES: dict[str, str] = {
     "side.isp": "Маршрут провайдера, VPN или файрвол",
     "side.valve": "Серверы Valve",
     "side.pc": "GC у Valve или твой компьютер, а не сеть (смотри советы)",
-    "side.client": "Твоя Dota: версия слишком старая для серверов Valve (смотри советы)",
+    "side.client": "Твоя игра: версия слишком старая для серверов Valve (смотри советы)",
     "side.router": (
         "Нестабильно отвечал только первый узел, обычно твой роутер; за ним проблем не обнаружено (смотри советы)"
     ),
@@ -380,7 +438,7 @@ MESSAGES: dict[str, str] = {
     "side.isp.chip": "ПРОВАЙДЕР / МАРШРУТ",
     "side.valve.chip": "НА СТОРОНЕ VALVE",
     "side.pc.chip": "СЕТЬ В ПОРЯДКЕ",
-    "side.client.chip": "ТВОЯ DOTA УСТАРЕЛА",
+    "side.client.chip": "ТВОЯ ИГРА УСТАРЕЛА",
     "side.router.chip": "ТОЛЬКО РОУТЕР НЕСТАБИЛЕН",
     "side.unclear.chip": "VALVE ИЛИ ПРОВАЙДЕР",
     # The window: a check row's state (`models.Status`, and status.running while the check runs).
@@ -391,7 +449,7 @@ MESSAGES: dict[str, str] = {
     "status.running": "Проверка…",
     # The window's buttons and the line next to the main button (gui.duration before a run, gui.ready after it).
     # The code adds the ▸ / ▾ after gui.details and the ✓ after gui.copied; steamstat.us is a name and has no key.
-    # gui.outage_reports opens other players' outage reports for Dota 2 (isdown.app).
+    # gui.outage_reports opens other players' outage reports for the chosen game (isdown.app).
     "gui.run": "Начать проверку",
     "gui.run_again": "Проверить снова",
     "gui.running": "Проверка…",
@@ -401,14 +459,17 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Копировать отчёт",
     "gui.copied": "Скопировано",
     "gui.outage_reports": "Жалобы игроков",
-    # The optional question above the main button: what Dota shows (`models.Screen`; gui.screen.none = no answer).
+    # The optional question above the main button: what the game shows (`models.Screen`; gui.screen.none = no answer).
     # gui.screen.title is the small label left of the dropdown button, which shows the chosen option. It is for this
-    # window only: nothing is saved or sent. Dota's own messages are quoted in English in every language, so
-    # gui.screen.searching and .logging_in are the same string in hy, ru and en.
-    "gui.screen.title": "Что показывает Dota?",
+    # window only: nothing is saved or sent. The games' own messages are quoted in English in every language, so
+    # gui.screen.searching and .logging_in (each game's own too) are the same string in hy, ru and en.
+    "gui.screen.title": "Что показывает {game}?",
     "gui.screen.none": "Не знаю",
     "gui.screen.searching": '"Searching…" / "Connecting…"',
     "gui.screen.logging_in": '"Connected…; logging in…"',
+    "gui.screen.searching.cs2": '"Connecting to the Counter-Strike network…"',
+    "gui.screen.searching.deadlock": '"Network Not Connected"',
+    "gui.screen.logging_in.deadlock": '"Connecting to Network" / "Logging in…"',
     "gui.screen.lag": "Лаг в матче",
     # The window's cards: their titles, the short labels under the nodes of the "where the problem is" diagram
     # (gui.zone.*) and the captions of the small metric tiles (gui.metric.*). gui.verdict_placeholder fills the
@@ -433,7 +494,7 @@ MESSAGES: dict[str, str] = {
     "report.verdict": "ВЫВОД",
     "report.side": "На чьей стороне",
     "report.advice": "Что делать",
-    # --cli: shown after "wholagged <version> · Dota 2 — " while the checks run.
+    # --cli: shown after "wholagged <version> · <the game> — " while the checks run.
     "cli.checking": "проверяю...",
     # --lang and --cli mistakes; the app then exits. They go to stderr, or into a message box when the program has
     # no console. cli.lang_invalid is in the computer's language, since the chosen one is the mistake; {value} is
@@ -444,6 +505,8 @@ MESSAGES: dict[str, str] = {
     # A wrong --screen (WL-157) is reported in the chosen language, which is already set; {value} is what was typed
     # (empty when missing), {screens} is "searching, logging-in, lag": the names are typed as they are, in any language.
     "cli.screen_invalid": "--screen: неизвестное значение «{value}». Выбери один из вариантов: {screens}",
+    # The same for a wrong --game; {games} is "dota2, cs2, deadlock".
+    "cli.game_invalid": "--game: неизвестная игра «{value}». Выбери один из вариантов: {games}",
     # Short error words, lowercase, shown in brackets after what failed.
     "error.timeout": "тайм-аут",
     "error.refused": "соединение отклонено",

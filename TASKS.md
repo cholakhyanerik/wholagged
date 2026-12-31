@@ -36,23 +36,6 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-168 · CS2 and Deadlock next to Dota 2
-`P1` · games, window, terminal · depends on: — · replaces WL-60, WL-61, WL-62, WL-63
-
-**Goal.** A player of any of the three games picks theirs and gets a check, a verdict and advice about that game.
-
-**To do**
-- [ ] a `Game` record (name, appid 570 / 730 / 1422450, relay list and GC addresses); Dota 2 stays the default
-- [ ] the relay list of the chosen game (`GetSDRConfig?appid=…`); the GC check, the installed-version hint and "What does
-      Dota show?" are SKIP or hidden for a game without a public GC endpoint, and blame nobody
-- [ ] a game selector in the window where the `DOTA 2` pill is now, and `--game dota2|cs2|deadlock` in the terminal
-- [ ] verdict and advice texts per game in three languages: game files, process names, launch options, regions
-- [ ] the report says which game was checked, with the old layout kept
-
-**Done when**
-- [ ] scenarios for each game pass offline; one live run per game gives sensible relays
-- [ ] the READMEs, the Store listing (description, features, screenshots) and the privacy policy name the three games
-
 ### WL-169 · macOS and Linux as good as Windows
 `P1` · platforms · depends on: — · replaces WL-40, WL-41, WL-42, WL-43, WL-107
 
@@ -63,7 +46,7 @@ _Nothing in progress._
       output; the command stays as the fallback where the OS refuses (Linux `net.ipv4.ping_group_range`)
 - [ ] unit tests for the echo packet: build, checksum, parse, replies of someone else's ping
 - [ ] firewall, DNS-flush, hosts-file, adapter and process-name advice in macOS and Linux variants, chosen from `sys.platform` (the
-      Store screenshots pin it to `win32`, `make_screenshots._run()`)
+      Store screenshots pin it to `win32`, `make_screenshots._run()`); the game's process is `Game.process`, a Windows name
 - [ ] macOS: the language from the system settings (`AppleLanguages`) when no `LANG` names one (an app started from Finder)
 
 **Done when**
@@ -97,8 +80,8 @@ to list them all.
 **Goal.** Everything a player expects from a finished program is there, and nothing in the window can get stuck.
 
 **To do**
-- [ ] the window remembers the chosen language (`QSettings`; `--lang` wins), and the privacy policy says it is stored on
-      the computer only (three languages, new date, site deployed)
+- [ ] the window remembers the chosen language and game (`QSettings`; `--lang` and `--game` win), and the privacy policy says
+      they are stored on the computer only (three languages, new date, site deployed)
 - [ ] keyboard: Enter starts or restarts the check, Ctrl+Shift+C copies the report, both named in tooltips; accessible names
       for the check rows and the number tiles
 - [ ] elapsed seconds while checking; "Save report" to a text file
@@ -148,7 +131,7 @@ to list them all.
 - [ ] `claude-tooling.md` is updated, and "Not seen live yet" in `antigravity.md` names only what is still unseen
 
 ### WL-174 · The 1.0 release
-`P1` · Store, docs · depends on: WL-168, WL-169 (the other epics if they are done by then) · replaces WL-94, WL-122, WL-143
+`P1` · Store, docs · depends on: WL-169 (the other epics if they are done by then) · replaces WL-94, WL-122, WL-143
 
 **Goal.** wholagged 1.0 is on the Microsoft Store and PyPI, looks finished, and is ready for other people's contributions.
 

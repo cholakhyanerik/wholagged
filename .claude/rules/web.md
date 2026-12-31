@@ -40,6 +40,9 @@ description: "The website on Cloudflare: hosting, deploy, security headers, page
 - Update (`update-deps`; the SessionStart hook reports a newer Wrangler): in `web/`,
   `npm install --save-dev --save-exact --ignore-scripts wrangler@<version>`, then `npm audit` and
   `npm audit signatures`.
+- `overrides` in `package.json` holds a fixed release of something Wrangler brings with a known vulnerability, pinned
+  exactly: `ws` 8.23.4 since 2026-12-31 (Wrangler 4.177.0's miniflare pins 8.23.1). When a Wrangler update brings that
+  version or a newer one by itself, drop the entry. Never `npm audit fix --force`: it goes back to Wrangler 3.
 - Wrangler's warning about a missing `billing:write` OAuth scope is harmless for a deploy.
 
 ## Pages
@@ -63,10 +66,10 @@ description: "The website on Cloudflare: hosting, deploy, security headers, page
   listing language from the browser, and its website has no Armenian (it showed English for `hl=hy-am`).
 
 ## The privacy policy must stay true
-- It names every host the app contacts (the constants in `checks.py`, the URLs in `gui.py`), what the report
+- It names every host the app contacts (the constants in `checks.py`, the addresses in `games.py`, the URLs in `gui.py`), what the report
   holds (`report.py`) and that nothing is stored or sent. A task that adds a network target, stores
-  something, reads a new kind of file or setting (the Steam files for the Dota version, WL-155; the language
+  something, reads a new kind of file or setting (the Steam files for the game's version, WL-155; the language
   settings), adds an update check or sends any data updates the policy in all three languages, with a new
   date, in the same task and before the release.
 - `test_the_privacy_policy_names_every_host_the_app_contacts` reads the hosts from the code (`checks.py`
-  constants, `gui.py`'s `*_URL` lines) and fails until each page names a new one.
+  constants, every `*_url` of each `Game`, `gui.py`'s `*_URL` lines) and fails until each page names a new one.

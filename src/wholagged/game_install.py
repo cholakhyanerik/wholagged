@@ -1,15 +1,15 @@
-"""The installed Dota 2 client's version, read from Steam's files on this computer.
+"""The installed game's version, read from Steam's files on this computer.
 
-After a Dota patch the Game Coordinator refuses a client older than Valve's `min_allowed_version`, and Dota then
-hangs on "Logging in"; restarting Steam so it updates Dota fixes it. `client_version()` gives the local version so
+After a patch the Game Coordinator refuses a client older than Valve's `min_allowed_version`, and Dota, for one, then
+hangs on "Logging in"; restarting Steam so it updates the game fixes it. `client_version()` gives the local version so
 the GC check can compare. It only reads files and never raises.
 
 1. Steam's folder (`steam_roots()`): on Windows `HKCU\\Software\\Valve\\Steam` → `SteamPath`, then Program Files; on
    Linux `~/.steam/steam`, `$XDG_DATA_HOME/Steam`, Flatpak's and Snap's; on macOS `~/Library/Application Support/Steam`.
-2. Its libraries (`steamapps/libraryfolders.vdf`, Valve's KeyValues text). When any lists app 570, only those are
-   searched, so a stale copy elsewhere can't answer; else every library and Steam's own folder.
-3. `steamapps/appmanifest_570.acf` in a library gives Dota's folder name (`installdir`).
-4. `steamapps/common/<installdir>/game/dota/steam.inf` gives `ClientVersion=<number>`.
+2. Its libraries (`steamapps/libraryfolders.vdf`, Valve's KeyValues text). When any lists the game's app id, only those
+   are searched, so a stale copy elsewhere can't answer; else every library and Steam's own folder.
+3. `steamapps/appmanifest_<app id>.acf` in a library gives the game's folder name (`installdir`).
+4. `steamapps/common/<installdir>/game/<version_folder>/steam.inf` gives `ClientVersion=<number>`.
 
 What it opens (`_local_path()`, `_read()`): only absolute paths that aren't spelled as a network path (`\\\\host`,
 `//host`, `\\??\\UNC`, `/net/`); on Windows only on a local volume, so a mapped network drive is never touched; only
@@ -28,9 +28,10 @@ import sys
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
-DOTA_APP_ID = "570"
+from .games import DOTA2, Game
+
 LIBRARIES_MAX_BYTES = 256_000  # libraryfolders.vdf: about 25 bytes per installed app
-MANIFEST_MAX_BYTES = 256_000  # appmanifest_570.acf: about 2 kB
+MANIFEST_MAX_BYTES = 256_000  # appmanifest_<app id>.acf: about 2 kB
 INF_MAX_BYTES = 16_000  # steam.inf: about 220 bytes
 MAX_LIBRARIES = 64  # Steam's own folder keeps the last place
 MAX_DEPTH = 8  # libraryfolders.vdf nests 3 deep, a manifest 2
@@ -164,9 +165,9 @@ def _key(path: str) -> str:
     return os.path.normcase(os.path.normpath(path))
 
 
-def _libraries(steam: Path, mounts: tuple[str, ...] | None, seen: set[str]) -> list[Path]:
-    """The libraries to search, none of them in `seen` (which it extends): the ones that list Dota, else every other
-    one and Steam's own folder."""
+def _libraries(steam: Path, mounts: tuple[str, ...] | None, seen: set[str], app_id: str) -> list[Path]:
+    """The libraries to search, none of them in `seen` (which it extends): the ones that list the game, else every
+    other one and Steam's own folder."""
     text = _read(steam / "steamapps" / "libraryfolders.vdf", LIBRARIES_MAX_BYTES)
     try:
         folders = parse_keyvalues(text).get("libraryfolders") if text is not None else None
@@ -183,9 +184,9 @@ def _libraries(steam: Path, mounts: tuple[str, ...] | None, seen: set[str]) -> l
             others.append(entry)
         elif isinstance(entry, dict) and isinstance(path := entry.get("path"), str):
             apps = entry.get("apps")  # a 2021 entry may have no list yet
-            (listed if isinstance(apps, dict) and DOTA_APP_ID in apps else others).append(path)
-    # Decided on the whole list: when Steam lists Dota only in libraries it may not open (a mapped drive), no answer
-    # beats a leftover copy elsewhere.
+            (listed if isinstance(apps, dict) and app_id in apps else others).append(path)
+    # Decided on the whole list: when Steam lists the game only in libraries it may not open (a mapped drive), no
+    # answer beats a leftover copy elsewhere.
     found: list[Path] = []
     for path in listed or [*others, str(steam)]:
         if _local_path(path, mounts) and (name := _key(path)) not in seen:
@@ -213,8 +214,8 @@ def parse_steam_inf(text: str) -> int | None:
     return None
 
 
-def _version_in(library: Path) -> int | None:
-    manifest = _read(library / "steamapps" / f"appmanifest_{DOTA_APP_ID}.acf", MANIFEST_MAX_BYTES)
+def _version_in(library: Path, game: Game) -> int | None:
+    manifest = _read(library / "steamapps" / f"appmanifest_{game.app_id}.acf", MANIFEST_MAX_BYTES)
     if manifest is None:
         return None
     try:
@@ -224,7 +225,8 @@ def _version_in(library: Path) -> int | None:
     folder = state.get("installdir") if isinstance(state, dict) else None
     if not _plain_name(folder):
         return None
-    inf = _read(library / "steamapps" / "common" / str(folder) / "game" / "dota" / "steam.inf", INF_MAX_BYTES)
+    game_folder = library / "steamapps" / "common" / str(folder) / "game" / str(game.version_folder)
+    inf = _read(game_folder / "steam.inf", INF_MAX_BYTES)
     return parse_steam_inf(inf) if inf is not None else None
 
 
@@ -268,10 +270,13 @@ def steam_roots(platform: str = sys.platform, home: Path | None = None,
     ]
 
 
-def client_version(roots: Iterable[Path] | None = None) -> int | None:
-    """The installed Dota 2 client's `ClientVersion`, from the first Steam folder and library that has one, or None.
+def client_version(game: Game = DOTA2, roots: Iterable[Path] | None = None) -> int | None:
+    """The installed game's `ClientVersion`, from the first Steam folder and library that has one, or None.
     Reads a few small files; sends nothing and never raises. Each folder is looked at once, even when two roots are
-    the same folder (`~/.steam/steam` links to `~/.local/share/Steam`)."""
+    the same folder (`~/.steam/steam` links to `~/.local/share/Steam`). A game without a `version_folder` is None
+    before any file is touched."""
+    if game.version_folder is None:
+        return None
     try:
         mounts = _local_mounts()
         seen_roots: set[str] = set()
@@ -281,8 +286,8 @@ def client_version(roots: Iterable[Path] | None = None) -> int | None:
             if not _local_path(text, mounts) or (name := _key(text)) in seen_roots:
                 continue
             seen_roots.add(name)
-            for library in _libraries(Path(text), mounts, seen_libraries):
-                if (version := _version_in(library)) is not None:
+            for library in _libraries(Path(text), mounts, seen_libraries, str(game.app_id)):
+                if (version := _version_in(library, game)) is not None:
                     return version
     except Exception:  # noqa: BLE001 - an odd file or platform must never stop the checks
         return None

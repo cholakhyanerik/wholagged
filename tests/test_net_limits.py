@@ -16,6 +16,7 @@ import pytest
 
 from wholagged import checks
 from wholagged.checks import Context, HttpFailure
+from wholagged.games import DOTA2
 from wholagged.i18n import Msg
 from wholagged.models import Side, Status
 from wholagged.report import build_report
@@ -381,7 +382,7 @@ def _run(net):
 
 def test_a_healthy_run_gives_every_step_its_full_time(net):
     _run(net)
-    assert {net.timeouts[url] for url in (checks.CM_LIST_URL, checks.GC_VERSION_URL, checks.SDR_CONFIG_URL)} == {
+    assert {net.timeouts[url] for url in (checks.CM_LIST_URL, DOTA2.gc_version_url, DOTA2.relays_url)} == {
         checks.HTTP_TIMEOUT_S}
     assert net.lookup_limits == {checks.DNS_DEADLINE_S}
 
@@ -402,16 +403,16 @@ def test_after_a_step_ran_out_of_time_the_later_ones_wait_less(net, stall, reque
     stall(net)
     _, verdict = _run(net)
     assert verdict.headline.key == f"verdict.{rule}.headline"
-    assert net.timeouts[checks.CM_LIST_URL] == net.timeouts[checks.GC_VERSION_URL] == requests
-    assert net.timeouts[checks.SDR_CONFIG_URL] == checks.HURRIED_DEADLINE_S
+    assert net.timeouts[checks.CM_LIST_URL] == net.timeouts[DOTA2.gc_version_url] == requests
+    assert net.timeouts[DOTA2.relays_url] == checks.HURRIED_DEADLINE_S
     assert net.lookup_limits == {lookups}
     # The installed version's read may use up its own deadline first: the hint never outlasts the check's own request.
-    assert net.timeouts[checks.GC_CLIENT_URL] + checks.CLIENT_READ_DEADLINE_S <= requests
+    assert net.timeouts[DOTA2.gc_client_url] + checks.CLIENT_READ_DEADLINE_S <= requests
 
 
 def test_a_silent_gc_never_hides_a_lossy_line(net):
     # An overloaded GC on a slow line: with a shorter wait the relay list would be missing, and the verdict "all fine".
-    net.slow_http = {checks.GC_VERSION_URL: 60, checks.SDR_CONFIG_URL: 4.0}
+    net.slow_http = {DOTA2.gc_version_url: 60, DOTA2.relays_url: 4.0}
     net.loss_every = 4
     results, verdict = _run(net)
     assert results["dota_gc"].status == Status.SKIP
@@ -420,8 +421,8 @@ def test_a_silent_gc_never_hides_a_lossy_line(net):
 
 
 def test_a_silent_steam_api_never_hides_a_gc_that_is_down(net):
-    net.slow_http = {checks.CM_LIST_URL: 60, checks.GC_VERSION_URL: 4.0}
-    net.http[checks.GC_VERSION_URL] = 503
+    net.slow_http = {checks.CM_LIST_URL: 60, DOTA2.gc_version_url: 4.0}
+    net.http[DOTA2.gc_version_url] = 503
     results, verdict = _run(net)
     assert results["dota_gc"].data["gc_down"] is True
     assert verdict.side == Side.VALVE
@@ -441,7 +442,7 @@ def test_a_failure_that_came_at_once_does_not_hurry_the_later_steps(net):
     net.http[checks.CM_LIST_URL] = 503
     net.unresolved = {"google.com"}
     _run(net)
-    assert net.timeouts[checks.SDR_CONFIG_URL] == checks.HTTP_TIMEOUT_S
+    assert net.timeouts[DOTA2.relays_url] == checks.HTTP_TIMEOUT_S
 
 
 def test_stalling_steps_add_up_to_less_than_half_a_minute():
