@@ -20,6 +20,31 @@ from .models import CheckResult, Screen, Side, Status, Verdict
 # 7 % a clean series of 10 still happens half the time; from 21 % on, less than one time in ten.
 CLEAN_ROUTER_MAX_CHANCE = 0.1
 
+# The advice whose steps differ between the systems (menus, commands, firewalls), and the systems that have a text of
+# their own for it, under `<key>.<system>`. The plain key is Windows', and every other system's where none is named.
+SYSTEM_TEXTS: dict[str, frozenset[str]] = {
+    "advice.client_update": frozenset({"macos"}),
+    "advice.dns_change": frozenset({"linux", "macos"}),
+    "advice.dns_flush": frozenset({"linux", "macos"}),
+    "advice.dns_hosts_file": frozenset({"linux", "macos"}),
+    "advice.firewall_allow": frozenset({"linux", "macos"}),
+    "advice.run_during_lag": frozenset({"macos"}),
+    "advice.steam_restart": frozenset({"macos"}),
+    "advice.vpn_firewall_off": frozenset({"linux", "macos"}),
+}
+
+
+def for_system(key: str) -> str:
+    """The catalogue key of `key`'s text for this computer's system; `key` is one of `SYSTEM_TEXTS`.
+
+    `sys.platform` is read on every call, so the Store screenshots and the tests can choose the system.
+    """
+    own = SYSTEM_TEXTS[key]
+    if sys.platform == "win32":
+        return key
+    system = "macos" if sys.platform == "darwin" else "linux"  # FreeBSD's commands and files are closest to Linux's
+    return f"{key}.{system}" if system in own else key
+
 
 def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: Game = DOTA2) -> Verdict:
     """The verdict for a run about `game`, which only the texts depend on, never the rules. `screen` is what the player
@@ -42,9 +67,14 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: 
     steamstat = Msg(game.own("advice.steamstat"), game=game.short)
     report_to_isp = Msg("advice.report_to_isp")
     # Advice that names the game and is given by several rules.
-    firewall_allow = Msg("advice.firewall_allow", process=game.process)
+    # A firewall on Windows lists programs; elsewhere the game's process may be Proton's, so its name says more.
+    firewall_allow = Msg(for_system("advice.firewall_allow"), process=game.process, title=game.name)
     nearest_region = Msg(game.own("advice.nearest_region"), game=game.short)
     verify_files = Msg("advice.verify_files", title=game.name)
+    # Advice whose steps depend on the computer's system.
+    dns_change = Msg(for_system("advice.dns_change"))
+    dns_flush = Msg(for_system("advice.dns_flush"))
+    steam_restart = Msg(for_system("advice.steam_restart"))
 
     # The home network (the `gateway` check): the router, or the first hop when it isn't private. A SKIP
     # (no router found, no reply, a crash) or a missing row leaves every rule as it was without the router.
@@ -90,7 +120,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: 
             Side.YOU,
             Msg("verdict.dns.headline"),
             Msg("verdict.dns.explanation", game=game.short),
-            [Msg("advice.dns_change"), Msg("advice.dns_flush"), Msg("advice.dns_vpn_adblock")],
+            [dns_change, dns_flush, Msg("advice.dns_vpn_adblock")],
         )
     # The names resolve, but most login servers' only to local addresses: an ad-blocking DNS, a hosts file or a
     # provider that blocks Steam by DNS does that. Changing the DNS helps against the first and the last, so it comes
@@ -100,8 +130,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: 
             Side.YOU,
             Msg("verdict.dns.headline"),
             Msg("verdict.dns.explanation_local"),
-            [Msg("advice.dns_change"), Msg("advice.dns_vpn_adblock"), Msg("advice.dns_hosts_file"),
-             Msg("advice.dns_flush")],
+            [dns_change, Msg("advice.dns_vpn_adblock"), Msg(for_system("advice.dns_hosts_file")), dns_flush],
         )
 
     # 3. HTTPS to Valve fails the certificate check: a PC-side problem, not the route.
@@ -109,6 +138,8 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: 
         advice = [Msg("advice.cert_clock"), Msg("advice.cert_antivirus"), Msg("advice.cert_captive_portal")]
         if sys.platform == "darwin":
             advice.append(Msg("advice.cert_macos_python"))
+        elif sys.platform != "win32":  # the certificates come from a package there
+            advice.append(Msg("advice.cert_linux_package"))
         return Verdict(Side.YOU, Msg("verdict.cert.headline"), Msg("verdict.cert.explanation"), advice)
 
     # 4. Valve answered, but with an error, or the GC is down.
@@ -128,7 +159,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: 
             Msg("verdict.unreachable.headline"),
             Msg("verdict.unreachable.explanation"),
             [Msg("advice.steamstat_all_red", steamstat=steamstat), Msg("advice.if_green_hotspot", hotspot=hotspot),
-             Msg("advice.vpn_firewall_off")],
+             Msg(for_system("advice.vpn_firewall_off"))],
         )
 
     # 6. Part of Valve is reachable, part is blocked.
@@ -204,7 +235,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: 
     if flag("dota_gc", "client_outdated"):
         # The GC answered (an outdated client needs its answer), so its note is the one for an answering GC: the
         # version is a hint, and an overloaded GC refuses logins too, so steamstat.us stays the step after the update.
-        advice = [Msg("advice.client_update", game=game.short), verify_files,
+        advice = [Msg(for_system("advice.client_update"), game=game.short), verify_files,
                   Msg("advice.gc_steamstat_first", steamstat=steamstat)]
         if router_uneven and private:
             advice.append(Msg("advice.wifi_try_cable"))
@@ -217,7 +248,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: 
     # unmeasured), and the signal isn't confirmed live yet: restarting Steam stays as the step after waiting.
     if flag("dota_gc", "gc_updating"):
         advice = [Msg("advice.gc_update_wait", game=game.short), Msg("advice.valve_recovers"), steamstat,
-                  Msg("advice.steam_restart")]
+                  steam_restart]
         if router_uneven and private:
             advice.append(Msg("advice.wifi_try_cable"))
         return Verdict(Side.VALVE, Msg("verdict.gc_updating.headline", game=game.short),
@@ -229,7 +260,7 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: 
                else Msg("advice.gc_steamstat_first", steamstat=steamstat))
     advice = [
         gc_note,
-        Msg("advice.steam_restart"),
+        steam_restart,
         verify_files,
         Msg("advice.clear_launch_options", title=game.name),
         firewall_allow,
@@ -252,18 +283,18 @@ def decide(results: dict[str, CheckResult], screen: Screen | None = None, game: 
     # the explanation and the first steps; the headline stays, since the checks found the network fine either way.
     if screen == Screen.SEARCHING:
         # No GC session yet: it runs through Steam, so Steam comes first; the firewall and a VPN can block it.
-        advice = [Msg("advice.steam_online", game=game.short), gc_note, Msg("advice.steam_restart"), verify_files,
+        advice = [Msg("advice.steam_online", game=game.short), gc_note, steam_restart, verify_files,
                   firewall_allow, Msg("advice.vpn_off"), *relays_note]
         return Verdict(Side.PC, Msg("verdict.pc.headline"),
                        Msg(game.own("verdict.pc.explanation_searching"), game=game.short), advice)
     if screen == Screen.LOGGING_IN:
         # Connected, so a firewall isn't it: the GC's side first, then a Steam that has to start again.
-        advice = [gc_note, Msg("advice.steam_restart"), verify_files, Msg("advice.vpn_off"), *relays_note]
+        advice = [gc_note, steam_restart, verify_files, Msg("advice.vpn_off"), *relays_note]
         return Verdict(Side.PC, Msg("verdict.pc.headline"),
                        Msg(game.own("verdict.pc.explanation_logging_in"), game=game.short), advice)
     if screen == Screen.LAG:
         # A lag isn't a stuck login: no GC note. The check is one 10-20 s sample, so it is run again during the lag.
-        advice = [Msg("advice.run_during_lag"), nearest_region, Msg("advice.close_downloads_everywhere"),
+        advice = [Msg(for_system("advice.run_during_lag")), nearest_region, Msg("advice.close_downloads_everywhere"),
                   Msg("advice.wifi_try_cable"), Msg("advice.vpn_off"), *relays_note]
         # Ping, loss and jitter are only "normal" when the relays were measured.
         explanation = (Msg("verdict.pc.explanation_lag_unmeasured") if status("relays") == Status.SKIP

@@ -33,6 +33,13 @@ _LOCALE_LANGUAGE = re.compile(r"[-_.@]")  # "hy-AM", "ru_RU.UTF-8", "be_BY@latin
 _LOCALE_NAME_MAX_LENGTH = 85  # winnls.h
 _LANGUAGE_CODE_MAX_LENGTH = 8  # BCP 47: a primary language subtag has 2-8 letters
 _USER_LANGUAGES_SHOWN = 32  # Settings > Language rarely lists more than a few; bound the work anyway
+# macOS keeps the language list (System Settings > General > Language & Region) in the user's global preferences; the
+# second file is the whole computer's, for a user who never changed it.
+_MACOS_PREFERENCES = (
+    "~/Library/Preferences/.GlobalPreferences.plist",
+    "/Library/Preferences/.GlobalPreferences.plist",
+)
+_MACOS_PREFERENCES_MAX_BYTES = 4 * 1024 * 1024  # usually some tens of KB
 _LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800  # as in icmp.py; not imported, so i18n stays light
 
 _language = DEFAULT_LANGUAGE
@@ -88,7 +95,14 @@ def language_from_locales(names: Iterable[object]) -> str:
 def system_language(platform: str = sys.platform) -> str:
     """The app language for this computer's settings (one of LANGUAGES). Never raises."""
     try:
-        names = _windows_locales() if platform == "win32" else _posix_locales(os.environ)
+        if platform == "win32":
+            names = _windows_locales()
+        else:
+            names = _posix_locales(os.environ)
+            # An app started from Finder gets no LANG, and Terminal sets none for a language and region it has no
+            # locale for.
+            if platform == "darwin" and not any(language_for_locale(name) for name in names):
+                names = _macos_user_languages()
     except Exception:  # noqa: BLE001 - no ctypes or kernel32, a missing export, anything: the app must start
         names = []
     return language_from_locales(names)
@@ -101,6 +115,23 @@ def _posix_locales(env: Mapping[str, str]) -> list[str]:
     still counts, so a terminal's `C` doesn't hide the user's `LANG`.
     """
     return [*env.get("LANGUAGE", "").split(":"), env.get("LC_ALL", ""), env.get("LC_MESSAGES", ""), env.get("LANG", "")]
+
+
+def _macos_user_languages() -> list[str]:
+    """The user's language list in macOS's settings, the preferred one first, or [] when it can't be read."""
+    import plistlib  # only here: a Mac without LANG is the one place that needs it
+
+    for path in _MACOS_PREFERENCES:
+        try:
+            with open(os.path.expanduser(path), "rb") as f:
+                data = f.read(_MACOS_PREFERENCES_MAX_BYTES + 1)
+            preferences = plistlib.loads(data) if len(data) <= _MACOS_PREFERENCES_MAX_BYTES else None
+        except (OSError, ValueError):  # no such file, or not a property list (plistlib's own error is a ValueError)
+            continue
+        languages = preferences.get("AppleLanguages") if isinstance(preferences, dict) else None
+        if isinstance(languages, list) and languages:
+            return [name for name in languages[:_USER_LANGUAGES_SHOWN] if isinstance(name, str)]
+    return []
 
 
 def _windows_locales() -> list[str]:

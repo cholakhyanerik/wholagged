@@ -2,8 +2,12 @@
 
 On Windows it uses IcmpSendEcho from iphlpapi.dll (the same API that ping.exe
 uses), so it needs no admin rights, opens no console window and does not depend
-on the Windows language. On other systems it falls back to the `ping` command
-(only for development).
+on the Windows language.
+
+macOS and Linux have ICMP sockets for ordinary users (`SOCK_DGRAM` with
+`IPPROTO_ICMP`): the echo packet is built and read here, with an exact timeout.
+Where the system refuses one (Linux: the user's group is outside
+`net.ipv4.ping_group_range`; FreeBSD has none), the `ping` command does it.
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ import ipaddress
 import os
 import re
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -21,6 +26,7 @@ DEFAULT_TIMEOUT_MS = 1000
 LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800
 _PAYLOAD = b"wholagged-ping-0123456789abcdefg"  # 32 bytes, like Windows ping
 _monotonic = time.monotonic  # ping_series()' clock; tests replace this name, not the time module's
+_perf_counter = time.perf_counter  # one ping's stopwatch; replaced in tests the same way
 
 
 def ping(ip: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> float | None:
@@ -33,7 +39,7 @@ def ping(ip: str, timeout_ms: int = DEFAULT_TIMEOUT_MS) -> float | None:
         return None
     if sys.platform == "win32":
         return _ping_windows(ip, timeout_ms)
-    return _ping_subprocess(ip, timeout_ms)
+    return _ping_posix(ip, timeout_ms)
 
 
 def ping_series(
@@ -161,7 +167,79 @@ def _ping_windows(ip: str, timeout_ms: int) -> float | None:
 
 
 # --------------------------------------------------------------------------- #
-# Other systems: the ping command (development only)
+# macOS and Linux: an unprivileged ICMP socket
+# --------------------------------------------------------------------------- #
+_ECHO_REQUEST = 8
+_ECHO_REPLY_TYPE = 0
+_ECHO_HEADER = struct.Struct("!BBHHH")  # type, code, checksum, identifier, sequence number (RFC 792)
+_TOKEN_BYTES = 8  # the random end of the payload: only the answer to this very request carries it back
+_MAX_REPLY_BYTES = 256  # an IP header (60 at most) and our 40 bytes; a longer packet isn't ours, and is cut
+
+
+def checksum(data: bytes) -> int:
+    """The Internet checksum (RFC 1071). Over a packet that already holds its checksum it gives 0."""
+    if len(data) % 2:
+        data += b"\0"
+    total = sum(struct.unpack(f"!{len(data) // 2}H", data))
+    while total > 0xFFFF:
+        total = (total & 0xFFFF) + (total >> 16)
+    return ~total & 0xFFFF
+
+
+def echo_request(ident: int, seq: int, payload: bytes) -> bytes:
+    """An ICMP echo request. Linux writes its own identifier and checksum over ours; macOS sends the packet as it is."""
+    unsigned = _ECHO_HEADER.pack(_ECHO_REQUEST, 0, 0, ident, seq) + payload
+    return _ECHO_HEADER.pack(_ECHO_REQUEST, 0, checksum(unsigned), ident, seq) + payload
+
+
+def is_echo_reply(packet: bytes, seq: int, payload: bytes) -> bool:
+    """Whether `packet`, as an ICMP socket hands it over, answers the request with this `seq` and `payload`.
+
+    macOS gives every ICMP socket the replies to other programs' pings too, and to our own parallel ones, so the
+    whole payload has to match. The identifier isn't compared: Linux sends its own instead of ours.
+    """
+    if packet and packet[0] >> 4 == 4:  # macOS leaves the IPv4 header on; an echo reply itself starts with a 0
+        packet = packet[(packet[0] & 0x0F) * 4 :]
+    if len(packet) < _ECHO_HEADER.size:
+        return False
+    kind, code, _, _, got_seq = _ECHO_HEADER.unpack_from(packet)
+    return (kind, code, got_seq) == (_ECHO_REPLY_TYPE, 0, seq) and packet[_ECHO_HEADER.size :] == payload
+
+
+def _ping_posix(ip: str, timeout_ms: int) -> float | None:
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP)
+    except OSError:  # not for this user, or not on this system
+        return _ping_subprocess(ip, timeout_ms)
+    with sock:
+        return _ping_socket(sock, ip, timeout_ms)
+
+
+def _ping_socket(sock: socket.socket, ip: str, timeout_ms: int) -> float | None:
+    """One echo request through an ICMP socket of its own, so a late reply can't be taken for the next one's."""
+    ident, seq = struct.unpack("!HH", os.urandom(4))
+    payload = _PAYLOAD[:-_TOKEN_BYTES] + os.urandom(_TOKEN_BYTES)
+    request = echo_request(ident, seq, payload)
+    limit_s = max(1, timeout_ms) / 1000
+    try:
+        sock.settimeout(limit_s)
+        sock.connect((ip, 0))  # macOS then passes on this address's packets only; Linux reports "unreachable" at once
+        start = _perf_counter()
+        sock.send(request)
+        # The limit is for the whole wait: someone else's replies must not renew it.
+        while (left := start + limit_s - _perf_counter()) > 0:
+            sock.settimeout(left)
+            packet = sock.recv(_MAX_REPLY_BYTES)
+            took = _perf_counter() - start
+            if is_echo_reply(packet, seq, payload):
+                return took * 1000
+    except OSError:  # no reply in time (TimeoutError), no route, "unreachable", refused by a firewall
+        return None
+    return None
+
+
+# --------------------------------------------------------------------------- #
+# Where the system refuses that socket: the ping command
 # --------------------------------------------------------------------------- #
 _TIME_RE = re.compile(r"time[=<]\s*([\d.]+)")
 # A neutral locale keeps the output in English with "." as the decimal mark,
