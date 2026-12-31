@@ -979,6 +979,22 @@ WIDTHS = (1200, 1093, 1040, 760)  # as a player narrows the window: two columns,
 LONG_ANSWERS = {(CS2, Screen.SEARCHING), (DEADLOCK, Screen.LOGGING_IN)}
 
 
+@pytest.fixture
+def fits(monkeypatch) -> list[int]:
+    """The card's width at each `_fit_choice()`. The question's width once came from its layout's, which follows it: at
+    some widths the card changed size for ever, until Qt overflowed the stack and took the app with it. Past 20 calls
+    since the last `clear()` it is going round in circles: stopped here, a test fails instead of the whole run dying."""
+    fit, calls = gui.HeroCard._fit_choice, []
+
+    def counted(hero) -> None:
+        calls.append(hero.width())
+        if len(calls) <= 20:
+            fit(hero)
+
+    monkeypatch.setattr(gui.HeroCard, "_fit_choice", counted)
+    return calls
+
+
 def _every_answer(win: gui.MainWindow):
     """Chooses each game's answers in turn, all in one window: a new one for each would take most of the time."""
     for game in GAMES.values():
@@ -989,14 +1005,15 @@ def _every_answer(win: gui.MainWindow):
 
 
 @pytest.mark.parametrize("language", i18n.LANGUAGES)
-def test_no_games_words_push_anything_out_of_the_window(window, net, language):
-    # The longest answer made the hero wider than the scroll area from 1040 to about 1125 px: its right side was cut off.
+def test_no_games_words_push_anything_out_of_the_window(window, net, fits, language):
+    # The longest answer once made the hero wider than the scroll area from 1040 px up: its right side was cut off.
     _switch(window, language)
     button = window.hero.screen_btn
     for game, screen in _every_answer(window):
         if screen is None:
             _run(window)  # the verdict's texts are the game's own too, and follow the answer
         for width in WIDTHS:
+            fits.clear()
             _show(window, width, 700)
             case = (game.id, screen, width)
             assert window.width() == width
@@ -1007,7 +1024,7 @@ def test_no_games_words_push_anything_out_of_the_window(window, net, language):
 
 
 @pytest.mark.parametrize("language", i18n.LANGUAGES)
-def test_only_a_long_answer_is_shortened_and_only_after_its_question_wrapped(window, language):
+def test_only_a_long_answer_is_shortened_and_only_after_its_question_wrapped(window, fits, language):
     _switch(window, language)
     question, button = window.hero.screen_title, window.hero.screen_btn
 
@@ -1017,6 +1034,7 @@ def test_only_a_long_answer_is_shortened_and_only_after_its_question_wrapped(win
     for game, screen in _every_answer(window):
         whole = window.hero.screen_actions[screen].text()
         for width in WIDTHS:
+            fits.clear()
             _show(window, width, 700)
             case, shown = (game.id, screen, width), button.shown_text()
             assert button.text() == whole, case  # what a screen reader and the tests get
@@ -1031,25 +1049,15 @@ def test_only_a_long_answer_is_shortened_and_only_after_its_question_wrapped(win
                 assert lines() == 1, case  # free space beside it: "What does Dota show?" needs no second line
 
 
-def test_dragging_the_window_narrower_and_wider_settles_at_every_width(window, monkeypatch):
-    # The question's width once came from its layout's, which follows it: at some widths the card changed size for ever,
-    # until Qt overflowed the stack and took the app with it.
-    fit, calls = gui.HeroCard._fit_choice, []
-
-    def counted(hero) -> None:
-        calls.append(hero.width())
-        if len(calls) <= 20:  # past that it is going round in circles: stop it, or the whole test run dies
-            fit(hero)
-
-    monkeypatch.setattr(gui.HeroCard, "_fit_choice", counted)
+def test_dragging_the_window_narrower_and_wider_settles_at_every_width(window, fits):
     _switch(window, "en")
     for game, screen in sorted(LONG_ANSWERS, key=lambda answer: answer[0].id):
         _pick(window, game)
         window.hero.choose(screen)
         for width in (*range(1240, 759, -8), *range(760, 1241, 8)):
-            calls.clear()
+            fits.clear()
             _show(window, width, 700)
-            assert len(calls) <= 3, (game.id, width)
+            assert len(fits) <= 3, (game.id, width)
 
 
 # The background, the focus, the screen and the title bar

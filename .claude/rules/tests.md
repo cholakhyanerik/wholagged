@@ -59,6 +59,11 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   `_Trickle` sends one byte at a time; `dns` replaces `getaddrinfo` and `create_connection`. A test that fakes a whole
   request sets `checks._opener` (`_open_with()` in `test_net_helpers.py`): replacing `urlopen` does nothing, and the
   request would go to the real network.
+- `test_games.py` runs every broken network of `test_scenarios.py` (`EVIDENCE`, `PC_EXTRAS`, imported) for each of `GAMES`:
+  the same keys, flags and rule as for Dota, only that game's addresses and files, no other game's name in a text. A new
+  `EVIDENCE` row is covered by itself; renaming "client-outdated (9)" there means changing `CLIENT_OUTDATED` here.
+- The three layout tests in `test_gui.py` take the `fits` fixture: a card that changes size for ever overflows Qt's stack
+  and kills the whole run, so past 20 re-fits it is stopped and the test fails instead.
 - `test_game_install.py` builds sample Steam folders in `tmp_path` (`_libraries()`, `_dota()`) and always passes
   `client_version()` its `roots`, never reading the real Steam. `_spy_on_files()` records every `os.stat` / `os.open`
   of the module, so a test shows a network path was never touched (after every call); `_local_mounts` is replaced to
