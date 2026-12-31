@@ -15,7 +15,7 @@ description: "The Windows programs and their MSIX package: PyInstaller spec, mak
   planted DLL from its folder. UPX stays off too.
 - `packaging/windows/wholagged.spec` + `entry.py` (WL-81): one folder `wholagged/` with two programs on one
   Analysis, `wholagged.exe` (windowed) and `wholagged-cli.exe` (console; `entry.py` adds `--cli` when it
-  runs under that name). Their names come from `APP_NAME` / `CLI_PROGRAM`. About 69 MB, about 55 s.
+  runs under that name, and calls `console.wait_for_enter()` at the end). Their names come from `APP_NAME` / `CLI_PROGRAM`. About 69 MB, about 55 s.
 - PyInstaller is in the `build` dependency group: `uv add` installs it, a plain `uv sync` removes it. Build
   from the repo root into the scratchpad, never inside the repo:
   `uv run --group build pyinstaller packaging/windows/wholagged.spec --noconfirm --clean --distpath <dir>/dist --workpath <dir>/work`
@@ -51,6 +51,13 @@ description: "The Windows programs and their MSIX package: PyInstaller spec, mak
   - Pitfall: redirected stdout / stderr give even the windowed exe valid streams, so it prints instead of
     showing the box. Test the box with `Start-Process` (ShellExecute: no handles, like Explorer), read it
     with UI Automation, and close it with its OK button.
+- `wait_for_enter()` (WL-171) waits only when input and output are a console, `GetConsoleProcessList` counts one process and
+  `GetConsoleWindow` gives a window: a double click or Win+R, never a terminal (its shell is in the list), a redirected run or
+  one with `CREATE_NO_WINDOW`. Not `IsWindowVisible`: Windows Terminal's stand-in for the console window is probably hidden.
+  - Keys typed during the checks are dropped first (`msvcrt`), or an impatient Enter would close the window on the verdict; a
+    crash is printed before the wait (`entry.py`).
+  - Check it on a build: `Start-Process wholagged-cli.exe --version` keeps running, `cmd /c "wholagged-cli.exe --version"` ends.
+    PyInstaller's one-folder program is a single process; a onefile one would be two, and would never wait.
 
 ## MSIX package (WL-82)
 - `packaging/windows/make_msix.py` packs PyInstaller's folder with the Windows SDK's newest `makepri` and

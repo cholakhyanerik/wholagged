@@ -1,4 +1,5 @@
 wholagged
+About
 ՀԱՅ
 РУС
 ENG
@@ -82,5 +83,6 @@ Valve usually fixes it within a few minutes to an hour
 3
 This often happens in the first hour after a patch
 Copy report
+Save report
 steamstat.us
 Outage reports

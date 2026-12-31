@@ -43,8 +43,8 @@ It runs on Windows ([get it from the Microsoft Store](https://apps.microsoft.com
   screen; it is never saved or sent, and it never overrules what the checks found. In the terminal,
   `--cli --screen searching`, `--screen logging-in` (not in CS2, whose menu doesn't tell the two apart) or
   `--screen lag` says the same.
-- **A report you can copy.** *Copy report* puts all results on the clipboard as plain text, headed by the
-  app name and version: evidence for your provider's support team.
+- **A report you can copy or save.** *Copy report* puts all results on the clipboard as plain text, headed by the
+  app name and version; *Save report* writes the same text to a file. Evidence for your provider's support team.
 - **No admin rights needed.** The app pings by itself, through the Windows `IcmpSendEcho` API or an ordinary user's ICMP
   socket on macOS and Linux:
   - no UAC prompt and no `sudo`;
@@ -64,6 +64,10 @@ It runs on Windows ([get it from the Microsoft Store](https://apps.microsoft.com
   - the ՀԱՅ / РУС / ENG buttons at the top of the window switch it at any time, even during a check: the
     results, the verdict and the copied report follow;
   - `--lang hy`, `--lang ru` or `--lang en` picks it at start, for the window and for `--cli`.
+- **It remembers your choice.** The window opens with the language and the game you picked last. Both are kept on
+  your computer only.
+- **Works from the keyboard and with a screen reader.** Enter starts the check, Ctrl+Shift+C copies the report: see
+  [Options and shortcuts](#options-and-shortcuts).
 - **Quick links** to [steamstat.us](https://steamstat.us/) and to isdown.app's page about [Dota 2](https://isdown.app/status/dota-2) or
   [CS2](https://isdown.app/status/counter-strike-global-offensive), to compare with what other players are seeing.
 - **No data collected.** The app sends nothing about you anywhere and keeps no history of checks: see the
@@ -86,7 +90,8 @@ It runs on Windows ([get it from the Microsoft Store](https://apps.microsoft.com
 
 - [Get wholagged from the Microsoft Store](https://apps.microsoft.com/detail/9PLC0R4HZM6S): free, no Python or uv
   needed, and the Store keeps it up to date.
-- It opens from the Start menu. For the terminal it adds the `wholagged-cli` command: the same checks, no window.
+- It opens from the Start menu. For the terminal it adds the `wholagged-cli` command: the same checks, no window. Started
+  outside a terminal (for example with Win+R), it waits for Enter before it closes.
 - Or install it from the terminal with winget:
 
 ```powershell
@@ -143,6 +148,29 @@ Updating an existing clone:
 git pull
 uv sync
 ```
+
+### Options and shortcuts
+
+Options, for `wholagged` and, except `--cli`, for the Store's `wholagged-cli` too:
+
+| Option | What it does |
+|---|---|
+| `--cli` | Runs the checks in the terminal, without a window |
+| `--game dota2`, `cs2` or `deadlock` | The game to check. Without it: Dota 2, or in the window the one you picked last |
+| `--screen searching`, `logging-in` or `lag` | What the game shows, so that the advice fits it (in the terminal only; CS2 has no `logging-in`) |
+| `--lang hy`, `ru` or `en` | The language. Without it: your computer's, or in the window the one you picked last |
+| `--help` or `-h` | Lists the options, in your language |
+| `--version` | Shows the version |
+
+`--game` and `--lang` count for that start only: the window keeps remembering what you picked in it.
+
+Shortcuts in the window:
+
+| Keys | What they do |
+|---|---|
+| Enter | Starts the check, or starts it again. If you moved to another button with Tab, it presses that button |
+| Ctrl+Shift+C (⇧⌘C on a Mac) | Copies the report |
+| Tab, Shift+Tab | Next and previous button |
 
 ### Troubleshooting
 
@@ -295,6 +323,7 @@ src/wholagged/
   report.py     plain-text report
   models.py     data classes: CheckResult, Verdict, Status, Side
   gui.py        PySide6 window
+  console.py    for the terminal: the --help text, and the wait for Enter when a double click opened it
   i18n.py       translations: t(key) in the current language (hy / ru / en)
   locales/      the text catalogues: hy.py (the source), ru.py, en.py
   icons/        the window's icon in every size (made by packaging/icon/make_icons.py)
@@ -319,6 +348,7 @@ tests/
   test_workflows.py   the GitHub Actions workflows: pinned actions, no secret in a script
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
+  test_console.py     --help and --version, and when the terminal program waits for Enter
   test_gui.py         the window: language switcher, game selector, ring, numbers, path, layout (Windows, on Qt's
                       offscreen platform)
   test_claude_hooks.py the hooks that check an AI agent's work in this repo

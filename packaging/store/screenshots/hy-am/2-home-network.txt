@@ -1,4 +1,5 @@
 wholagged
+Ծրագրի մասին
 ՀԱՅ
 РУС
 ENG
@@ -98,5 +99,6 @@ Stockholm: 10 ping, կորուստ 30%, միջինը 58 ms, jitter <1 ms
 5
 Եթե cable-ով էլ է նույնը, Սեղմիր «Պատճենել report-ը» և ուղարկիր provider-ի support-ին. դա փաստ է, ոչ թե գանգատ
 Պատճենել report-ը
+Պահպանել report-ը
 steamstat.us
 Ուրիշների բողոքները

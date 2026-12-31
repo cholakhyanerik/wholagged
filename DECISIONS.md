@@ -5,6 +5,30 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2026-12-31
 
+- **Only a click in the window is remembered (WL-171).** `--lang` and `--game` count for one start: a shortcut with `--game cs2` must
+  not change what the next plain start opens with. What the player said the game shows isn't kept: it is about one moment.
+- **The terminal program doesn't read the remembered choice (WL-171).** The settings are Qt's, and `--cli` has to work without
+  PySide6. It follows the computer's language and `--lang`, as before.
+- **Enter presses the button that Tab led to, else the main one (WL-171).** The epic said "Enter starts or restarts the check". Taken
+  word for word, Enter on *Copy report* would have thrown away the results it was about to copy.
+- **The seconds stand after the current check's hint, from 1 on (WL-171).** The ring has no room for them, and on the main button
+  its width would change every second.
+- **A run without a verdict says that this is the app's bug (WL-171)** and points at GitHub in *About*. The report holds the results
+  only: what went wrong inside goes to the terminal, if there is one, not into a text meant for a provider.
+- **The saved report is UTF-8 with a byte order mark (WL-171).** Without it, older Windows programs that a provider's support may use
+  show Armenian and Russian as garbage. The system's own "Save as" window asks for the place each time.
+- **The policy says that the "Save as" window remembers the last folder (WL-171, from the security audit).** Qt writes it into settings
+  all Qt programs share, and Windows keeps a list of its own. Putting Qt's old values back after each use would touch other
+  programs' settings and still not cover Windows' list.
+- **The About window lists the parts from the code, not from `NOTICES.txt` (WL-171).** Only the Store's package has that file. A test compares
+  the names with `make_msix.COMPONENTS`; Microsoft's C++ runtime isn't open source and is named in `NOTICES.txt` only.
+- **`wholagged-cli.exe` waits only when it is alone in a console that has a window (WL-171).** `GetConsoleProcessList` tells it: a
+  terminal's shell is in the list too. A script that opens a console window just for it, with nothing redirected (`Start-Process -Wait`), waits as well;
+  that can't be told from a double click. No time limit instead: a verdict takes a while to read.
+- **`--help` puts each text under its option, not beside it (WL-171).** The window program shows it in a message box, where the letters
+  differ in width and columns wouldn't line up.
+- **The app's palette is dark now (WL-171),** for what Qt draws itself: on a Linux without a system file window, *Save report* opens
+  Qt's own, which would have shown light text on white.
 - **What the system doesn't say stays "can't tell" (WL-170).** Each new fact (Wi-Fi, a cable, a dial-up link, a VPN, no route) is
   used only when it is sure. Else the old texts, which name every cause, stay word for word, and so do the old flags.
 - **The link changes the words and the steps, never whose side it is (WL-170).** Knowing that you're on Wi-Fi doesn't prove the

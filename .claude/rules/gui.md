@@ -16,10 +16,11 @@ description: "The window: threads, text safety, design tokens, UX principles, ta
 ## Text and safety
 - Every label is plain text (`Qt.TextFormat.PlainText`): some of it comes from Valve. Labels are made with
   `_label()`, which sets it; the window has no rich text.
-- Opened URLs are constants.
+- Opened URLs are constants (`*_URL`: `test_web.py` wants each host in the privacy policy). The one local address is the
+  package's own `licenses` folder (`_licenses_folder()`).
 - `show_error()` is a native message box for command-line mistakes, called before any window (no
-  `MainWindow`, no style sheet). It quotes what was typed, so it is `PlainText`: Qt's auto-detection would
-  turn `<a href=…>` into a link, which QMessageBox opens.
+  `MainWindow`, no style sheet), and `show_message()` the same for `--help` and `--version`. The first quotes what was
+  typed, so both are `PlainText`: Qt's auto-detection would turn `<a href=…>` into a link, which QMessageBox opens.
 - Labels go through `t()` (`.claude/rules/i18n.md`); don't add new inline strings. Status words and
   chips are `t(f"status.{status}")` / `t(f"side.{side}.chip")`; their colours stay in `STATUS_COLORS` /
   `SIDE_COLORS`. Arrows, ✓ and the running hint's "…" are code (`_details_label()`), not part of a text.
@@ -33,9 +34,10 @@ description: "The window: threads, text safety, design tokens, UX principles, ta
   flow (`set_pending()`, `set_running()`, `set_result()`, `show_verdict()`, `_show_run_state()`) calls the same code.
   A new label is set in `retranslate()`, never once in `__init__`, or it stays in the old language after a switch.
 - Texts come from state, never from the label last set: the window's `running` (its own flag: `all_done`
-  arrives before the thread ends), `current` (the check named next to the main button) and `verdict`;
-  a row's `result` and `running`; the card's `verdict`; `copied.isActive()` (a single-shot `QTimer`, 1.6 s)
-  for "Copied ✓".
+  arrives before the thread ends), `finished` (a run ended, with a verdict or without), `current` (the check named next
+  to the main button) and `verdict`;
+  a row's `result` and `running`; the card's `verdict` and `failed`; `copied.isActive()` / `saved.isActive()` (single-shot
+  `QTimer`s, 1.6 s) for "Copied ✓" / "Saved ✓" (`_show_report_labels()`).
 - Result and verdict texts always go through `render()`: one made in the old language can arrive after a
   switch (`check_done` is queued).
 - The state word, the chip and the Details toggle are plain `t()` words, looked up again from
@@ -43,6 +45,25 @@ description: "The window: threads, text safety, design tokens, UX principles, ta
   False while the window itself is hidden or not shown yet.
 - The run button keeps the first focus (`setFocus()`): the switcher comes first in the tab order.
 - Tests: `tests/test_gui.py` (`.claude/rules/tests.md`).
+
+## What the window remembers (WL-171)
+- The language and the game, in `QSettings` (`_settings()`: this user, this app, no fallbacks): `HKCU\Software\wholagged` on
+  Windows (inside the package for the Store's app), a plist on a Mac, `~/.config/wholagged` on Linux.
+- Only `run_gui()` touches them, and only a click writes: `_remember_choices()` listens to `Segments.picked`, which a choice
+  made by the code never sends. So `--lang` / `--game` win for one start and are not kept, and a bare `MainWindow()` (tests,
+  screenshots) keeps nothing. `_remembered()` ignores a value that isn't ours.
+- `main()` passes `run_gui()` what was typed, None for what wasn't. The player's answer to "What does Dota show?" is never
+  kept. Something new to keep: the privacy policy first (`web.md`).
+- Qt keeps something by itself: a `QFileDialog` writes the last folder into `HKCU\Software\QtProject` (its own on Linux and Mac) when
+  it is destroyed, even one that was never shown, and Windows' file window has its own list. The policy says so. So no test makes
+  a real one (`test_gui.py` has a stand-in): it would write to the developer's registry.
+
+## A run always ends (WL-171)
+- `_verdict()` is `decide()`, or None when a rule crashes (the traceback goes to the terminal). `_on_all_done(results, None)` then
+  keeps the rows, frees the main button and enables the report, which has no verdict; the card says `gui.verdict_failed` in
+  place of its placeholder and hides the possible answers. So ask `finished`, not `verdict is not None`, whether a run ended.
+- `_on_all_done()` frees every button before it draws the verdict. When the thread ends without `all_done` (a crash outside the
+  checks), `_on_thread_end()` ends the run with the results so far.
 
 ## Design: "Dark Glass" (WL-142; reuse it, don't invent new styles)
 Dark only: no light theme, no theme switch. Glass is a translucent fill over the glowing background: no blur, no
@@ -87,6 +108,7 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 **Sizes**
 - Window 1200 × 860, minimum 760 × 640; margins 24 at the sides, 20 above and below; 12 between cards, 16 between columns.
   `run_gui()` shrinks the window (and the minimum) to a small screen: the copy button is at its bottom.
+- A small window over the main one is 440 wide, margins 24 / 22 / 20, on `SOLID`.
 - Radius: 20 cards, 16 top bar, tiles and the lit zone, 12 details and the running row, 11 number badge; buttons, pills
   and chips fully round.
 - Top bar 52 high, right column 400 wide, main button 44 high, ghost button 36, inside a card 18–24, a row 12 × 11.
@@ -94,8 +116,13 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 **Components** (object names for `STYLE`: `glass`, `hero`, `verdict`, `tile`, `topbar`, `segment`, `line`; buttons
 `primary`, `ghost`, `link`, `lang`, `game`; labels `muted`, `faint`, `explanation`, `advice`, `adviceNumber`, `details`)
 - `Backdrop`: the background, drawn once per size into a pixmap; `resizeEvent` drops it, a screen with another scale too.
-- `TopBar`: icon 26, name, version pill, then the languages as one segmented control
+- `TopBar`: icon 26, name, version pill, *About* (`link`), then at the right the languages as one segmented control
   (`Segments`: 36 high, buttons 28).
+- `Dialog`: a small window over the main one: a text and *Close*, made anew each time (so its texts need no `retranslate()`:
+  the main window can't be used meanwhile), shown with `open()`, never `exec()`. `AboutDialog` adds the version, the license,
+  `open_source_parts()` (the names as in `make_msix.COMPONENTS`, a test compares them), the links, and in the Store's app the
+  button that opens `licenses`. A `QMessageBox` isn't used once the window is there: `STYLE` gives its texts a light colour
+  on the system's light background.
 - `HeroCard`: glass at 3 % with wine 38 % from the top left (135°) and accent 20 % behind the ring; the game
   selector, question (at most 480 wide), the answer row, main button, `status_lbl` (blue
   during a run). Minimum height 290: the Armenian question takes three lines.
@@ -104,7 +131,7 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
     `HeroCard.game` is the state, `choose_game()` the way in (also for `--game`), `game_chosen` tells the window.
     `_on_game()` forgets the finished run (`_forget_run()`): its relays and its verdict were the other game's. An answer
     the new game doesn't have goes back to "not sure". The selector and the answer are locked during a run
-    (`_lock_choices()`). Not saved between starts yet (WL-171).
+    (`_lock_choices()`).
   - Where the question and the longest answers (CS2's, Deadlock's) don't fit on one line (windows of 1040 to about 1130),
     the question takes two lines (`_fit_choice()`), and what still doesn't fit of the answer ends in "…"
     (`ShorteningButton`; `text()` stays whole). A card wider than its column would be cut off with no way to scroll there
@@ -142,9 +169,11 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
   details as an inset; at the right the status pill and the latency. Waiting: grey badge, hint, no pill. Running: row blue
   7 %, blue badge, hint with "…", pill `status.running`.
 - `VerdictCard`, always visible: label `report.verdict`, filled chip (text `BG`), headline, explanation, numbered advice;
-  below a line the copy button and the two links (*Outage reports* only for a game with `outages_url`). Border in the side's colour at 45 %, its glow (22 %) at the top.
+  below a line the copy button with *Save report* (`ghost`) beside it, then the two links (*Outage reports* only for a game with `outages_url`). Border in the side's colour at 45 %, its glow (22 %) at the top.
   Without a verdict (before and during a run): `gui.verdict_placeholder`, `gui.outcomes` and four outlined chips.
-  A long text scrolls inside (`Scroll`), the buttons stay.
+  A long text scrolls inside (`Scroll`), the buttons stay. Both report buttons go through `set_report_enabled()`.
+  - *Save report*: `_ask_for_file()` is the system's "Save as" window (tests replace it), `.txt` added by `setDefaultSuffix()`, which
+    asks before it replaces a file; UTF-8 with a byte order mark; an `OSError` shows `gui.save_failed` in a `Dialog`.
 - `Pill`: every fully round label. `Button`: every button; `PrimaryButton`: its card draws its glow (`_draw_button_glow()`).
 - Buttons' states: hover `#ff8a5e` → `#ee5237`, pressed `#e5482f` → `#cc3b24`, disabled white 6 % with `TEXT3` text;
   ghost white 6 %, border white 10 %, lighter on hover. The ↻ of *Check again* and the ↗ of the links are button icons,
@@ -161,10 +190,19 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 **Keyboard and screen reader**
 - A 2 px `ACCENT_TEXT` ring, with a dark gap, shows on a button reached by the keyboard (`Button.keyboard`), not after a
   click or at the start, when the main button has the focus. A focused `Scroll` shows it on its bar.
-- `start()` parks the focus on the background before it disables the main button, or Qt would give it to the next
-  widget (and, with no focus at all, to ՀԱՅ when the user comes back with Alt+Tab: Space would then switch the language).
-  `_on_all_done()` gives it back unless the user moved on.
-- The ring's accessible name is `gui.checks_title` + "3/7" + its caption; the route's is its title + the side's chip.
+- Shortcuts (`QShortcut`, no auto-repeat): Enter and the number pad's → `_on_enter()`: the button Tab led to (`Button.keyboard`),
+  else the main one, so Enter on *Copy report* never starts a new check over the results. `COPY_KEYS` (Ctrl+Shift+C) →
+  `copy_btn.click()`. Always `click()`: a disabled button does nothing. The tooltips name them (`_with_keys()`), except on the
+  main button during a run.
+- Before a widget is disabled or hidden, `_park_focus()` puts its focus on the background. Else Qt moves it on as if Tab was
+  pressed, to a button nobody chose, which then gets the ring and Enter: a click on CS2 and two Enters opened steamstat.us
+  (WL-171, review). With no focus at all, ՀԱՅ gets it when the user comes back with Alt+Tab. A new button that a run or another
+  game disables or hides goes through it too. `_on_all_done()` gives the main button the focus unless the user moved on.
+- Alt, Ctrl and Shift alone don't make a clicked button a keyboard one (`MODIFIERS`): Alt+Tab to the game and back is no choice.
+- The ring's accessible name is `gui.checks_title` + "3/7" + its caption; the route's is its title + the side's chip. A row's is
+  title: state, summary, latency; a tile's caption: value, state, with no "—" (`_named()`). They are set where the texts are.
+- `status_lbl` during a run: the current hint, then `gui.elapsed` from 1 s on (`_show_status()`, a precise 1 s `QTimer` that runs only
+  during a run; the time itself from `time.monotonic()`).
 
 **Pitfalls**
 - What `ProgressRing` and `RouteStrip` paint isn't in any label: they give it in `texts()` for the tests and the Store
@@ -178,7 +216,8 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 - `_application()` is the one place that makes the `QApplication` and gives it the name and the icon, for
   `run_gui()` and for `show_error()`'s box alike.
 - `style_app()` gives the app its font (Design, Fonts) and `STYLE`: `run_gui()` and the Store screenshots
-  (`packaging/store/make_screenshots.py`) both call it. A visible change to the window means running that script
+  (`packaging/store/make_screenshots.py`) both call it. It also sets a dark palette, for what Qt draws itself (its own file window
+  on a Linux without one). A visible change to the window means running that script
   again (`.claude/rules/store.md`).
 - macOS, seen on GitHub's Intel Mac (macOS 26.7, PySide6 6.12.1, 2026-12-31): a Qt window that gets the focus never comes back
   from it, a bare `QLabel` without our code too. `sample` shows Qt's cocoa plugin in `NSWorkspace iconForContentType:`,
@@ -193,8 +232,8 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
   instead of Python's (checked on a real taskbar). Never in the frozen build: in the MSIX the package
   assigns the ID, and another one would part the window from its Start menu entry.
 - `_dark_title_bar()` asks Windows for a dark title bar (`DwmSetWindowAttribute`, attribute 20) before `show()`; any
-  failure, also on an older Windows 10, only leaves the light one. Only `run_gui()` calls it: the tests' and the
-  screenshots' offscreen windows have no real handle.
+  failure, also on an older Windows 10, only leaves the light one. `run_gui()` and `Dialog` call it; an offscreen window (tests,
+  screenshots) has no real handle, and Windows then refuses it.
 - System DLLs load from System32 only (`ctypes.WinDLL(name, winmode=LOAD_LIBRARY_SEARCH_SYSTEM32)`), here
   too; `test_every_system_dll_loads_from_system32_only` scans every module.
 
@@ -204,7 +243,7 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 - Problem details open automatically.
 - The verdict comes first and stays in sight.
 - Every piece of advice is something the user can do now.
-- Larger UX ideas go into the window's epic in TASKS.md (rule 15; WL-171 until 1.0).
+- Larger UX ideas go into TASKS.md (rule 15): an epic for the window, or *Later*.
 
 ## Headless smoke test
 `QT_QPA_PLATFORM=offscreen uv run python -c "from PySide6.QtWidgets import QApplication; from wholagged.gui import MainWindow; app = QApplication([]); w = MainWindow(); w.show(); app.processEvents(); print('gui ok')"`

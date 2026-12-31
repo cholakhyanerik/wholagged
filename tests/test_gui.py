@@ -1,5 +1,6 @@
-"""The window on Qt's offscreen platform: the language switcher (WL-32) and the Dark Glass design (WL-142: the ring,
-the metric tiles, the route, the verdict's placeholder, the two layouts, the focus, the title bar).
+"""The window on Qt's offscreen platform: the language switcher (WL-32), the Dark Glass design (WL-142: the ring,
+the metric tiles, the route, the verdict's placeholder, the two layouts, the focus, the title bar), and what WL-171 added:
+the remembered choices, the shortcuts, the elapsed time, the saved report, the About window, a verdict that can't be made.
 
 The checks run on FakeNet in the test's thread and their results are handed to the window's slots, as the
 worker's signals would: no thread and no network. The app has its real style and fonts, so sizes mean something.
@@ -28,8 +29,8 @@ if sys.platform != "win32":
 
 QtWidgets = pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QFontDatabase, QFontMetricsF, QGuiApplication
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, QSettings, QSize, Qt
+from PySide6.QtGui import QFontDatabase, QFontMetricsF, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtTest import QTest
 
 from wholagged import APP_NAME, checks, gui, i18n, verdict
@@ -46,6 +47,7 @@ ARMENIAN = re.compile(r"[Ա-և]")
 MESSAGES = {"hy": HY, "ru": RU, "en": EN}
 KEYS = [spec.key for spec in checks.CHECKS]
 FONTS = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+REAL_SETTINGS = gui._settings
 
 
 @pytest.fixture(scope="module")
@@ -73,6 +75,14 @@ def _delete(win: gui.MainWindow) -> None:
 def _isolated_i18n_state(monkeypatch):
     """The language is a module global: each test starts in Armenian and gets the old one back afterwards."""
     monkeypatch.setattr(i18n, "_language", i18n.DEFAULT_LANGUAGE)
+
+
+@pytest.fixture(autouse=True)
+def settings(monkeypatch, tmp_path) -> QSettings:
+    """The window's settings in a file of the test's own: no test reads or changes this computer's."""
+    kept = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    monkeypatch.setattr(gui, "_settings", lambda: kept)
+    return kept
 
 
 @pytest.fixture
@@ -608,24 +618,534 @@ def test_a_language_switch_keeps_the_game_and_its_run(window, net):
         assert window.verdict_card.explanation.text() == i18n.render(made.explanation)
 
 
+def _start_app(qapp, monkeypatch, player, *args) -> None:
+    """`run_gui(*args)`, with `player(window)` in place of Qt's event loop, which would wait for a real one."""
+    windows = []
+    with monkeypatch.context() as mp:
+        window_class = gui.MainWindow
+        mp.setattr(gui, "MainWindow", lambda: windows.append(window_class()) or windows[0])
+        mp.setattr(gui, "_application", lambda: qapp)
+        mp.setattr(gui, "style_app", lambda app: SimpleNamespace(exec=lambda: player(windows[0]) or 7))
+        mp.setattr(gui, "_dark_title_bar", lambda win: None)
+        assert gui.run_gui(*args) == 7
+    _delete(windows[0])
+
+
 @pytest.mark.parametrize(("args", "game"), [((), DOTA2), *(((game,), game) for game in GAMES.values())],
                          ids=["without-a-game", *GAMES])
 def test_the_window_opens_with_the_game_of_the_command_line(qapp, monkeypatch, args, game):
-    windows, seen = [], []
+    seen = []
 
-    def event_loop() -> int:  # in place of Qt's, which would wait for the player
-        win = windows[0]
+    def player(win: gui.MainWindow) -> None:
         seen.append((win.isVisible(), win.hero.game, _chosen(win), _named(win) == _names_of(game)))
-        return 7
 
-    window_class = gui.MainWindow
-    monkeypatch.setattr(gui, "MainWindow", lambda: windows.append(window_class()) or windows[0])
-    monkeypatch.setattr(gui, "_application", lambda: qapp)
-    monkeypatch.setattr(gui, "style_app", lambda app: SimpleNamespace(exec=event_loop))
-    monkeypatch.setattr(gui, "_dark_title_bar", lambda win: None)
-    assert gui.run_gui(*args) == 7
+    _start_app(qapp, monkeypatch, player, *args)
     assert seen == [(True, game, [game.id], True)]
-    _delete(windows[0])
+
+
+# --- the language and the game are remembered (WL-171) --------------------------------------------
+
+
+def _opened_with(qapp, monkeypatch, *args) -> tuple[str, str]:
+    """The language and the game a new start shows."""
+    i18n.set_language("hy")  # what main() set: the computer's language, or a typed one
+    if len(args) > 1 and args[1]:
+        i18n.set_language(args[1])
+    seen = []
+    _start_app(qapp, monkeypatch, lambda win: seen.append((i18n.get_language(), *_chosen(win))), *args)
+    return seen[0]
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_the_next_start_opens_with_the_language_and_the_game_picked_last(qapp, monkeypatch, settings, language):
+    assert _opened_with(qapp, monkeypatch) == ("hy", "dota2")
+    assert settings.allKeys() == []  # nothing is kept before the player picks something
+
+    def player(win: gui.MainWindow) -> None:
+        _switch(win, "ru")
+        _switch(win, language)
+        _pick(win, DEADLOCK)
+        _pick(win, CS2)
+
+    _start_app(qapp, monkeypatch, player)
+    assert {key: settings.value(key) for key in settings.allKeys()} == {"language": language, "game": "cs2"}
+    assert _opened_with(qapp, monkeypatch) == (language, "cs2")
+
+
+def test_the_command_line_wins_for_one_start_and_is_not_remembered(qapp, monkeypatch, settings):
+    settings.setValue("language", "ru")
+    settings.setValue("game", "cs2")
+    assert _opened_with(qapp, monkeypatch, DOTA2, "en") == ("en", "dota2")
+    assert _opened_with(qapp, monkeypatch, DEADLOCK) == ("ru", "deadlock")
+    assert _opened_with(qapp, monkeypatch, None, "hy") == ("hy", "cs2")
+    assert _opened_with(qapp, monkeypatch) == ("ru", "cs2")
+
+
+@pytest.mark.parametrize("value", ["", "xx", "RU ", "dota-2", 7, ["ru", "cs2"], b"ru"], ids=repr)
+def test_a_remembered_value_that_is_none_of_ours_is_ignored(qapp, monkeypatch, settings, value):
+    settings.setValue("language", value)
+    settings.setValue("game", value)
+    assert _opened_with(qapp, monkeypatch) == ("hy", "dota2")
+
+
+def test_the_settings_are_this_users_own_and_nobody_elses():
+    kept = REAL_SETTINGS()  # opened, never written
+    assert (kept.organizationName(), kept.applicationName()) == (APP_NAME, APP_NAME)
+    assert (kept.format(), kept.scope()) == (QSettings.Format.NativeFormat, QSettings.Scope.UserScope)
+    assert not kept.fallbacksEnabled()
+
+
+# --- the keyboard and the screen reader (WL-171) --------------------------------------------------
+
+COPY = ("C", Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+
+
+@pytest.fixture
+def started(monkeypatch) -> list[int]:
+    """Counts the checks a window started."""
+    runs, start = [], gui.MainWindow.start
+    monkeypatch.setattr(gui.MainWindow, "start", lambda self: runs.append(1) or start(self))
+    return runs
+
+
+def _active(win: gui.MainWindow) -> None:
+    _show(win)
+    win.activateWindow()
+    QCoreApplication.processEvents()
+
+
+def _end_run(win: gui.MainWindow) -> None:
+    results = checks.run_checks(game=win.hero.game)
+    win._on_all_done(results, verdict.decide(results, game=win.hero.game))
+
+
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter], ids=["enter", "number-pad"])
+def test_enter_starts_the_check_and_starts_it_again(started, window, net, key):
+    _active(window)
+    QTest.keyClick(window, key)
+    assert len(started) == 1 and window.running
+    QTest.keyClick(window, key)  # during the run
+    assert len(started) == 1
+    _end_run(window)
+    QTest.keyClick(window, key)
+    assert len(started) == 2 and window.running
+
+
+def test_enter_presses_the_button_that_tab_led_to_and_keeps_the_results(started, window, net):
+    _active(window)
+    _run(window)
+    started.clear()
+    window.copy_btn.setFocus(Qt.FocusReason.TabFocusReason)
+    QGuiApplication.clipboard().clear()
+    QTest.keyClick(window.copy_btn, Qt.Key.Key_Return)
+    assert window.verdict.headline in QGuiApplication.clipboard().text()
+    assert started == [] and window.verdict is not None
+
+
+CLICKED = {  # what a player may have clicked with the mouse before pressing Enter; most of it a run disables or hides
+    "language": lambda win: win.lang_buttons["ru"],
+    "game": lambda win: win.hero.games.buttons["cs2"],
+    "answer": lambda win: win.hero.screen_btn,
+    "details": lambda win: win.rows["gateway"].toggle,
+    "copy": lambda win: win.copy_btn,
+    "save": lambda win: win.save_btn,
+    "main": lambda win: win.run_btn,
+}
+
+
+@pytest.mark.parametrize("key", [None, Qt.Key.Key_Alt, Qt.Key.Key_Control], ids=["", "after-alt-tab", "after-ctrl"])
+@pytest.mark.parametrize("clicked", CLICKED.values(), ids=CLICKED)
+def test_enter_after_a_click_elsewhere_starts_one_check_after_another(started, window, net, monkeypatch, clicked, key):
+    opened = []
+    monkeypatch.setattr(gui.QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    monkeypatch.setattr(window.hero.screen_menu, "popup", lambda pos: None)
+    monkeypatch.setattr(window, "_ask_for_file", lambda: None)
+    _active(window)
+    _run(window)
+    button = clicked(window)
+    if button is window.run_btn:
+        window.isdown_btn.setFocus(Qt.FocusReason.MouseFocusReason)
+        button.click()  # as on a Mac, where a click doesn't move the focus
+        _end_run(window)
+    else:
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        assert button.hasFocus()
+    if key:
+        QTest.keyClick(window.focusWidget(), key)
+    started.clear()
+    for runs in (1, 2, 3):
+        QTest.keyClick(window.focusWidget(), Qt.Key.Key_Return)
+        assert (len(started), window.running) == (runs, True)
+        QTest.keyClick(window.focusWidget(), Qt.Key.Key_Return)  # during the run
+        assert len(started) == runs and opened == []
+        _end_run(window)
+    assert not any(b.keyboard for b in window.findChildren(gui.Button) if b.hasFocus())  # and no ring anywhere
+
+
+def test_the_focus_never_jumps_to_a_button_nobody_chose(window, net):
+    _active(window)
+    _run(window)
+    window.isdown_btn.setFocus(Qt.FocusReason.MouseFocusReason)
+    window.hero.choose_game(DEADLOCK)  # its outage button goes
+    assert window.focusWidget() is window.centralWidget()
+    _run(window)
+    window.rows["gateway"].toggle.setFocus(Qt.FocusReason.MouseFocusReason)
+    window.hero.choose_game(CS2)  # the rows' details go
+    assert window.focusWidget() is window.centralWidget()
+
+
+def test_enter_in_the_open_menu_picks_the_answer_and_starts_nothing(started, window):
+    _active(window)
+    window.hero.screen_btn.click()
+    menu = window.hero.screen_menu
+    menu.setActiveAction(window.hero.screen_actions[Screen.LAG])
+    QTest.keyClick(menu, Qt.Key.Key_Return)
+    assert window.hero.answer is Screen.LAG and started == []
+
+
+def test_the_copy_keys_copy_the_report_and_do_nothing_before_there_is_one(window, net):
+    _active(window)
+    QGuiApplication.clipboard().setText("mine")
+    QTest.keyClick(window, *COPY)
+    assert QGuiApplication.clipboard().text() == "mine"
+    _run(window)
+    QTest.keyClick(window, *COPY)
+    assert window.verdict.headline in QGuiApplication.clipboard().text()
+    assert window.copied.isActive()
+
+
+def test_a_key_held_down_starts_one_check_only(window):
+    shortcuts = window.findChildren(QShortcut)
+    assert {shortcut.key().toString() for shortcut in shortcuts} == {"Return", "Enter", "Ctrl+Shift+C"}
+    assert not any(shortcut.autoRepeat() for shortcut in shortcuts)
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_the_tooltips_name_the_keys(window, net, language):
+    _switch(window, language)
+    texts = MESSAGES[language]
+    keys = QKeySequence("Ctrl+Shift+C").toString(QKeySequence.SequenceFormat.NativeText)
+    assert window.run_btn.toolTip() == f"{texts['gui.run']} (Enter)"
+    assert window.copy_btn.toolTip() == f"{texts['gui.copy_report']} ({keys})"
+    window.start()
+    assert window.run_btn.toolTip() == ""  # Enter does nothing now
+    _end_run(window)
+    assert window.run_btn.toolTip() == f"{texts['gui.run_again']} (Enter)"
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_a_screen_reader_hears_each_check_and_each_number_as_one_line(window, net, language):
+    texts = MESSAGES[language]
+    net.loss_every = 3
+    _switch(window, language)
+    gateway, relays = window.rows["gateway"], window.rows["relays"]
+    hint = texts["check.gateway.hint"]
+    title = texts["check.gateway.title"]
+    assert gateway.accessibleName() == f"{title}: {hint}"
+    assert window.tiles.tiles["loss"].accessibleName() == texts["gui.metric.loss"]  # no "—" to read out
+    window.start()
+    window._on_started("gateway")
+    assert gateway.accessibleName() == f"{title}: {texts['status.running']}, {hint}…"
+    _run(window)
+    assert relays.accessibleName() == ", ".join(
+        [f"{relays.title.text()}: {texts['status.warn']}", relays.summary.text(), relays.latency.text()])
+    assert window.tiles.tiles["loss"].accessibleName() == f"{texts['gui.metric.loss']}: 30%, {texts['status.warn']}"
+    other = "ru" if language != "ru" else "en"
+    _switch(window, other)
+    assert window.tiles.tiles["loss"].accessibleName().endswith(MESSAGES[other]["status.warn"])
+    assert relays.accessibleName().startswith(f"{relays.title.text()}: {MESSAGES[other]['status.warn']}, ")
+
+
+# --- how long the check has been running (WL-171) -------------------------------------------------
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_the_seconds_go_by_during_a_run_only(window, net, monkeypatch, language):
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(gui, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    _switch(window, language)
+    assert not window.seconds.isActive()
+    hint, elapsed = MESSAGES[language]["check.gateway.hint"], MESSAGES[language]["gui.elapsed"]
+    for _ in range(2):  # a second run counts from zero again
+        window.start()
+        assert window.seconds.isActive() and window.seconds.interval() == 1000
+        window._on_started("gateway")
+        assert window.status_lbl.text() == f"{hint}…"  # no "0 s"
+        for seconds in (1, 9, 61):
+            clock.now += seconds - round(clock.now - window.started_at) + 0.02  # a tick is never early, often a bit late
+            window.seconds.timeout.emit()
+            assert window.status_lbl.text() == f"{hint}… {elapsed.format(seconds=seconds)}"
+        _end_run(window)
+        assert not window.seconds.isActive()
+        assert window.status_lbl.text() == MESSAGES[language]["gui.ready"]
+
+
+# --- "Save report" (WL-171) -----------------------------------------------------------------------
+
+
+def _dialogs(win: gui.MainWindow) -> list[gui.Dialog]:
+    return [dialog for dialog in win.findChildren(gui.Dialog) if dialog.isVisible()]
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_the_saved_file_holds_the_report_in_the_language_shown(window, net, monkeypatch, tmp_path, language):
+    assert not window.save_btn.isEnabled()
+    _run(window)
+    _switch(window, language)
+    file = tmp_path / "report.txt"
+    monkeypatch.setattr(window, "_ask_for_file", lambda: file)
+    monkeypatch.setattr(gui, "build_report", lambda results, made, game: f"{game.name}\n{i18n.render(made.headline)}")
+    window.save_btn.click()
+    text = f"Dota 2\n{i18n.render(window.verdict.headline)}"
+    assert file.read_bytes() == b"\xef\xbb\xbf" + text.replace("\n", os.linesep).encode()  # Notepad reads it right
+    assert window.save_btn.text() == f"{MESSAGES[language]['gui.saved']} ✓"
+    assert window.copy_btn.text() == MESSAGES[language]["gui.copy_report"]  # its own label stays
+    window.saved.stop()
+    window.saved.timeout.emit()
+    assert window.save_btn.text() == MESSAGES[language]["gui.save_report"]
+    window.start()
+    assert not window.save_btn.isEnabled()
+
+
+def test_closing_the_file_window_saves_nothing(window, net, monkeypatch):
+    _run(window)
+    monkeypatch.setattr(window, "_ask_for_file", lambda: None)
+    window.save_btn.click()
+    assert window.save_btn.text() == HY["gui.save_report"] and _dialogs(window) == []
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_a_report_that_cant_be_saved_is_said_so(window, net, monkeypatch, tmp_path, language):
+    _switch(window, language)
+    _run(window)
+    _show(window)
+    monkeypatch.setattr(window, "_ask_for_file", lambda: tmp_path / "gone" / "report.txt")
+    window.save_btn.click()
+    (dialog,) = _dialogs(window)
+    texts = [label.text() for label in dialog.findChildren(QtWidgets.QLabel)]
+    assert texts == [MESSAGES[language]["gui.save_failed"]]
+    assert dialog.close_btn.text() == MESSAGES[language]["gui.close"]
+    assert window.save_btn.text() == MESSAGES[language]["gui.save_report"]  # no "Saved ✓"
+    dialog.close_btn.click()
+    assert _dialogs(window) == []
+
+
+@pytest.mark.parametrize("answer", [QtWidgets.QDialog.DialogCode.Accepted, QtWidgets.QDialog.DialogCode.Rejected])
+def test_the_file_window_offers_a_dated_text_file(window, monkeypatch, tmp_path, answer):
+    made = []
+
+    class FileDialog:
+        """In place of Qt's, which writes the folder into this computer's settings when it is destroyed, shown or not."""
+
+        AcceptMode = gui.QFileDialog.AcceptMode
+
+        def __init__(self, parent, title, folder, filters) -> None:
+            self.given, self.set, self.name, self.gone = (parent, title, folder, filters), {}, "", False
+            made.append(self)
+
+        def setAcceptMode(self, mode) -> None:
+            self.set["mode"] = mode
+
+        def setDefaultSuffix(self, suffix) -> None:
+            self.set["suffix"] = suffix
+
+        def selectFile(self, name) -> None:
+            self.name = name
+
+        def exec(self) -> int:
+            return answer.value
+
+        def selectedFiles(self) -> list[str]:
+            return [str(tmp_path / self.name)]
+
+        def deleteLater(self) -> None:
+            self.gone = True
+
+    monkeypatch.setattr(gui, "QFileDialog", FileDialog)
+    monkeypatch.setattr(gui.QStandardPaths, "writableLocation", lambda where: str(tmp_path))
+    chosen = window._ask_for_file()
+    (dialog,) = made
+    assert dialog.given == (window, HY["gui.save_report"], str(tmp_path), f"{HY['gui.text_files']} (*.txt)")
+    assert dialog.set == {"mode": FileDialog.AcceptMode.AcceptSave, "suffix": "txt"} and dialog.gone
+    assert re.fullmatch(rf"{APP_NAME}-\d{{4}}-\d\d-\d\d-\d{{4}}\.txt", dialog.name)
+    assert chosen == (tmp_path / dialog.name if answer.value else None)
+
+
+# --- the About window (WL-171) --------------------------------------------------------------------
+
+_msix_spec = importlib.util.spec_from_file_location(
+    "make_msix_for_about", Path(__file__).parents[1] / "packaging" / "windows" / "make_msix.py"
+)
+make_msix = importlib.util.module_from_spec(_msix_spec)
+sys.modules[_msix_spec.name] = make_msix  # its dataclasses look themselves up there
+_msix_spec.loader.exec_module(make_msix)
+
+
+def _about(win: gui.MainWindow) -> gui.AboutDialog:
+    _show(win)
+    win.about_btn.click()
+    QCoreApplication.processEvents()
+    (dialog,) = _dialogs(win)
+    return dialog
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_about_says_the_version_the_license_and_the_parts(window, language):
+    _switch(window, language)
+    assert window.about_btn.text() == MESSAGES[language]["gui.about"]
+    dialog = _about(window)
+    labels = [label for label in dialog.findChildren(QtWidgets.QLabel)]
+    texts = [label.text() for label in labels]
+    assert dialog.windowTitle() == MESSAGES[language]["gui.about"]
+    assert texts[0] == f"{APP_NAME} {gui.__version__}"
+    assert texts[1] == MESSAGES[language]["gui.about.license"] and "PolyForm Noncommercial License 1.0.0" in texts[1]
+    assert texts[2] == MESSAGES[language]["gui.about.parts"]
+    assert texts[3:] == [f"{part} · {license_name}" for part, license_name in gui.open_source_parts()]
+    assert all(re.search(r" \d+\.\d+\.\d+ · ", text) for text in texts[3:])  # each says its version
+    assert language == "hy" or not [text for text in texts if ARMENIAN.search(text)]
+    assert {label.textFormat() for label in labels} == {Qt.TextFormat.PlainText}
+    assert all(label.height() >= label.heightForWidth(label.width()) for label in labels if label.wordWrap())
+    buttons = [button for button in dialog.findChildren(QtWidgets.QPushButton) if button.isVisible()]
+    assert all(button.width() >= button.sizeHint().width() for button in buttons)
+    assert [b.text() for b in (dialog.github_btn, dialog.sponsor_btn, dialog.close_btn)] == [
+        "GitHub", MESSAGES[language]["gui.about.sponsor"], MESSAGES[language]["gui.close"]]
+    assert not dialog.close_btn.keyboard  # opened with the mouse: no ring yet
+    QTest.keyClick(dialog, Qt.Key.Key_Return)
+    assert _dialogs(window) == [] and not window.running  # Enter closed it, and started nothing behind it
+
+
+def test_about_opens_the_projects_pages(window, monkeypatch):
+    opened = []
+    monkeypatch.setattr(gui.QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    dialog = _about(window)
+    dialog.github_btn.click()
+    dialog.sponsor_btn.click()
+    assert opened == ["https://github.com/cholakhyanerik/wholagged", "https://github.com/sponsors/cholakhyanerik"]
+
+
+def test_about_opens_the_license_texts_only_where_the_package_has_them(window, monkeypatch, tmp_path):
+    assert _about(window).licenses_btn.isHidden()  # not the Windows build
+    _dialogs(window)[0].accept()
+    program = tmp_path / "a folder" / "wholagged.exe"
+    program.parent.mkdir()
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(program))
+    assert gui._licenses_folder() is None  # PyInstaller's folder before make_msix.py
+    (program.parent / "licenses").mkdir()
+    opened = []
+    monkeypatch.setattr(gui.QDesktopServices, "openUrl", lambda url: opened.append(Path(url.toLocalFile())))
+    button = _about(window).licenses_btn
+    assert button.isVisible() and button.text() == HY["gui.about.license_texts"]
+    button.click()
+    assert opened == [program.parent / "licenses"]
+
+
+def test_about_names_every_open_source_part_the_windows_build_carries(monkeypatch):
+    own_or_not_open = {APP_NAME, "Microsoft Visual C++ Runtime"}
+    inside_another = {"Shiboken"}  # Qt for Python's own generator, under the same license
+    carried = {part.name for part in make_msix.COMPONENTS.values()} - own_or_not_open - inside_another
+
+    def named() -> set[str]:
+        return {re.sub(r" \d[\w.]*$", "", part) for part, _ in gui.open_source_parts()}
+
+    assert named() == carried - {"libffi", "PyInstaller"}  # installed with uv: Python brings what it needs
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert named() == carried
+
+
+# --- a verdict that can't be made (WL-171) --------------------------------------------------------
+
+
+@pytest.fixture
+def broken_rule(monkeypatch) -> None:
+    def decide(results, screen, game):
+        raise KeyError("a bug in a rule")
+
+    monkeypatch.setattr(gui, "decide", decide)
+
+
+def test_the_worker_ends_the_run_when_no_verdict_can_be_made(net, broken_rule, capsys):
+    worker, got = gui.CheckWorker(), []
+    worker.all_done.connect(lambda results, made: got.append((list(results), made)))
+    worker.run()
+    assert got == [(KEYS, None)]
+    assert "a bug in a rule" in capsys.readouterr().err  # not dropped silently
+
+
+def test_the_worker_ends_the_run_in_a_program_without_a_console_too(net, broken_rule, monkeypatch):
+    worker, got = gui.CheckWorker(), []
+    worker.all_done.connect(lambda results, made: got.append(made))
+    monkeypatch.setattr(sys, "stderr", None)
+    monkeypatch.setattr(sys, "stdout", None)
+    worker.run()
+    assert got == [None]
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_without_a_verdict_the_results_the_report_and_the_button_stay(window, net, language):
+    net.loss_every = 3
+    results = checks.run_checks()
+    _finish(window, results, None)
+    _switch(window, language)
+    texts, card = MESSAGES[language], window.verdict_card
+    assert not window.running and window.run_btn.isEnabled() and window.run_btn.text() == texts["gui.run_again"]
+    assert window.status_lbl.text() == texts["gui.ready"] and window.ring.texts() == ["7/7", texts["gui.ready"]]
+    assert [window.rows[key].summary.text() for key in KEYS] == [i18n.render(results[key].summary) for key in KEYS]
+    assert card.hint.text() == texts["gui.verdict_failed"].format(about=texts["gui.about"])
+    assert texts["gui.about"] in card.hint.text()  # it names the button as the window shows it
+    assert card.outcomes.isHidden() and all(chip.isHidden() for chip in card.outcome_chips.values())
+    assert card.answer.isHidden() and window.route.strip.side is None
+    window.copy_btn.click()
+    copied = QGuiApplication.clipboard().text()
+    assert all(i18n.render(result.summary) in copied for result in results.values())
+    assert texts["report.verdict"] not in copied
+    for size in ((1200, 860), (760, 640)):
+        _show(window, *size)
+        assert _cut_off(window) == [], size
+
+    window.start()  # a new run says nothing of the old failure
+    assert card.hint.text() == texts["gui.verdict_placeholder"]
+    assert not card.outcomes.isHidden() and not any(chip.isHidden() for chip in card.outcome_chips.values())
+    _end_run(window)
+    assert window.verdict is not None and not card.answer.isHidden()
+
+
+def test_a_run_that_breaks_off_ends_with_the_results_so_far(window, net, monkeypatch):
+    results = checks.run_checks()
+    window.start()
+    with monkeypatch.context() as mp:
+        mp.setattr(window.worker, "isRunning", lambda: True, raising=False)
+        window._on_thread_end()  # a late signal of the run before: this one's thread goes on
+        assert window.running
+    first, second, *_ = checks.CHECKS
+    window._on_started(first.key)
+    window._on_done(results[first.key])
+    window._on_started(second.key)
+    window._on_thread_end()  # no `all_done` came
+    assert not window.running and window.finished and window.run_btn.isEnabled() and not window.seconds.isActive()
+    assert window.results == {first.key: results[first.key]} and window.rows[first.key].mark == Status.OK
+    assert window.rows[second.key].mark == "" and window.verdict_card.failed
+    assert window.hero.screen_btn.isEnabled() and window.copy_btn.isEnabled()
+
+
+def test_a_card_that_cant_be_drawn_leaves_every_button_working(window, net, monkeypatch):
+    window.start()
+    results = checks.run_checks()
+    monkeypatch.setattr(window.verdict_card, "show_verdict", lambda made: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        window._on_all_done(results, verdict.decide(results))
+    assert not window.running and window.run_btn.isEnabled() and window.run_btn.text() == HY["gui.run_again"]
+    assert window.copy_btn.isEnabled() and all(button.isEnabled() for button in window.hero.games.buttons.values())
+
+
+def test_a_new_answer_tries_the_verdict_again(window, net, monkeypatch):
+    _finish(window, checks.run_checks(), None)
+    window.hero.choose(Screen.LAG)
+    assert window.verdict.explanation.key == "verdict.pc.explanation_lag"
+    with monkeypatch.context() as mp:
+        mp.setattr(gui, "decide", lambda *args: 1 / 0)
+        window.hero.choose(None)  # and a rule that breaks now doesn't leave the old answer's verdict
+    assert window.verdict is None and window.verdict_card.failed and window.copy_btn.isEnabled()
 
 
 # The Store screenshots' texts (WL-130): make_screenshots._texts() lists this window's texts by hand, and the committed

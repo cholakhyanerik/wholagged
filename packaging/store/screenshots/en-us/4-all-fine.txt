@@ -1,4 +1,5 @@
 wholagged
+About
 ՀԱՅ
 РУС
 ENG
@@ -88,4 +89,5 @@ Allow steam.exe and deadlock.exe through Windows Firewall
 6
 Turn off your VPN if it's on
 Copy report
+Save report
 steamstat.us

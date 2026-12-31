@@ -17,14 +17,14 @@ pointers (rule 17). Details are in `.claude/rules/`: **before changing a file, r
 - **Names:** product, repo, package (`src/wholagged/`) and command are `wholagged`; `dota-netcheck` is a
   deprecated alias that keeps working. The UI and the User-Agent use `APP_NAME` (never hard-code it).
 - **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.17.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **Status:** v0.18.x. The road to 1.0 is in [TASKS.md](TASKS.md).
 
 ## Architecture
 
 ```
 src/wholagged/
   __init__.py  entry point: GUI by default, --cli for the terminal, --game dota2|cs2|deadlock, --lang hy|ru|en,
-               --screen (with --cli); __version__, APP_NAME
+               --screen (with --cli), --help, --version; __version__, APP_NAME
   games.py     Game: what differs between the games (Valve's addresses, names, process, screens, own texts)
   checks.py    the seven checks (CHECKS, the router first) + run_checks(); standard library only
   icmp.py      ping: IcmpSendEcho via ctypes on Windows, an ICMP socket elsewhere (the `ping` command if refused)
@@ -33,7 +33,8 @@ src/wholagged/
   verdict.py   decide(): ordered rules → Verdict (side, headline, explanation, advice)
   report.py    plain-text report
   models.py    CheckResult, Verdict, Status, Side, Screen (what the player says the game shows)
-  gui.py       PySide6 window, design tokens, CheckWorker (QThread), the language switcher (retranslate())
+  gui.py       PySide6 window, design tokens, CheckWorker (QThread), the language switcher (retranslate()), QSettings
+  console.py   the terminal's own: the --help text, the wait for Enter when a double click opened wholagged-cli.exe
   i18n.py      t(key, **params) (lookup: language → en → key), Msg (a str that keeps key + params), system_language()
   locales/     hy.py (source), ru.py, en.py: one MESSAGES dict each
   icons/       the window's icon (generated, see packaging/icon/)

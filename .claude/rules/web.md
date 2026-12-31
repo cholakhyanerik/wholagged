@@ -67,7 +67,8 @@ description: "The website on Cloudflare: hosting, deploy, security headers, page
 
 ## The privacy policy must stay true
 - It names every host the app contacts (the constants in `checks.py`, the addresses in `games.py`, the URLs in `gui.py`), what the report
-  holds (`report.py`) and that nothing is stored or sent. A task that adds a network target, stores
+  holds (`report.py`), that nothing is sent, and the two choices the window keeps on the computer (`gui.md`, What the window
+  remembers). A task that adds a network target, stores
   something, reads a new kind of file or setting (the Steam files for the game's version, WL-155; the language
   settings), adds an update check or sends any data updates the policy in all three languages, with a new
   date, in the same task and before the release.

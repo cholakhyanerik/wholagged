@@ -105,6 +105,10 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   `processEvents()`. It also loads
   `make_screenshots.py` and checks, for every language and scenario, that `_texts()` is what the window holds
   (`_widget_texts()`), so a changed label in `gui.py` stales the Store screenshots' texts visibly (WL-130).
+  - Its autouse `settings` fixture puts the window's `QSettings` into a file in `tmp_path`: no test reads or changes this
+    computer's. `_start_app()` runs `run_gui()` with a function in place of the event loop.
+  - Keys go to the shown, active window (`_active()`): a `QShortcut` hears nothing in a hidden one. `started` counts the runs.
+- `test_console.py` (WL-171): `--help` and `--version` through `main()`, and `wait_for_enter()` on a fake console (`pc`). It needs no Qt.
 - `test_claude_hooks.py` tests the guard hook, the session check (with scratch files and recorded answers) and the copy
   of an edited rule file; `test_antigravity.py` the same hooks as Gemini gets them; `test_claude_md.py` checks the three
   rule files, `.claude/` and `.agents/`: sizes, headers, twins, and that nothing is there for one agent only.
@@ -202,6 +206,8 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 ## Pitfalls
 - A test of who gets how much of a time limit replaces the module's `time` with a clock of its own: a real `sleep(0.1)` took
   over 0.15 s on GitHub's Mac and failed one that had always passed (WL-169).
+- pytest puts its own `sys.stdout` and `sys.stdin` back between a fixture and the test: replace them inside the test (WL-171: set in
+  the fixture, the "redirected" tests passed without testing anything).
 - pytest runs with `-p no:cacheprovider` (no `.pytest_cache`), so `--lf` is not available.
 - Tests import `fakes` because pytest's default `prepend` import mode puts `tests/` on `sys.path`;
   there is no `conftest.py`.

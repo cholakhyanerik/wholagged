@@ -111,7 +111,7 @@ def _texts(game: Game, results: dict[str, CheckResult], made: Verdict) -> list[s
     """Every text of the finished window in the current language, one line each: the top bar, the left column from
     top to bottom (the last checks are scrolled out of view), then the verdict card. `_shot()` and `tests/test_gui.py`
     check it against the window's own widgets, so it can't miss a label the window gained. Never edit the `.txt` files by hand: the PNGs beside them would stay as they were."""
-    texts = [APP_NAME, *(LANGUAGE_LABELS[code] for code in i18n.LANGUAGES)]  # the switcher, in gui's order
+    texts = [APP_NAME, t("gui.about"), *(LANGUAGE_LABELS[code] for code in i18n.LANGUAGES)]  # the switcher, in gui's order
     total = len(checks.CHECKS)
     texts += [each.short for each in GAMES.values()]  # the game selector
     # The choice of what the game shows is unset (WL-148).
@@ -138,7 +138,7 @@ def _texts(game: Game, results: dict[str, CheckResult], made: Verdict) -> list[s
     texts += [t("report.verdict"), chip, render(made.headline), render(made.explanation), t("report.advice")]
     for n, advice in enumerate(made.advice, 1):
         texts += [str(n), render(advice)]
-    texts += [t("gui.copy_report"), "steamstat.us", *([t("gui.outage_reports")] if game.outages_url else [])]
+    texts += [t("gui.copy_report"), t("gui.save_report"), "steamstat.us", *([t("gui.outage_reports")] if game.outages_url else [])]
     return [line for text in texts for line in text.split("\n")]
 
 

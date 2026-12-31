@@ -6,6 +6,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-31
+
+### Added
+- The window remembers the language and the game you picked and opens with them the next time. Both are kept on your
+  computer only; `--lang` and `--game` still win, for that start. (WL-171)
+- Shortcuts: Enter starts the check or starts it again, Ctrl+Shift+C (⇧⌘C on a Mac) copies the report. If you moved to another
+  button with Tab, Enter presses that button. (WL-171)
+- *Save report* writes the report to a text file where you choose, next to *Copy report*. (WL-171)
+- While a check runs, the window shows how many seconds have passed. (WL-171)
+- *About* at the top of the window: the version, the license, links to GitHub and GitHub Sponsors, the open-source parts
+  inside, and in the Microsoft Store's app their license texts. (WL-171)
+- Screen readers read each check and each number with its state as one line. (WL-171)
+- `--help` (`-h`) lists the options in your language, `--version` shows the version. In a program without a console they open a
+  message box. (WL-171)
+
+### Changed
+- `wholagged-cli` started outside a terminal (a double click, Win+R) waits for Enter, so its window no longer closes on the
+  verdict. In a terminal, or when its output goes to a file or another program, it ends as before. (WL-171)
+- The privacy policy says what the app remembers, what *Save report* does and which pages *About* opens. (WL-171)
+
+### Fixed
+- An error inside the app while it made the verdict left the window on "Checking…" for good. Now the results stay, the report can
+  be copied without a verdict, and the check can be run again. (WL-171)
+
 ## [0.17.0] - 2026-12-31
 
 ### Added
@@ -1228,7 +1252,8 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
-[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.14.0...v0.15.0

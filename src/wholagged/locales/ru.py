@@ -565,6 +565,26 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Копировать отчёт",
     "gui.copied": "Скопировано",
     "gui.outage_reports": "Жалобы игроков",
+    # Saving the report to a file: the button (also the title of the system's "Save as" window), its label for a moment after
+    # it worked (the code adds the ✓), the kind of file in that window's list, and what is said when the file can't be written.
+    "gui.save_report": "Сохранить отчёт",
+    "gui.saved": "Сохранено",
+    "gui.text_files": "Текстовые файлы",
+    "gui.save_failed": "Не удалось сохранить отчёт в эту папку. Выбери другую или просто скопируй отчёт.",
+    # How long the check has been running, after the hint of the current check.
+    "gui.elapsed": "{seconds} с",
+    # In the verdict card after a run whose verdict couldn't be made (a bug in the app); {about} is gui.about.
+    "gui.verdict_failed": "Проверки закончены, но сделать вывод не удалось: это ошибка в программе. Результаты и отчёт на "
+                          "месте. Пожалуйста, напиши нам об этом на GitHub: нажми «{about}» вверху окна, ссылка там.",
+    # The About window. gui.about is also the button at the top that opens it; the parts' names, versions and licenses come
+    # from the code. gui.about.license_texts opens the folder with the license texts, gui.about.sponsor GitHub Sponsors.
+    "gui.about": "О программе",
+    "gui.about.license": "Бесплатно для некоммерческого использования (PolyForm Noncommercial License 1.0.0). Для "
+                         "использования в бизнесе нужна отдельная лицензия от автора.",
+    "gui.about.parts": "Компоненты с открытым кодом",
+    "gui.about.license_texts": "Открыть папку с лицензиями",
+    "gui.about.sponsor": "Поддержать",
+    "gui.close": "Закрыть",
     # The optional question above the main button: what the game shows (`models.Screen`; gui.screen.none = no answer).
     # gui.screen.title is the small label left of the dropdown button, which shows the chosen option. It is for this
     # window only: nothing is saved or sent. The games' own messages are quoted in English in every language, so
@@ -613,6 +633,19 @@ MESSAGES: dict[str, str] = {
     "cli.screen_invalid": "--screen: неизвестное значение «{value}». Выбери один из вариантов: {screens}",
     # The same for a wrong --game; {games} is "dota2, cs2, deadlock".
     "cli.game_invalid": "--game: неизвестная игра «{value}». Выбери один из вариантов: {games}",
+    # --help: what the app is, how it is started, and a line under each option (the options themselves are in the code).
+    # {program} is what was typed: wholagged or wholagged-cli.
+    "cli.help.about": "Выясняет, почему Dota 2, CS2 или Deadlock лагает или не подключается: проблема в твоём интернете, у "
+                      "провайдера или на серверах Valve?",
+    "cli.help.usage": "Использование: {program} [параметры]",
+    "cli.help.cli": "Запустить проверки в терминале, без окна",
+    "cli.help.game": "Какую игру проверить. По умолчанию — Dota 2, а в окне — игра, выбранная последней",
+    "cli.help.screen": "Что показывает игра: советы подстроятся под это. Только в терминале; у CS2 нет варианта logging-in",
+    "cli.help.lang": "Язык. По умолчанию — как на компьютере, а в окне — тот, что был выбран последним",
+    "cli.help.help": "Показать эту справку",
+    "cli.help.version": "Показать версию",
+    # wholagged-cli.exe opened by a double click: its window would close at once.
+    "cli.press_enter": "Нажми Enter, чтобы закрыть окно",
     # Short error words, lowercase, shown in brackets after what failed.
     "error.timeout": "тайм-аут",
     "error.refused": "соединение отклонено",

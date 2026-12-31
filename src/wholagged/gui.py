@@ -3,12 +3,33 @@
 from __future__ import annotations
 
 import contextlib
+import platform
+import ssl
 import sys
+import time
+import traceback
 from collections.abc import Callable
+from datetime import datetime
 from itertools import pairwise
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6 import __version__ as PYSIDE_VERSION
+from PySide6.QtCore import (
+    QEvent,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    QSettings,
+    QSize,
+    QStandardPaths,
+    Qt,
+    QThread,
+    QTimer,
+    QUrl,
+    Signal,
+    qVersion,
+)
 from PySide6.QtGui import (
     QActionGroup,
     QCloseEvent,
@@ -22,19 +43,24 @@ from PySide6.QtGui import (
     QGuiApplication,
     QIcon,
     QKeyEvent,
+    QKeySequence,
     QLinearGradient,
     QMouseEvent,
     QPainter,
     QPainterPath,
     QPaintEvent,
+    QPalette,
     QPen,
     QPixmap,
     QRadialGradient,
     QResizeEvent,
+    QShortcut,
 )
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
+    QDialog,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -72,9 +98,13 @@ from .report import build_report
 from .verdict import decide
 
 STEAMSTAT_URL = "https://steamstat.us/"
+GITHUB_URL = "https://github.com/cholakhyanerik/wholagged"
+SPONSORS_URL = "https://github.com/sponsors/cholakhyanerik"
 # wholagged-<px>.png, made from packaging/icon/wholagged.svg by packaging/icon/make_icons.py (WL-76).
 ICONS = Path(__file__).with_name("icons")
 NO_VALUE = "—"
+ENTER = "Enter"  # the key's name in a tooltip, the same in every language
+COPY_KEYS = QKeySequence("Ctrl+Shift+C")  # on a Mac Qt makes it ⇧⌘C
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 
 # -- design tokens (.claude/rules/gui.md, Design) ------------------------------ #
@@ -116,6 +146,7 @@ MARGIN_X, MARGIN_Y = 24, 20
 CARD_GAP, COLUMN_GAP = 12, 16
 VERDICT_WIDTH = 400
 SCROLLBAR, SCROLLBAR_GAP = 4, 8  # its width, and what it keeps from the content
+MODIFIERS = (Qt.Key.Key_Alt, Qt.Key.Key_AltGr, Qt.Key.Key_Control, Qt.Key.Key_Meta, Qt.Key.Key_Shift)
 CHOICE_GAP = 10  # between "What does Dota show?" and its answer
 SHORTENED_WIDTH = 120  # a button that may shorten its text keeps at least this much
 LINK_PAD = 6  # room for a link's focus ring: the link starts this much left of the texts around it
@@ -150,6 +181,7 @@ def _vertical(top: str, bottom: str) -> str:
 STYLE = f"""
 QWidget {{ color: {TEXT}; }}
 QMainWindow {{ background: {BG}; }}
+QDialog {{ background: {SOLID}; }}
 QScrollArea {{ background: transparent; border: none; }}
 QLabel {{ background: transparent; }}
 QLabel#muted {{ color: {TEXT2}; }}
@@ -245,6 +277,16 @@ def _label(name: str, pt: float, weight: QFont.Weight = REGULAR, *, wrap: bool =
     label.setWordWrap(wrap)
     _set_font(label, pt, weight, **role)
     return label
+
+
+def _named(title: str, said: list[str]) -> str:
+    """The accessible name of a part made of several labels: "Router ping: 2 ms, OK"."""
+    return f"{title}: {', '.join(said)}" if said else title
+
+
+def _with_keys(text: str, keys: str) -> str:
+    """A button's tooltip that names its shortcut: "Copy report (Ctrl+Shift+C)"."""
+    return f"{text} ({keys})"
 
 
 def _details_label(is_open: bool) -> str:
@@ -437,14 +479,15 @@ class Button(QPushButton):
         super().focusInEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        self._set_keyboard(True)
+        if event.key() not in MODIFIERS:  # Alt+Tab to the game and back says nothing about this button
+            self.set_keyboard(True)
         super().keyPressEvent(event)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        self._set_keyboard(False)
+        self.set_keyboard(False)
         super().mousePressEvent(event)
 
-    def _set_keyboard(self, keyboard: bool) -> None:
+    def set_keyboard(self, keyboard: bool) -> None:
         self.keyboard = keyboard
         self.update()
 
@@ -731,7 +774,7 @@ class HeroCard(QFrame):
         choice.addWidget(self.screen_btn)
         choice.addStretch(1)
         self.run_btn = PrimaryButton()
-        self.status_lbl = _label("muted", 9.5, wrap=True)
+        self.status_lbl = _label("muted", 9.5, wrap=True, digits=True)
         run_row = QHBoxLayout()
         run_row.setSpacing(14)
         run_row.addWidget(self.run_btn)
@@ -863,10 +906,18 @@ class MetricTile(QFrame):
         color = TEXT3 if value == NO_VALUE else STATUS_COLORS[status] if status in (Status.WARN, Status.FAIL) else TEXT
         self.value.setText(value)
         self.value.setStyleSheet(f"color: {color};")
+        self._name_it()
         self.update()
 
     def retranslate(self) -> None:
         self.caption.setText(t(f"gui.metric.{self.name}"))
+        self._name_it()
+
+    def _name_it(self) -> None:
+        """For a screen reader: the caption, the value and what the dot's colour says; the caption alone before a run."""
+        value = self.value.text()
+        said = [text for text in (value if value != NO_VALUE else "", t(f"status.{self.status}") if self.status else "") if text]
+        self.setAccessibleName(_named(self.caption.text(), said))
 
     def paintEvent(self, event: QPaintEvent) -> None:
         super().paintEvent(event)
@@ -1152,6 +1203,8 @@ class CheckRow(QFrame):
         if res and res.details:
             self.details.setText("\n".join(render(line) for line in res.details))
         self.toggle.setText(_details_label(self.details_open()))
+        said = (self.state.text(), self.summary.text(), self.latency.text())
+        self.setAccessibleName(_named(self.title.text(), [text for text in said if text]))
 
     def details_open(self) -> bool:
         # isHidden(), not isVisible(): the details' own state, also while the window itself is hidden.
@@ -1227,6 +1280,7 @@ class VerdictCard(QFrame):
         super().__init__()
         self.setObjectName("verdict")
         self.verdict: Verdict | None = None
+        self.failed = False  # a finished run whose verdict couldn't be made
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(22, 20, 22, 20)
         self.lay.setSpacing(0)
@@ -1260,7 +1314,12 @@ class VerdictCard(QFrame):
         self.lay.addWidget(line)
         self.lay.addSpacing(14)
         self.copy_btn = PrimaryButton()
-        self.copy_btn.setEnabled(False)
+        self.save_btn = Button("ghost", 10, MEDIUM, 36)
+        report = QHBoxLayout()
+        report.setSpacing(8)
+        report.addWidget(self.copy_btn, 1)
+        report.addWidget(self.save_btn)
+        self.set_report_enabled(False)
         self.steamstat_btn = Button("ghost", 10, MEDIUM, 36)
         self.steamstat_btn.setText("steamstat.us")
         self.isdown_btn = Button("ghost", 10, MEDIUM, 36)
@@ -1269,7 +1328,7 @@ class VerdictCard(QFrame):
         for button in (self.steamstat_btn, self.isdown_btn):
             _set_button_icon(button, "out", TEXT3, after=True)
             links.addWidget(button, 1)
-        self.lay.addWidget(self.copy_btn)
+        self.lay.addLayout(report)
         self.lay.addSpacing(10)
         self.lay.addLayout(links)
         self.clear()
@@ -1336,19 +1395,26 @@ class VerdictCard(QFrame):
             self.scroll.set_content(self.body)
         self.scroll.setVisible(not inline)
 
-    def show_verdict(self, verdict: Verdict) -> None:
-        self._show(verdict)
+    def set_report_enabled(self, enabled: bool) -> None:
+        self.copy_btn.setEnabled(enabled)
+        self.save_btn.setEnabled(enabled)
+
+    def show_verdict(self, verdict: Verdict | None) -> None:
+        """A finished run's verdict; None when it couldn't be made, which the card then says."""
+        self._show(verdict, failed=verdict is None)
 
     def clear(self) -> None:
         self._show(None)
 
-    def _show(self, verdict: Verdict | None) -> None:
-        self.verdict = verdict
+    def _show(self, verdict: Verdict | None, *, failed: bool = False) -> None:
+        self.verdict, self.failed = verdict, failed
         border = f"QFrame#verdict {{ border-color: {_rgba(SIDE_COLORS[verdict.side], 0.45)}; }}" if verdict else ""
         self.setStyleSheet(border)
         self.chip.setVisible(verdict is not None)
         self.answer.setVisible(verdict is not None)
         self.placeholder.setVisible(verdict is None)
+        for widget in (self.outcomes, *self.outcome_chips.values()):
+            widget.setVisible(not failed)  # no answer is possible any more
         self.scroll.verticalScrollBar().setValue(0)
         self.retranslate()
         self.update()
@@ -1356,7 +1422,7 @@ class VerdictCard(QFrame):
     def retranslate(self) -> None:
         """The verdict in the current language: its texts through `render()`, the chip looked up from its side."""
         self.title.setText(t("report.verdict"))
-        self.hint.setText(t("gui.verdict_placeholder"))
+        self.hint.setText(t("gui.verdict_failed", about=t("gui.about")) if self.failed else t("gui.verdict_placeholder"))
         self.outcomes.setText(t("gui.outcomes"))
         for side, chip in self.outcome_chips.items():
             chip.set_side(side, filled=False)
@@ -1387,11 +1453,125 @@ class VerdictCard(QFrame):
         _draw_button_glow(p, self.copy_btn)
 
 
+# -- small windows over the main one ------------------------------------------------------- #
+class Dialog(QDialog):
+    """A window over the main one, in its look whatever the system's theme is: a text, and a button that closes it. Made
+    anew each time it opens, in the language of that moment: the main window can't be used until it is closed."""
+
+    def __init__(self, parent: QWidget, title: str, text: str = "") -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setWindowTitle(title)
+        self.setFixedWidth(440)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24 - LINK_PAD, 22, 24, 20)  # a link starts further left than a text, so its letters line up
+        lay.setSpacing(20)
+        self.body = QVBoxLayout()
+        self.body.setSpacing(6)
+        lay.addLayout(self.body)
+        if text:
+            self.add_text(text)
+        self.buttons = QHBoxLayout()
+        self.buttons.setContentsMargins(LINK_PAD, 0, 0, 0)
+        self.buttons.setSpacing(8)
+        self.buttons.addStretch(1)
+        self.close_btn = self.add_button(t("gui.close"), self.accept)
+        self.close_btn.setDefault(True)
+        lay.addLayout(self.buttons)
+        _dark_title_bar(self)
+
+    def open(self) -> None:
+        self.close_btn.setFocus()
+        super().open()
+        self.close_btn.set_keyboard(False)  # Qt gives the focus as if Tab was pressed, but nobody used the keyboard yet
+
+    def add_text(self, text: str, name: str = "explanation", pt: float = 10, weight: QFont.Weight = REGULAR) -> None:
+        label = _label(name, pt, weight, wrap=True)
+        label.setContentsMargins(LINK_PAD, 0, 0, 0)
+        label.setText(text)
+        self.body.addWidget(label)
+
+    def add_button(self, text: str, action: Callable[[], object], at: int = -1) -> Button:
+        button = Button("ghost", 10, MEDIUM, 36)
+        button.setText(text)
+        button.clicked.connect(lambda _checked=False: action())
+        self.buttons.insertWidget(at, button)
+        return button
+
+
+def _licenses_folder() -> Path | None:
+    """The license texts the Microsoft Store's package carries next to the program (`make_msix.py`); None elsewhere, where
+    each part was installed by itself, with its own."""
+    folder = Path(sys.executable).with_name("licenses")
+    return folder if getattr(sys, "frozen", False) and folder.is_dir() else None
+
+
+def open_source_parts() -> list[tuple[str, str]]:
+    """The open-source parts the app runs on, each with its version where it says one, and its license. Named as in
+    `make_msix.COMPONENTS`; the last two are there in the Windows build only."""
+    lgpl = "GNU LGPL v3"
+    parts = [
+        (f"Python {platform.python_version()}", "PSF License Version 2"),
+        (f"Qt {qVersion()}", lgpl),
+        (f"Qt for Python (PySide6) {PYSIDE_VERSION}", lgpl),
+        (" ".join(ssl.OPENSSL_VERSION.split()[:2]), "Apache License 2.0"),
+    ]
+    if getattr(sys, "frozen", False):
+        parts += [("libffi", "MIT License"), ("PyInstaller", "GNU GPL v2+, Bootloader Exception")]
+    return parts
+
+
+def _open_url(url: str) -> Callable[[], object]:
+    return lambda: QDesktopServices.openUrl(QUrl(url))
+
+
+class AboutDialog(Dialog):
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent, t("gui.about"))
+        header = QHBoxLayout()
+        header.setContentsMargins(LINK_PAD, 0, 0, 0)
+        header.setSpacing(12)
+        icon = app_icon()
+        header.addWidget(Painted(40, lambda p, rect: icon.paint(p, rect.toRect())))
+        name = _label("title", 13, BOLD)
+        name.setText(f"{APP_NAME} {__version__}")
+        header.addWidget(name, 1)
+        self.body.addLayout(header)
+        self.body.addSpacing(8)
+        self.add_text(t("gui.about.license"))
+        self.body.addSpacing(10)
+        self.add_text(t("gui.about.parts"), "cardTitle", 10.5, SEMIBOLD)
+        for part, license_name in open_source_parts():
+            self.add_text(f"{part} · {license_name}", "muted", 9.5)
+        self.folder = _licenses_folder()
+        self.licenses_btn = Button("link", 9, REGULAR)
+        self.licenses_btn.setText(t("gui.about.license_texts"))
+        self.licenses_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder))))
+        self.licenses_btn.setVisible(self.folder is not None)
+        self.body.addWidget(self.licenses_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        self.github_btn = self.add_button("GitHub", _open_url(GITHUB_URL), 0)
+        self.sponsor_btn = self.add_button(t("gui.about.sponsor"), _open_url(SPONSORS_URL), 1)
+        for button in (self.github_btn, self.sponsor_btn):
+            _set_button_icon(button, "out", TEXT3, after=True)
+        for first, second in pairwise((self.licenses_btn, self.github_btn, self.sponsor_btn, self.close_btn)):
+            QWidget.setTabOrder(first, second)
+
+
 # -- the window ------------------------------------------------------------------------- #
+def _verdict(results: dict[str, CheckResult], screen: Screen | None, game: Game) -> Verdict | None:
+    """`decide()`, or None when it fails: a bug in one rule must not cost the player the results, nor leave the window on
+    "Checking…" for ever."""
+    try:
+        return decide(results, screen, game)
+    except Exception:  # noqa: BLE001 - whatever a rule trips over; the window says that there is no verdict
+        traceback.print_exc()  # for a terminal; a windowed program has none, and nothing is printed
+        return None
+
+
 class CheckWorker(QThread):
     check_started = Signal(str)
     check_done = Signal(object)
-    all_done = Signal(object, object)
+    all_done = Signal(object, object)  # the results, and the verdict or None (`_verdict()`)
     game: Game = DOTA2
     screen: Screen | None = None  # what the player said the game shows when the run started (WL-148)
 
@@ -1401,7 +1581,7 @@ class CheckWorker(QThread):
             on_result=self.check_done.emit,
             game=self.game,
         )
-        self.all_done.emit(results, decide(results, self.screen, self.game))
+        self.all_done.emit(results, _verdict(results, self.screen, self.game))
 
 
 class TopBar(QFrame):
@@ -1423,6 +1603,9 @@ class TopBar(QFrame):
         lay.addWidget(title)
         lay.addSpacing(11)
         lay.addWidget(self.version)
+        lay.addSpacing(8)
+        self.about_btn = Button("link", 9, MEDIUM)
+        lay.addWidget(self.about_btn)
         lay.addStretch(1)
         # The language switcher: each language under its own name, so a player finds theirs in any language.
         self.languages = Segments("lang", {code: (LANGUAGE_LABELS[code], LANGUAGE_NAMES[code]) for code in LANGUAGES})
@@ -1439,13 +1622,22 @@ class MainWindow(QMainWindow):
         self.results: dict[str, CheckResult] = {}
         self.verdict: Verdict | None = None
         self.running = False  # from start() to all_done: the worker thread may still be finishing after it
+        self.finished = False  # a run ended and its results are shown, with a verdict or (`_verdict()`) without one
         self.current: CheckSpec | None = None  # the check that runs now, named next to the main button
-        self.copied = QTimer(self)  # while active, the copy button says "Copied ✓"
-        self.copied.setSingleShot(True)
-        self.copied.setInterval(1600)
-        self.copied.timeout.connect(self._show_copy_label)
+        self.started_at = 0.0
+        self.seconds = QTimer(self)  # ticks while a run goes on
+        self.seconds.setInterval(1000)
+        self.seconds.setTimerType(Qt.TimerType.PreciseTimer)  # a coarse one is late, and would skip a second now and then
+        self.seconds.timeout.connect(self._show_status)
+        self.copied, self.saved = QTimer(self), QTimer(self)  # while one is active, its button says "Copied ✓" / "Saved ✓"
+        for timer in (self.copied, self.saved):
+            timer.setSingleShot(True)
+            timer.setInterval(1600)
+            timer.timeout.connect(self._show_report_labels)
 
         self.topbar = TopBar()
+        self.about_btn = self.topbar.about_btn
+        self.about_btn.clicked.connect(self.show_about)
         self.lang_buttons = self.topbar.languages.buttons
         self.topbar.languages.picked.connect(self.switch_language)
         self.hero = HeroCard()
@@ -1460,7 +1652,9 @@ class MainWindow(QMainWindow):
         self.rows = self.checks_card.rows
         self.verdict_card = VerdictCard()
         self.copy_btn, self.isdown_btn = self.verdict_card.copy_btn, self.verdict_card.isdown_btn
+        self.save_btn = self.verdict_card.save_btn
         self.copy_btn.clicked.connect(self.copy_report)
+        self.save_btn.clicked.connect(self.save_report)
         self.verdict_card.steamstat_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(STEAMSTAT_URL)))
         self.isdown_btn.clicked.connect(self._open_outage_reports)
 
@@ -1493,6 +1687,14 @@ class MainWindow(QMainWindow):
         self.narrow: bool | None = None
         self._arrange(False)
         self.retranslate()
+        for keys, action in (
+            (QKeySequence(Qt.Key.Key_Return), self._on_enter),
+            (QKeySequence(Qt.Key.Key_Enter), self._on_enter),  # the number pad's
+            (COPY_KEYS, self.copy_btn.click),  # click(): nothing happens while the button is disabled
+        ):
+            shortcut = QShortcut(keys, self)
+            shortcut.setAutoRepeat(False)  # a key held down would start one check after another
+            shortcut.activated.connect(action)
         self.run_btn.setFocus()  # the one big action keeps the first focus, ahead of the switcher above it
 
     # -- layout --------------------------------------------------------------- #
@@ -1527,9 +1729,9 @@ class MainWindow(QMainWindow):
         self.tiles.arrange()
 
         # Tab goes as the eye does: the verdict's buttons before the checks in one column, after them in two.
-        answer = [card.scroll, self.copy_btn, card.steamstat_btn, self.isdown_btn]
+        answer = [card.scroll, self.copy_btn, self.save_btn, card.steamstat_btn, self.isdown_btn]
         checks = [row.toggle for row in self.rows.values()]
-        order = [*self.lang_buttons.values(), *self.hero.games.buttons.values(), self.hero.screen_btn, self.run_btn,
+        order = [self.about_btn, *self.lang_buttons.values(), *self.hero.games.buttons.values(), self.hero.screen_btn, self.run_btn,
                  *(answer + checks if narrow else checks + answer), self.scroll]
         for first, second in pairwise(order):
             QWidget.setTabOrder(first, second)
@@ -1550,9 +1752,10 @@ class MainWindow(QMainWindow):
         """Every text in the current language: the labels with `t()`, from the window's state, and the results and
         the verdict with `render()`, by the rows and the verdict card."""
         self.lang_buttons[get_language()].setChecked(True)  # the group is exclusive: this unchecks the others
+        self.about_btn.setText(t("gui.about"))
         self.hero.retranslate()
         self._show_run_state()
-        self._show_copy_label()
+        self._show_report_labels()
         self.tiles.retranslate()
         self.checks_card.retranslate()
         self.verdict_card.retranslate()
@@ -1560,13 +1763,11 @@ class MainWindow(QMainWindow):
     def _show_run_state(self) -> None:
         """The main button, the line next to it, the ring and the route: before the first run, while one runs,
         after it."""
-        done = self.verdict is not None
-        if self.running:
-            self.run_btn.setText(t("gui.running"))
-            self.status_lbl.setText(f"{self.current.hint}…" if self.current else "")
-        else:
-            self.run_btn.setText(t("gui.run_again" if done else "gui.run"))
-            self.status_lbl.setText(t("gui.ready" if done else "gui.duration"))
+        done = self.finished
+        label = t("gui.running" if self.running else "gui.run_again" if done else "gui.run")
+        self.run_btn.setText(label)
+        self.run_btn.setToolTip("" if self.running else _with_keys(label, ENTER))
+        self._show_status()
         self.status_lbl.setStyleSheet(f"color: {RUNNING if self.running else TEXT2};")
         if not done:
             self.run_btn.setIcon(QIcon())
@@ -1577,35 +1778,63 @@ class MainWindow(QMainWindow):
         self.ring.show_marks(list(marks.values()), caption)
         self.route.show_marks(marks, self.verdict.side if self.verdict else None)
 
-    def _show_copy_label(self) -> None:
+    def _show_status(self) -> None:
+        """The line next to the main button: during a run what is checked now, and for how long the run has gone on."""
+        if not self.running:
+            self.status_lbl.setText(t("gui.ready" if self.finished else "gui.duration"))
+            return
+        seconds = round(time.monotonic() - self.started_at)
+        parts = [f"{self.current.hint}…" if self.current else "", t("gui.elapsed", seconds=seconds) if seconds else ""]
+        self.status_lbl.setText(" ".join(filter(None, parts)))
+
+    def _show_report_labels(self) -> None:
         self.copy_btn.setText(f"{t('gui.copied')} ✓" if self.copied.isActive() else t("gui.copy_report"))
+        self.copy_btn.setToolTip(_with_keys(t("gui.copy_report"), COPY_KEYS.toString(QKeySequence.SequenceFormat.NativeText)))
+        self.save_btn.setText(f"{t('gui.saved')} ✓" if self.saved.isActive() else t("gui.save_report"))
 
     # -- actions -------------------------------------------------------------- #
+    def _park_focus(self, *going: QWidget) -> None:
+        """Puts the focus on the background before the widget that has it is disabled or hidden. Qt would move it on as if Tab
+        was pressed, to a button nobody chose, and Enter would press that one; a window with no focus gives it to its first
+        button when the user comes back to it. (Not hasFocus(): the window may be in the background.)"""
+        if self.focusWidget() in going:
+            self.centralWidget().setFocus()
+
     def _forget_run(self) -> None:
         """The window as before the first run: nothing measured, no verdict, nothing to copy."""
+        self._park_focus(self.copy_btn, self.save_btn, *(row.toggle for row in self.rows.values()))
         self.results = {}
         self.verdict = None
+        self.finished = False
         self.current = None
         self.verdict_card.clear()
         self.tiles.show_results({})
-        self.copy_btn.setEnabled(False)
+        self.verdict_card.set_report_enabled(False)
         for row in self.rows.values():
             row.set_pending()
 
     def _lock_choices(self, locked: bool) -> None:
         """The game and the answer are read when a run starts, and its verdict is made for them."""
-        for button in (*self.hero.games.buttons.values(), self.hero.screen_btn):
+        choices = (*self.hero.games.buttons.values(), self.hero.screen_btn)
+        if locked:
+            self._park_focus(*choices)
+        for button in choices:
             button.setEnabled(not locked)
+
+    def _on_enter(self) -> None:
+        """Enter starts the check, unless Tab has led to another button: then it presses that one, whose ring shows. Else
+        Enter on "Copy report" would throw away the results it was about to copy."""
+        focused = self.focusWidget()
+        (focused if isinstance(focused, Button) and focused.keyboard else self.run_btn).click()
 
     def start(self) -> None:
         if self.worker and self.worker.isRunning():
             return
         self._forget_run()
         self.running = True
-        if self.focusWidget() is self.run_btn:  # not hasFocus(): the window may be in the background
-            # Park it on the background: from a disabled button Qt moves the focus on, as if Tab was pressed, and a
-            # window with no focus gives it to its first button, a language, when the user comes back to it.
-            self.centralWidget().setFocus()
+        self.started_at = time.monotonic()
+        self.seconds.start()
+        self._park_focus(self.run_btn)
         self.run_btn.setEnabled(False)
         self._lock_choices(True)
         self._show_run_state()
@@ -1616,6 +1845,7 @@ class MainWindow(QMainWindow):
         self.worker.check_started.connect(self._on_started)
         self.worker.check_done.connect(self._on_done)
         self.worker.all_done.connect(self._on_all_done)
+        self.worker.finished.connect(self._on_thread_end)
         self.worker.start()
 
     def _on_started(self, key: str) -> None:
@@ -1629,24 +1859,37 @@ class MainWindow(QMainWindow):
         self.tiles.show_results(self.results)
         self._show_run_state()
 
-    def _on_all_done(self, results: dict[str, CheckResult], verdict: Verdict) -> None:
+    def _on_all_done(self, results: dict[str, CheckResult], verdict: Verdict | None) -> None:
         self.results = results
         self.verdict = verdict
         self.running = False
+        self.finished = True
+        self.seconds.stop()
         self.current = None
-        self.verdict_card.show_verdict(verdict)
-        self.copy_btn.setEnabled(True)
+        self.verdict_card.set_report_enabled(True)  # every button first: whatever fails while drawing, the window works
         self.run_btn.setEnabled(True)
         self._lock_choices(False)
         if self.focusWidget() in (None, self.centralWidget()):
             self.run_btn.setFocus()  # back where start() took it from, unless the user moved on
+        for row in self.rows.values():
+            if row.running:  # the run broke off in this check
+                row.set_pending()
         self._show_run_state()
+        self.verdict_card.show_verdict(verdict)
+
+    def _on_thread_end(self) -> None:
+        """The thread is over, and `all_done` came before this. When it didn't, something outside the checks crashed: the run
+        ends with the results so far and no verdict, in place of "Checking…" for ever."""
+        if self.running and not self.worker.isRunning():  # not a late signal of the run before
+            self._on_all_done(self.results, None)
 
     def _on_game(self, game: Game) -> None:
         """Another game: its name in the texts, and nothing of a finished run left. Those relays, that Game Coordinator
         and that verdict were the other game's. Never during a run: the selector is locked then."""
         for spec in checks_for(game):
             self.rows[spec.key].spec = spec
+        if game.outages_url is None:
+            self._park_focus(self.isdown_btn)
         self.isdown_btn.setVisible(game.outages_url is not None)  # another game's page would mislead
         self._forget_run()
         self._show_run_state()
@@ -1656,19 +1899,48 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl(url))
 
     def _on_screen(self, screen: Screen | None) -> None:
-        """The player says what the game shows: a verdict that is already there is made again from the same results at
-        once, so nobody has to wait for another run. Before the first verdict, and during a run (`start()` clears it,
+        """The player says what the game shows: a finished run's verdict is made again from the same results at
+        once, so nobody has to wait for another run. Before the first run, and during one (`start()` forgets the last,
         and the button is locked), there is nothing to make again."""
-        if self.verdict is None:
+        if not self.finished:
             return
-        self.verdict = decide(self.results, screen, self.hero.game)
+        self.verdict = _verdict(self.results, screen, self.hero.game)
         self.verdict_card.show_verdict(self.verdict)
         self._show_run_state()
 
+    def _report(self) -> str:
+        return build_report(self.results, self.verdict, self.hero.game)
+
     def copy_report(self) -> None:
-        QGuiApplication.clipboard().setText(build_report(self.results, self.verdict, self.hero.game))
+        QGuiApplication.clipboard().setText(self._report())
         self.copied.start()  # a second copy within the 1.6 s starts it again, so the ✓ stays its full time
-        self._show_copy_label()
+        self._show_report_labels()
+
+    def save_report(self) -> None:
+        """The same text into a file, where the player says; nothing is written without that."""
+        if not (path := self._ask_for_file()):
+            return
+        try:
+            path.write_text(self._report(), encoding="utf-8-sig")  # the mark tells older Windows programs it is UTF-8
+        except OSError:  # no right to write there, a full disk, a drive that is gone
+            Dialog(self, t("gui.save_report"), t("gui.save_failed")).open()
+            return
+        self.saved.start()
+        self._show_report_labels()
+
+    def _ask_for_file(self) -> Path | None:
+        """The system's own "Save as" window, with a name that says when; None when the player closes it."""
+        documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        dialog = QFileDialog(self, t("gui.save_report"), documents, f"{t('gui.text_files')} (*.txt)")
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setDefaultSuffix("txt")  # added before the window asks about replacing a file
+        dialog.selectFile(f"{APP_NAME}-{datetime.now().astimezone():%Y-%m-%d-%H%M}.txt")
+        chosen = dialog.exec() == QDialog.DialogCode.Accepted
+        dialog.deleteLater()
+        return Path(dialog.selectedFiles()[0]) if chosen else None
+
+    def show_about(self) -> None:
+        AboutDialog(self).open()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.worker and self.worker.isRunning():
@@ -1734,8 +2006,17 @@ def _application() -> QApplication:
 
 def show_error(message: str) -> None:
     """A command-line mistake, shown where a windowed program has no console (`__init__.usage_error`)."""
+    _message_box(QMessageBox.Icon.Warning, message)
+
+
+def show_message(message: str) -> None:
+    """What `--help` and `--version` print, where there is no console (`__init__.say`)."""
+    _message_box(QMessageBox.Icon.Information, message)
+
+
+def _message_box(icon: QMessageBox.Icon, message: str) -> None:
     _app = _application()  # kept in a name: Qt needs it alive for the box
-    box = QMessageBox(QMessageBox.Icon.Warning, APP_NAME, message)
+    box = QMessageBox(icon, APP_NAME, message)
     box.setTextFormat(Qt.TextFormat.PlainText)  # it quotes what was typed: Qt would read `<b>` in it as markup
     box.exec()
 
@@ -1748,6 +2029,7 @@ def style_app(app: QApplication) -> QApplication:
         # "Segoe UI Variable Text": that name has no semibold, and Qt would take the bold.
         variable = ["Segoe UI Variable"] if "Segoe UI Variable" in QFontDatabase.families() else []
         app.setFont(_font(QFont([*variable, "Segoe UI"]), 10))
+    app.setPalette(QPalette(QColor(SOLID), QColor(SOLID)))  # for what Qt draws itself: a Linux without its own file window
     app.setStyleSheet(STYLE)
     return app
 
@@ -1760,10 +2042,39 @@ def _fit_to_screen(win: QWidget) -> None:
     win.resize(WINDOW.boundedTo(room))
 
 
-def run_gui(game: Game = DOTA2) -> int:
+def _settings() -> QSettings:
+    """Where the player's last language and game are kept, on this computer only: Windows' registry (HKCU), a preferences
+    file on a Mac, a file in ~/.config on Linux."""
+    settings = QSettings(QSettings.Format.NativeFormat, QSettings.Scope.UserScope, APP_NAME, APP_NAME)
+    settings.setFallbacksEnabled(False)  # the app's own values only, none set for every program or every user
+    return settings
+
+
+def _remembered(settings: QSettings) -> tuple[str | None, Game | None]:
+    """The language and the game chosen last; None for one never chosen, or a value that is none of ours: the settings can
+    be edited by hand, or come from a newer version."""
+    language, game = settings.value("language"), settings.value("game")
+    return (language if isinstance(language, str) and language in LANGUAGES else None,
+            GAMES.get(game) if isinstance(game, str) else None)
+
+
+def _remember_choices(win: MainWindow, settings: QSettings) -> None:
+    """Only what the player picks in the window is kept: `--lang` and `--game` are for one start."""
+    win.topbar.languages.picked.connect(lambda code: settings.setValue("language", code))
+    win.hero.games.picked.connect(lambda key: settings.setValue("game", key))
+
+
+def run_gui(game: Game | None = None, language: str | None = None) -> int:
+    """`game` and `language` are the command line's, None when not typed: then the player's last choice counts. `main()` has
+    set `language`, or the computer's, already."""
     app = style_app(_application())
+    settings = _settings()
+    last_language, last_game = _remembered(settings)
+    if language is None and last_language:
+        set_language(last_language)
     win = MainWindow()
-    win.hero.choose_game(game)
+    win.hero.choose_game(game or last_game or DOTA2)
+    _remember_choices(win, settings)
     _fit_to_screen(win)
     _dark_title_bar(win)  # before show(), or the bar would flash white
     win.show()

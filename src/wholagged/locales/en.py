@@ -539,6 +539,26 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Copy report",
     "gui.copied": "Copied",
     "gui.outage_reports": "Outage reports",
+    # Saving the report to a file: the button (also the title of the system's "Save as" window), its label for a moment after
+    # it worked (the code adds the ✓), the kind of file in that window's list, and what is said when the file can't be written.
+    "gui.save_report": "Save report",
+    "gui.saved": "Saved",
+    "gui.text_files": "Text files",
+    "gui.save_failed": "The report couldn't be saved there. Choose another folder, or copy the report instead.",
+    # How long the check has been running, after the hint of the current check.
+    "gui.elapsed": "{seconds} s",
+    # In the verdict card after a run whose verdict couldn't be made (a bug in the app); {about} is gui.about.
+    "gui.verdict_failed": "The checks are done, but the verdict couldn't be made: that's a bug in the app. The results and the "
+                          'report are still here. Please tell us on GitHub: press "{about}" at the top, the link is there.',
+    # The About window. gui.about is also the button at the top that opens it; the parts' names, versions and licenses come
+    # from the code. gui.about.license_texts opens the folder with the license texts, gui.about.sponsor GitHub Sponsors.
+    "gui.about": "About",
+    "gui.about.license": "Free for noncommercial use (PolyForm Noncommercial License 1.0.0). Using it in a business needs a "
+                         "separate license from the author.",
+    "gui.about.parts": "Open-source parts",
+    "gui.about.license_texts": "Open the license texts folder",
+    "gui.about.sponsor": "Sponsor",
+    "gui.close": "Close",
     # The optional question above the main button: what the game shows (`models.Screen`; gui.screen.none = no answer). It
     # is for this window only: nothing is saved or sent. The games' own messages are quoted in English in every language.
     "gui.screen.title": "What does {game} show?",
@@ -585,6 +605,19 @@ MESSAGES: dict[str, str] = {
     "cli.screen_invalid": '--screen: unknown value "{value}". Use one of: {screens}',
     # The same for a wrong --game; {games} is "dota2, cs2, deadlock".
     "cli.game_invalid": '--game: unknown game "{value}". Use one of: {games}',
+    # --help: what the app is, how it is started, and a line under each option (the options themselves are in the code).
+    # {program} is what was typed: wholagged or wholagged-cli.
+    "cli.help.about": "Finds out why Dota 2, CS2 or Deadlock lags or can't connect: is it your internet, your provider, or "
+                      "Valve's servers?",
+    "cli.help.usage": "Usage: {program} [options]",
+    "cli.help.cli": "Run the checks in the terminal, without a window",
+    "cli.help.game": "The game to check. Without it: Dota 2, or in the window the one you picked last",
+    "cli.help.screen": "What the game shows, so that the advice fits it. In the terminal only; CS2 has no logging-in",
+    "cli.help.lang": "The language. Without it: your computer's, or in the window the one you picked last",
+    "cli.help.help": "Show this help",
+    "cli.help.version": "Show the version",
+    # wholagged-cli.exe opened by a double click: its window would close at once.
+    "cli.press_enter": "Press Enter to close this window",
     # Short error words, lowercase, shown in brackets after what failed.
     "error.timeout": "timed out",
     "error.refused": "connection refused",

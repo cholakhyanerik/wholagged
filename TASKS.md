@@ -36,38 +36,18 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-171 · The window and the terminal finished for 1.0
-`P2` · window, terminal · depends on: — · replaces WL-33, WL-70, WL-71, WL-72, WL-74, WL-75, WL-86, WL-108, WL-112, WL-113
-
-**Goal.** Everything a player expects from a finished program is there, and nothing in the window can get stuck.
-
-**To do**
-- [ ] the window remembers the chosen language and game (`QSettings`; `--lang` and `--game` win), and the privacy policy says
-      they are stored on the computer only (three languages, new date, site deployed)
-- [ ] keyboard: Enter starts or restarts the check, Ctrl+Shift+C copies the report, both named in tooltips; accessible names
-      for the check rows and the number tiles
-- [ ] elapsed seconds while checking; "Save report" to a text file
-- [ ] About dialog: version, license, GitHub and Sponsors links, the bundled open-source parts and the `licenses/` folder
-- [ ] a crash in `decide()` never leaves the window on "Running…": the rows stay, the main button works, the report is
-      copied without a verdict
-- [ ] terminal: `--help` / `-h` in the current language, `--version`, and `wholagged-cli.exe` started by a double click
-      waits for Enter (never in a terminal or with redirected output)
-
-**Done when**
-- [ ] window tests cover each item in three languages; the Store screenshots are made again
-- [ ] the READMEs list the options and shortcuts
-
 ### WL-172 · Fast and complete quality checks
 `P2` · tests, CI · depends on: — · replaces WL-4, WL-90, WL-91, WL-92, WL-97, WL-162
 
 **Goal.** Every check runs in seconds, on every system it should, and notices what is only checked by hand today.
 
 **To do**
-- [ ] `uv run pytest -q` runs in parallel by itself, here and on CI (measured 2026-12-31: 54 s in one process, 24 s split by
-      file into six, where the hooks' tests alone take 23 s; so split those too); the Stop hook still stops at the first
-      failure and shows it
+- [ ] `uv run pytest -q` runs in parallel by itself, here and on CI (measured 2026-12-31 on 16 cores: 63 s in one process, 34 s
+      split by file into six, 15 s split by single tests into twelve, so split by tests, not files); the Stop hook still stops
+      at the first failure and shows it
 - [ ] the window tests run on the Linux runner too (`libegl1`, `libxkbcommon0`; a bare Debian also needed `libgl1`,
-      `libfontconfig1`, `libdbus-1-3` and `libglib2.0-0` to open the window, 2026-12-31; the budget in `ci.md`)
+      `libfontconfig1`, `libdbus-1-3` and `libglib2.0-0` to open the window, 2026-12-31; the budget in `ci.md`); there they
+      also cover what differs from Windows: Qt's own file window for *Save report*, the settings file
 - [ ] a test that `README.hy.md` and `README.ru.md` keep the structure and the code blocks of `README.md`
 - [ ] type checking with `ty` in CI and the Stop hook; a decision on `ruff format`, carried out
 - [ ] Dependabot for GitHub Actions: monthly, one grouped PR; merging one updates `ALLOWED_ACTIONS` and the setting first
@@ -105,7 +85,8 @@ _Nothing in progress._
 - [ ] a 16:9 hero image for the Store from the same icon, without text (`PromotionalArt16x9` in `submit.py`)
 - [ ] CONTRIBUTING.md: the rules (uv, tests, languages) and a CLA, so commercial licenses can still be sold; a checkbox in
       the PR template
-- [ ] every point of the milestone's definition of done above checked in the released app, not only in the tests; the window
+- [ ] every point of the milestone's definition of done above checked in the released app, not only in the tests, and in the
+      Store's app also: the remembered choices after an update, *About* → the license texts, `wholagged-cli` from Win+R; the window
       opened with the keyboard focus on a healthy Mac (on GitHub's Intel one any Qt window freezes then: `gui.md`), and the
       README's known issue about it gone
 

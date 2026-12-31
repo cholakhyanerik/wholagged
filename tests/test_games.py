@@ -318,7 +318,7 @@ def _started(monkeypatch, *args: str, console: bool = True) -> SimpleNamespace:
     and the message boxes. Without a `console` it is a windowed program (pythonw, the Windows build's exe)."""
     went = SimpleNamespace(code=None, ran=[], boxes=[])
     gui = ModuleType("wholagged.gui")  # the real one needs PySide6 and, on a Linux runner, Qt's system libraries
-    gui.run_gui = lambda game: went.ran.append(("window", game)) or 0
+    gui.run_gui = lambda game, language: went.ran.append(("window", game)) or 0
     gui.show_error = went.boxes.append
     monkeypatch.setitem(sys.modules, "wholagged.gui", gui)
     monkeypatch.setattr(i18n, "system_language", lambda: "en")
@@ -349,8 +349,14 @@ def test_the_game_option_chooses_the_game_for_the_terminal_and_the_window(monkey
     went = _started(monkeypatch, "--cli", *args)
     assert (went.code, went.ran) == (0, [("cli", game, None)])
     went = _started(monkeypatch, *args)
-    assert (went.code, went.ran) == (0, [("window", game)])
+    typed = None if game is DOTA2 else game  # Dota is no case's typed game: the window is told that none was (WL-171)
+    assert (went.code, went.ran) == (0, [("window", typed)])
     assert capsys.readouterr() == ("", "")  # main() itself prints nothing
+
+
+def test_the_window_hears_of_dota_when_it_was_typed(monkeypatch):
+    # Else `--game dota2` would open with the game that was picked last.
+    assert _started(monkeypatch, "--game", "dota2").ran == [("window", DOTA2)]
 
 
 INVALID_GAME_ARGS = {

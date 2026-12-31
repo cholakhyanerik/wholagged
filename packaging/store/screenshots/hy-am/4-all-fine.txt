@@ -1,4 +1,5 @@
 wholagged
+Ծրագրի մասին
 ՀԱՅ
 РУС
 ENG
@@ -88,4 +89,5 @@ Windows Firewall-ում թույլատրիր steam.exe և deadlock.exe ծրագ�
 6
 Անջատիր VPN-ը, եթե միացված է
 Պատճենել report-ը
+Պահպանել report-ը
 steamstat.us

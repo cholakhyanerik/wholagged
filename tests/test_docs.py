@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+from wholagged.console import help_text
+
 ROOT = Path(__file__).parents[1]
 # The repo's READMEs, and the dota-netcheck package's, which is its PyPI page (WL-102).
 READMES = sorted(ROOT.glob("README*.md")) + sorted(ROOT.glob("alias/*/README*.md"))
@@ -442,3 +444,14 @@ def test_fences_close_like_commonmark():
 def test_a_program_with_exe_is_caught_mid_text():
     """Inline code needn't start with the program: `uvx.exe` later in the text is a fetch too."""
     assert _unknown(r"Run `x C:\tools\uvx.exe dota-netchek` now.") == [(1, r"x c:\tools\uvx.exe dota-netchek")]
+
+
+@pytest.mark.parametrize("name", [name for name, _ in LANGUAGES])
+def test_every_option_of_the_help_has_its_row_in_the_readmes(name):
+    """An option or a value that `--help` lists is in the README's table too, in each language."""
+    options = re.findall(r"^  (-.+)$", help_text("wholagged", cli=True, screen=True), re.MULTILINE)
+    assert len(options) == 6
+    rows = [line for line in (ROOT / name).read_text(encoding="utf-8").splitlines() if line.startswith("| `-")]
+    assert len(rows) == len(options)
+    for option, row in zip(options, rows, strict=True):  # in the same order
+        assert [word for word in re.split(r"[ |,]+", option) if word not in row.split("|")[1]] == [], option

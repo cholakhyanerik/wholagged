@@ -23,9 +23,10 @@ Press one button, and seven checks run one after another:
 
 Then a clear verdict tells you whose side the problem is on (yours, your provider's, Valve's, or your PC and the Steam client), with steps to try: restart the router, change your DNS, allow the game through Windows Firewall, test over a phone hotspot, verify the game files.
 
-Need to call your provider? "Copy report" puts every result on your clipboard as plain text, ready to send to their support team as evidence.
+Need to call your provider? "Copy report" puts every result on your clipboard as plain text, and "Save report" writes it to a text file, ready to send to their support team as evidence.
 
 • In Armenian, Russian and English: picked from your Windows language settings and switchable at any time
+• Remembers the language and the game you picked, on your PC only
 • No administrator rights, no account and nothing to set up
 • No ads and no analytics: the app sends nothing about you to anyone and keeps no history of checks
 • A terminal version comes with it: type wholagged-cli
@@ -36,10 +37,12 @@ Free for noncommercial use. Dota 2, Counter-Strike 2, Deadlock and Steam are nam
 ## What's new in this version
 
 ```text
-New: the verdict names what you really use. It says your Wi-Fi, your cable, your dial-up connection or your VPN when Windows tells which one it is, instead of listing them all, and the first step fits it.
-New: with no internet, the app tells a computer that isn't connected to a network apart from a dial-up connection or a VPN that has stopped working.
-Fixed: with a VPN that uses a TAP adapter (OpenVPN's classic driver), the home network check now measures your router, not the VPN.
-Fixed: a router that took a moment to answer could be counted as packet loss. Windows stops waiting up to half a second too early, and the app now allows for it.
+New: the app remembers the language and the game you picked, and opens with them. Both are kept on your PC only.
+New: "Save report" writes the report to a text file, next to "Copy report".
+New: keyboard shortcuts. Enter starts the check, Ctrl+Shift+C copies the report. Screen readers now read each check and each number as one line.
+New: while a check runs, the window shows how many seconds have passed.
+New: "About" at the top of the window: the version, the license and the open-source parts inside.
+New: in the terminal, wholagged-cli --help and --version. Started with Win+R, its window now waits for Enter before it closes.
 ```
 
 ## Short description
@@ -59,7 +62,7 @@ A clear verdict: your home network, your provider, Valve's servers, or your PC a
 Tells a Wi-Fi or router problem apart from a provider problem, when your router answers ping
 Ping, packet loss and jitter to Valve's nearest game relays
 Practical steps for every verdict: router, DNS, firewall, phone hotspot, game files
-"Copy report": every result as plain text, to send to your provider's support team
+"Copy report" and "Save report": every result as plain text, to send to your provider's support team
 Armenian, Russian and English, switchable at any time
 No administrator rights, no account, no data collected
 A terminal version too: wholagged-cli

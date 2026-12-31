@@ -11,7 +11,7 @@ if TYPE_CHECKING:  # imported only where they are used: the entry point stays li
     from .games import Game
     from .models import Screen
 
-__version__ = "0.17.0"
+__version__ = "0.18.0"
 APP_NAME = "wholagged"  # the product name shown in the window, the CLI and the report
 
 
@@ -115,12 +115,39 @@ def usage_error(message: str) -> int:
     return 2
 
 
+def say(message: str) -> int:
+    """`--help` and `--version`: printed, or in a message box in a program without a console. Returns 0."""
+    if sys.stdout is not None:
+        print(message)
+        return 0
+    try:
+        from .gui import show_message
+    except ImportError:  # as in usage_error(): nowhere to show it
+        return 0
+    show_message(message)
+    return 0
+
+
+def frozen_program() -> str | None:
+    """The file name of the Windows build's program that runs, in lower case; None outside that build."""
+    import os
+
+    return os.path.basename(sys.executable).lower() if getattr(sys, "frozen", False) else None
+
+
 def windowed_build() -> bool:
     """The Windows build's windowed program (`wholagged.exe`), not its terminal one: `--cli` there would print
     into nothing. Only a frozen build has `CLI_PROGRAM` next to it to point at."""
-    import os
+    return frozen_program() not in (None, CLI_PROGRAM.lower())
 
-    return bool(getattr(sys, "frozen", False)) and os.path.basename(sys.executable).lower() != CLI_PROGRAM.lower()
+
+def show_help() -> int:
+    """`--help`: only the options that do something in the program that runs."""
+    from .console import help_text
+
+    terminal = frozen_program() == CLI_PROGRAM.lower()
+    program = CLI_PROGRAM.removesuffix(".exe") if terminal else APP_NAME
+    return say(help_text(program, cli=frozen_program() is None, screen=not windowed_build()))
 
 
 def main() -> int:
@@ -134,9 +161,13 @@ def main() -> int:
         except ValueError:
             # In the computer's language, which is still set: the player may not read the one they mistyped.
             return usage_error(t("cli.lang_invalid", value=lang, languages=", ".join(LANGUAGES)))
+    if {"-h", "--help"} & set(sys.argv[1:]):  # before the rest: whoever asks for help may have mistyped it
+        return show_help()
+    if "--version" in sys.argv[1:]:
+        return say(f"{APP_NAME} {__version__}")
     # Both are checked for the window too: a wrong value is never ignored. The message is in the chosen language, now
     # set: unlike a wrong --lang, these are read in it.
-    game = DOTA2
+    game = None
     if (typed := game_option(sys.argv[1:])) is not None:
         try:
             game = named(typed, GAMES, "game")
@@ -151,7 +182,7 @@ def main() -> int:
     if "--cli" in sys.argv[1:]:
         if sys.stdout is None and windowed_build():  # the checks would print into nothing
             return usage_error(t("cli.no_console", program=CLI_PROGRAM))
-        return run_cli(screen, game)  # the window has its own menu for it (WL-148): `--screen` is for the terminal
+        return run_cli(screen, game or DOTA2)  # the window has its own menu for it (WL-148): `--screen` is for the terminal
     from .gui import run_gui
 
-    return run_gui(game)
+    return run_gui(game, lang)  # None: not typed, so the window opens with the player's last choice

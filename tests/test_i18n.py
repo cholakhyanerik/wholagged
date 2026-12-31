@@ -791,7 +791,7 @@ def _stand_in_gui(monkeypatch, run_gui: Callable[..., int]) -> None:
 
 def test_main_sets_the_computers_language_before_the_window_opens(monkeypatch):
     seen = []
-    _stand_in_gui(monkeypatch, lambda game: seen.append(i18n.get_language()) or 3)
+    _stand_in_gui(monkeypatch, lambda game, language: seen.append(i18n.get_language()) or 3)
     monkeypatch.setattr(i18n, "system_language", lambda: "en")
     monkeypatch.setattr(wholagged, "run_cli", _must_not_be_called)
     monkeypatch.setattr(sys, "argv", ["wholagged"])
@@ -833,7 +833,7 @@ def _start(monkeypatch, system: str, *args: str) -> list[tuple[str, str]]:
     went = []
     monkeypatch.setattr(i18n, "system_language", lambda: system)
     monkeypatch.setattr(wholagged, "run_cli", lambda screen=None, game=None: went.append(("cli", i18n.get_language())) or 0)
-    _stand_in_gui(monkeypatch, lambda game: went.append(("window", i18n.get_language())) or 3)
+    _stand_in_gui(monkeypatch, lambda game, language: went.append(("window", i18n.get_language())) or 3)
     monkeypatch.setattr(sys, "argv", ["wholagged", *args])
     return went
 
@@ -868,7 +868,7 @@ def test_lang_option_leaves_qts_options_on_the_command_line(monkeypatch):
     monkeypatch.setattr(i18n, "system_language", lambda: "hy")
     monkeypatch.setattr(sys, "argv", ["wholagged", *args])
     seen = []
-    _stand_in_gui(monkeypatch, lambda game: seen.append((i18n.get_language(), list(sys.argv))) or 3)
+    _stand_in_gui(monkeypatch, lambda game, language: seen.append((i18n.get_language(), list(sys.argv))) or 3)
     assert wholagged.main() == 3
     assert seen == [("en", ["wholagged", *args])]  # QApplication(sys.argv) still gets -platform and -style
 
@@ -1159,7 +1159,7 @@ def test_terminal_program_is_named_after_the_app():
 def test_window_without_a_console_still_opens(monkeypatch):
     went = _windowed(monkeypatch, "en", "--lang", "ru")
     opened = []
-    sys.modules["wholagged.gui"].run_gui = lambda game: opened.append(i18n.get_language()) or 3
+    sys.modules["wholagged.gui"].run_gui = lambda game, language: opened.append(i18n.get_language()) or 3
     assert wholagged.main() == 3
     assert (opened, went.boxes, went.cli) == (["ru"], [], [])
 
@@ -1968,6 +1968,15 @@ RUN_EN = {
     "cli.screen_invalid": 'No such screen: "{value}". Pick one of {screens}',
     "cli.game_invalid": 'No such game: "{value}". Pick one of {games}',
     "cli.no_console": "Window only. For the terminal, run {program}",
+    "cli.help.about": "Whose fault is the lag?",
+    "cli.help.usage": "How: {program} [options]",
+    "cli.help.cli": "No window",
+    "cli.help.game": "Which game",
+    "cli.help.screen": "What it shows",
+    "cli.help.lang": "Which language",
+    "cli.help.help": "This text",
+    "cli.help.version": "Which version",
+    "cli.press_enter": "Enter closes this",
 }
 
 # [title, summary, *details] of a check, as shown after the switch.

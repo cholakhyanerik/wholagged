@@ -1,4 +1,5 @@
 wholagged
+Ծրագրի մասին
 ՀԱՅ
 РУС
 ENG
@@ -93,5 +94,6 @@ Hotspot թեստ. միացիր հեռախոսի mobile internet-ին և նորի
 4
 Սեղմիր «Պատճենել report-ը» և ուղարկիր provider-ի support-ին. դա փաստ է, ոչ թե գանգատ
 Պատճենել report-ը
+Պահպանել report-ը
 steamstat.us
 Ուրիշների բողոքները

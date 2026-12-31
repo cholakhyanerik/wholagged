@@ -1,4 +1,5 @@
 wholagged
+About
 ՀԱՅ
 РУС
 ENG
@@ -93,5 +94,6 @@ Hotspot test: connect your computer to your phone's mobile internet and check ag
 4
 Click "Copy report" and send it to your provider's support: it's evidence, not a complaint
 Copy report
+Save report
 steamstat.us
 Outage reports

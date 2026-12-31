@@ -550,6 +550,26 @@ MESSAGES: dict[str, str] = {
     "gui.copy_report": "Պատճենել report-ը",
     "gui.copied": "Պատճենվեց",
     "gui.outage_reports": "Ուրիշների բողոքները",
+    # Saving the report to a file: the button (also the title of the system's "Save as" window), its label for a moment after
+    # it worked (the code adds the ✓), the kind of file in that window's list, and what is said when the file can't be written.
+    "gui.save_report": "Պահպանել report-ը",
+    "gui.saved": "Պահպանվեց",
+    "gui.text_files": "Տեքստային ֆայլեր",
+    "gui.save_failed": "Այդտեղ report-ը պահպանել չհաջողվեց։ Ընտրիր ուրիշ թղթապանակ կամ պատճենիր report-ը։",
+    # How long the check has been running, after the hint of the current check.
+    "gui.elapsed": "{seconds} վրկ",
+    # In the verdict card after a run whose verdict couldn't be made (a bug in the app); {about} is gui.about.
+    "gui.verdict_failed": "Ստուգումներն ավարտվեցին, բայց եզրակացություն անել չհաջողվեց. սա ծրագրի սխալ է։ Արդյունքներն ու "
+                          "report-ը տեղում են։ Գրիր մեզ այս մասին GitHub-ում. հղումը կգտնես վերևի «{about}» կոճակը սեղմելով։",
+    # The About window. gui.about is also the button at the top that opens it; the parts' names, versions and licenses come
+    # from the code. gui.about.license_texts opens the folder with the license texts, gui.about.sponsor GitHub Sponsors.
+    "gui.about": "Ծրագրի մասին",
+    "gui.about.license": "Անվճար է ոչ առևտրային օգտագործման համար (PolyForm Noncommercial License 1.0.0)։ Բիզնեսում "
+                         "օգտագործելու համար հեղինակից առանձին լիցենզիա է պետք։",
+    "gui.about.parts": "Open-source բաղադրիչներ",
+    "gui.about.license_texts": "Բացել լիցենզիաների թղթապանակը",
+    "gui.about.sponsor": "Աջակցել",
+    "gui.close": "Փակել",
     # The optional question above the main button: what the game shows (`models.Screen`; gui.screen.none = no answer).
     # gui.screen.title is the small label left of the dropdown button, which shows the chosen option. It is for this
     # window only: nothing is saved or sent. The games' own messages are quoted in English in every language, so
@@ -598,6 +618,19 @@ MESSAGES: dict[str, str] = {
     "cli.screen_invalid": "--screen: անհայտ արժեք՝ «{value}»։ Ընտրիր սրանցից մեկը՝ {screens}",
     # The same for a wrong --game; {games} is "dota2, cs2, deadlock".
     "cli.game_invalid": "--game: անհայտ խաղ՝ «{value}»։ Ընտրիր սրանցից մեկը՝ {games}",
+    # --help: what the app is, how it is started, and a line under each option (the options themselves are in the code).
+    # {program} is what was typed: wholagged or wholagged-cli.
+    "cli.help.about": "Պարզում է, թե ինչու ես lag զգում Dota 2-ում, CS2-ում կամ Deadlock-ում, կամ ինչու խաղը չի միանում. "
+                      "քո internet-ի՞ց է, provider-ի՞ց, թե՞ Valve-ի սերվերներից։",
+    "cli.help.usage": "Գործարկում՝ {program} [պարամետրեր]",
+    "cli.help.cli": "Կատարել ստուգումները terminal-ում՝ առանց պատուհանի",
+    "cli.help.game": "Որ խաղը ստուգել։ Եթե չնշես՝ Dota 2, իսկ պատուհանում՝ վերջին ընտրածդ",
+    "cli.help.screen": "Ինչ է երևում խաղում, որ խորհուրդները դրան համապատասխանեն։ Միայն terminal-ում։ CS2-ում logging-in չկա",
+    "cli.help.lang": "Լեզուն։ Եթե չնշես՝ համակարգչինը, իսկ պատուհանում՝ վերջին ընտրածդ",
+    "cli.help.help": "Ցույց տալ պարամետրերի այս ցուցակը",
+    "cli.help.version": "Ցույց տալ տարբերակը",
+    # wholagged-cli.exe opened by a double click: its window would close at once.
+    "cli.press_enter": "Պատուհանը փակելու համար սեղմիր Enter",
     # Short error words, shown in brackets after what failed.
     "error.timeout": "timeout",
     "error.refused": "կապը մերժվեց",
