@@ -100,7 +100,7 @@ jobs:
         if: runner.os == 'Linux'
       - run: uv run ty check
         if: runner.os == 'Linux'
-      - run: <install Qt's system libraries and a font, as in ci.yml>
+      - run: <the library Qt needs and the image lacks, as in ci.yml>
         if: runner.os == 'Linux'
       - run: uv run pytest -q
   macos:

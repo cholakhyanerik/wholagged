@@ -12,8 +12,10 @@ Every change under `.github/` follows the `ci-workflow` skill (budget rules, tem
 ## What runs
 - `.github/workflows/ci.yml`: `uv sync --locked` and pytest (in as many processes as the runner has cores) on `ubuntu-latest` +
   `windows-latest`; ruff and ty on Linux only. How long each job took before and after WL-172: CHANGELOG 0.18.1.
-  - Linux also installs what the window tests need: Qt's system libraries and DejaVu Sans, a wide font with Armenian letters. The step
-    tries the image's own package lists first and fetches new ones only when that fails.
+  - The window tests on Linux need Qt's system libraries and a font. The image (`ubuntu-26.04`) has them all, DejaVu Sans too, but
+    `libEGL.so.1`: a step takes that one package from Launchpad by its SHA-256 (as `apt-cache show libegl1` gives it) and unpacks it.
+    `apt-get install` took 25 s: its lists, dpkg's database and `needrestart`. When a newer image lacks another library, the tests
+    fail with its name: add it the same way.
   - Job `macos` (WL-3): the same steps (`steps: *test-steps`, a YAML anchor) on `macos-26-intel`, never on a push (a
     macOS minute costs ten Linux ones) and only after job `test` passed. Pull requests run it by themselves. No window tests there.
   - Start it by hand (`gh workflow run ci.yml --ref main`) after a change to code that behaves differently on macOS:

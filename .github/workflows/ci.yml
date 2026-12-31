@@ -60,14 +60,13 @@ jobs:
         if: runner.os == 'Linux' # lint results don't depend on the OS
       - run: uv run ty check
         if: runner.os == 'Linux' # one run checks the code for every OS (pyproject.toml)
-      # What Qt needs to open the window (tests/test_gui.py), and a font with Armenian letters. The package lists of the
-      # image do as long as they are fresh.
+      # The one library that Qt needs to open the window (tests/test_gui.py) and the image lacks: Ubuntu's own package, by
+      # the hash in its signed list. `apt-get install` took 25 s for these 30 kB.
       - run: |
-          install() {
-            sudo apt-get install -yq --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 \
-              libglib2.0-0t64 fonts-dejavu-core
-          }
-          install || { sudo apt-get update -q && install; }
+          curl -fsSL --retry 3 --max-time 60 -o "$RUNNER_TEMP/libegl1.deb" \
+            https://launchpad.net/ubuntu/+archive/primary/+files/libegl1_1.7.0-3_amd64.deb
+          echo "cf2a6549bbc4339671901bde97c0ca41c380c5783179ef68977bf86151f03766  $RUNNER_TEMP/libegl1.deb" | sha256sum -c
+          sudo dpkg-deb -x "$RUNNER_TEMP/libegl1.deb" /
         if: runner.os == 'Linux'
       - run: uv run pytest -q
 

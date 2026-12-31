@@ -72,5 +72,6 @@ extra-paths = ["tests"]  # make_screenshots.py imports tests/fakes.py
 testpaths = ["tests"]
 addopts = [
     "-p", "no:cacheprovider",  # no .pytest_cache junk in the repo
-    "-n", "auto", "--maxprocesses", "8",  # one process per core; more than 8 were slower (measured on 16 cores)
+    # One process per core; more than 8 were slower (measured on 16 cores). `worksteal` takes a seventh less than `load`.
+    "-n", "auto", "--maxprocesses", "8", "--dist", "worksteal",
 ]

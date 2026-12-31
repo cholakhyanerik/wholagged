@@ -10,7 +10,7 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 - Offline only: never touch the real network. The tests that really ping stay inside the computer: 127.0.0.1 through the ICMP
   socket (WL-169), and on Windows through `IcmpSendEcho` 127.0.0.1 (a reply), 127.255.255.255 (nobody answers: a real
   timeout) and 240.0.0.1 (no route: refused at once) (WL-170).
-- **Parallel by itself (WL-172):** `addopts` holds `-n auto --maxprocesses 8` (pytest-xdist), split by single tests: about 20 s here,
+- **Parallel by itself (WL-172):** `addopts` holds `-n auto --maxprocesses 8 --dist worksteal` (pytest-xdist), split by single tests: about 20 s here,
   66 s in one process; twelve were slower than eight. So a test needs no other one and no order, and leaves nothing behind.
   - `-n0` for one process: `--pdb`, `-s`, a `print()`, and a single small file (the processes take 1.5 s to start).
   - `-x` stops at the first failure too; tests that already run in the other processes still end.

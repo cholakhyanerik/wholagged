@@ -178,11 +178,13 @@ def test_ci_checks_the_types_and_opens_the_window_on_linux():
     """Both once, on the cheapest runner. Without Qt's libraries tests/test_gui.py fails there: `CI` is set (WL-172)."""
     steps = _steps(_jobs(CI)["test"].replace(" &test-steps\n", "\n"))
     linux = [step for step in steps if "if: runner.os == 'Linux'" in step]
-    assert [next(tool for tool in ("ruff check", "ty check", "apt-get install") if tool in step) for step in linux] == [
-        "ruff check", "ty check", "apt-get install"]
+    tools = ("ruff check", "ty check", "libegl1")
+    assert [next(tool for tool in tools if tool in step) for step in linux] == list(tools)
     assert "run: uv run pytest -q" in steps[-1] and "if:" not in steps[-1]  # after the libraries, on every system
-    for package in ("libegl1", "libgl1", "libxkbcommon0", "fonts-dejavu-core"):
-        assert re.search(rf"\s{package}\s", linux[-1]), package
+    # Checked against its hash before anything of it reaches the machine
+    commands = [line.split()[0] for line in _lines(linux[-1])[1:] if not line.startswith(("https://launchpad.net/", "if:"))]
+    assert commands == ["curl", "echo", "sudo"]
+    assert re.search(r'echo "[0-9a-f]{64}  \$RUNNER_TEMP/libegl1\.deb" \| sha256sum -c$', linux[-1], re.MULTILINE)
 
 
 def test_dependabot_brings_the_actions_once_a_month_in_one_pull_request():
