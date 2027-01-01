@@ -80,7 +80,7 @@ macOS-ում և Linux-ում ([PyPI-ից](#pypi-ից-windows-macos-linux))։
 - Windows 10 կամ 11 (macOS-ի և Linux-ի համար տես [Պլատֆորմների աջակցություն](#պլատֆորմների-աջակցություն))
 - Microsoft Store-ից տեղադրելիս՝ ուրիշ ոչինչ պետք չէ։
 - PyPI-ից կամ source code-ից գործարկելիս՝ Astral-ի [uv](https://docs.astral.sh/uv/)-ն։ **uv-ն պարտադիր է.**
-  - Windows-ում տեղադրիր այն `winget install --id=astral-sh.uv -e` հրամանով, հետո բաց արա նոր terminal,
+  - Windows-ում տեղադրիր այն `winget install --id=astral-sh.uv -e -s winget` հրամանով, հետո բաց արա նոր terminal,
     կամ տես [uv-ի տեղադրման ուղեցույցը](https://docs.astral.sh/uv/getting-started/installation/).
   - նախագիծը կառավարվում է միայն uv-ով (`pyproject.toml` + `uv.lock`).
   - `requirements.txt` չկա, և `pip install`-ը չի աջակցվում.
@@ -127,7 +127,8 @@ uv tool upgrade wholagged     # թարմացնում է մինչև վերջին 
 
 ### Source code-ից
 
-Սա մասնակիցների համար է, կամ եթե ուզում ես գործարկել դեռ չթողարկված կոդ.
+Սա մասնակիցների համար է, կամ եթե ուզում ես գործարկել դեռ չթողարկված կոդ։ Եթե համակարգչում դեռ ոչինչ տեղադրված չէ,
+սկսիր [Մաքուր համակարգիչ](#մաքուր-համակարգիչ) բաժնից։
 
 ```powershell
 git clone https://github.com/cholakhyanerik/wholagged.git
@@ -306,7 +307,7 @@ uv sync
   գործարկիր app-ը `--cli`-ով (նույն ստուգումները terminal-ում) և [գրիր մեզ](https://github.com/cholakhyanerik/wholagged/issues)։
 - **macOS-ում test-երն ավելի հազվադեպ են գործարկվում։** Կոդի ամեն փոփոխություն ստուգվում է Windows-ում և Linux-ում,
   իսկ macOS-ում test-երը գործարկվում են միայն pull request-ների համար կամ ձեռքով։ Հենց պատուհանի test-երը գործարկվում են
-  միայն Windows-ում։
+  միայն Windows-ում և Linux-ում։
 
 ### Համակարգի նվազագույն տարբերակներ
 
@@ -316,6 +317,68 @@ uv sync
 - Linux x86_64՝ glibc 2.34+ (օրինակ՝ Ubuntu 22.04+, Debian 12+)
 - Linux ARM64՝ glibc 2.39+ (օրինակ՝ Ubuntu 24.04+)
 - Linux-ում X11-ով Qt-ին պետք է նաև `libxcb-cursor0` system package-ը (Debian/Ubuntu-ում՝ `sudo apt install libxcb-cursor0`)
+
+## Մաքուր համակարգիչ
+
+Այստեղ ամբողջ ճանապարհն է՝ համակարգչից, որում դեռ ոչինչ տեղադրված չէ, մինչև source code-ից գործարկված app-ը։ Դրա համար
+բավական են Git-ը և uv-ն, իսկ մյուս ծրագրերը պետք են միայն նախագծի առանձին մասերի համար։
+
+| Ծրագիր | Տարբերակ | Ինչի համար է |
+|---|---|---|
+| [Git](https://git-scm.com/) | 2.31 կամ ավելի նոր | Կոդի համար։ Առաջին commit-ից առաջ Git-ը կխնդրի նշել քո անունն ու email-ը |
+| [uv](https://docs.astral.sh/uv/) | 0.13 կամ ավելի նոր | Python-ի, package-ների և նախագծի բոլոր հրամանների համար |
+| Python | 3.15 | Ոչինչ անել պետք չէ. եթե այս տարբերակը համակարգչում չկա, uv-ն ինքը կներբեռնի այն |
+| [GitHub CLI](https://cli.github.com/) | 2.28 կամ ավելի նոր | Միայն push և release անելու համար. մեկ անգամ մուտք գործիր `gh auth login` հրամանով |
+| [Node.js](https://nodejs.org/) | 22.19 կամ ավելի նոր | Միայն կայքը deploy անելու համար. [քայլերը](.claude/rules/web.md) (անգլերեն) |
+| Windows SDK | 10.0.26100 կամ ավելի նոր | Միայն Microsoft Store-ի package-ը ձեռքով պատրաստելու համար. [քայլերը](.claude/rules/windows-build.md) (անգլերեն) |
+| Google Drive | ցանկացած | Միայն հեղինակի համար. այն ֆայլերի private պատճենը, որոնք GitHub-ում չկան |
+
+Հրամանները Windows 10-ի կամ 11-ի PowerShell-ի համար են.
+
+- նոր տեղադրված Windows-ում winget-ը կարող է դեռ չլինել. ներբեռնիր
+  [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1)-ը Microsoft Store-ից.
+- macOS-ում և Linux-ում Git-ը և uv-ն տեղադրիր դրանց կայքերից, իսկ մնացած հրամանները նույնն են, միայն թղթապանակն
+  ընտրիր ինքդ.
+- X11-ով Linux-ում պետք է նաև `libxcb-cursor0` package-ը
+  (տես [Համակարգի նվազագույն տարբերակներ](#համակարգի-նվազագույն-տարբերակներ))։
+
+1. Տեղադրիր ծրագրերը, հետո փակիր terminal-ը և բաց արա նորը (հինը դրանք չի գտնի).
+
+```powershell
+winget install --id=Git.Git -e -s winget
+winget install --id=astral-sh.uv -e -s winget
+winget install --id=GitHub.cli -e -s winget             # միայն push և release անելու համար
+winget install --id=OpenJS.NodeJS.LTS -e -s winget      # միայն կայքի համար
+winget install --id=Google.GoogleDrive -e -s winget     # միայն հեղինակի համար
+```
+
+2. Միայն հեղինակի համար. մուտք գործիր Google Drive և սպասիր, մինչև հայտնվի `G:\My Drive\dev` թղթապանակը
+   (սկավառակի տառը կարող է ուրիշ լինել)։
+
+3. Ներբեռնիր կոդը, վերականգնիր private ֆայլերը (միայն հեղինակի համար), տեղադրիր այն, ինչ պետք է նախագծին,
+   և գործարկիր app-ը.
+
+```powershell
+git clone https://github.com/cholakhyanerik/wholagged.git C:/dev/wholagged
+cd C:/dev/wholagged
+uv run --no-project python "G:/My Drive/dev/private_sync.py" restore .    # միայն հեղինակի համար
+uv sync                       # տեղադրում է ճիշտ այն, ինչ նշված է uv.lock-ում
+uv run wholagged              # բացում է պատուհանը (շարունակելու համար փակիր այն)
+```
+
+4. Համոզվիր, որ ամեն ինչ աշխատում է.
+
+```powershell
+uv run ruff check             # "All checks passed!"
+uv run ty check               # "All checks passed!"
+uv run pytest                 # վերջին տողում կա "passed" և չկա "failed" (առանց internet-ի, մոտ մեկ րոպե)
+uv run wholagged --cli        # յոթ ստուգում և եզրակացություն (internet է պետք)
+```
+
+App-ին, test-երին և build-ին `restore` հրամանը պետք չէ։ Այն միայն հեղինակի սեփական համակարգիչների համար է.
+
+- հրամանի տպած վերջին տողում պետք է լինի `[OK]`.
+- գործարկիր այն նախագծի թղթապանակում AI agent-ի առաջին session-ից առաջ. հրամանը վերականգնում է նաև agent-ների նշումները։
 
 ## Կառուցվածք
 
@@ -345,7 +408,7 @@ tests/
   test_net_limits.py  ժամանակի սահմաններ, redirect-ներ, կեսից կտրված պատասխաններ, DNS-ից ստացված local հասցեներ
   test_gateway.py     router-ի, Wi-Fi-ի, PPPoE / modem կապի և VPN-ի որոնում Windows-ում, Linux-ում և macOS-ում
   test_game_install.py խաղի տարբերակի որոնում Steam-ի նմուշային թղթապանակներում՝ առանց որևէ ցանցային ուղի բացելու
-  test_docs.py        ստուգում է, որ README-ների, SECURITY.md-ի և կայքի հրամանները հաստատված ցուցակում են, իսկ լեզուների, բաժինների և private ձևի հղումները աշխատում են
+  test_docs.py        ստուգում է, որ README-ների, SECURITY.md-ի և կայքի հրամանները հաստատված ցուցակում են, իսկ լեզուների, բաժինների, ֆայլերի և private ձևի հղումները աշխատում են
   test_web.py         կայքը՝ security header-ներ, ոչ մի script, գաղտնիության քաղաքականությունը նշում է բոլոր host-երը
   test_alias.py       ստուգում է, որ dota-netcheck package-ը մնում է դատարկ alias
   test_packaging.py   dependency-ները մնում են Qt-ի ստուգված տարբերակի վրա

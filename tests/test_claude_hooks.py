@@ -804,6 +804,17 @@ def test_session_start_keeps_its_lines_in_order_and_survives_a_broken_probe(monk
                    for i, name in enumerate(names)]
 
 
+def test_session_start_says_where_a_new_computer_gets_the_private_details_from(tmp_path):
+    """The autouse fixture's file is there; a formatted computer has none, and the guard would let every detail pass."""
+    assert session_start.private_guard_status() == ""
+    for empty in ("# only a comment\n", None):
+        (tmp_path / "private-patterns.txt").unlink()
+        if empty:
+            (tmp_path / "private-patterns.txt").write_text(empty, encoding="utf-8")
+        line = session_start.private_guard_status()
+        assert line.startswith("ACTION (security): ") and "`dev/_claude/private-patterns.txt`" in line, empty
+
+
 # The repo's settings on GitHub (WL-118, WL-135, WL-5, WL-136): read with `gh api`, never really called here.
 # `_settings()` gives the answers as they were when the check was written, trimmed to the fields it reads.
 OFFLINE = object()  # an answer gh couldn't get (a timeout), unlike a missing key, which answers 404

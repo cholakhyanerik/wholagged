@@ -545,7 +545,8 @@ def private_guard_status() -> str:
         entries = []
     if not entries:
         return (f"ACTION (security): {path} is missing or empty, so the guard can't block the owner's private "
-                "details. Recreate it from the private memory notes (one literal per line), outside the repo.")
+                "details. A new computer: copy it there from the owner's Drive, `dev/_claude/private-patterns.txt`. No copy: "
+                "recreate it from the private memory notes (one literal per line), outside the repo.")
     return ""
 
 

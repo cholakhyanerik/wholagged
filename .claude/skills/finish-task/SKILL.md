@@ -30,7 +30,8 @@ A fix for a privately reported vulnerability also follows the last section: noth
    `Fixed` / `Security` / `Dependencies` entries written for users, each ending with the task id
    (`(WL-12)`). Update the compare links at the bottom.
 6. **README.md** (English) for any user-visible change: features, checks table, verdict rules, commands,
-   known issues, platform table, project structure. Write short lists, not long paragraphs, and leave
+   known issues, platform table, project structure. A new program, version or step that a new computer needs: its section
+   "Clean computer" (rule 20). Write short lists, not long paragraphs, and leave
    history ("since v0.x") to the CHANGELOG. Then have the `translator` subagent mirror the changes into
    `README.hy.md` and `README.ru.md`.
 7. **The rules: CLAUDE.md and `.claude/rules/`** (rule 17). Record what this task taught, and remove anything that

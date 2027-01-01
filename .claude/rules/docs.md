@@ -16,8 +16,8 @@ description: "Languages, style and layout of the docs. Read before changing a RE
 - `README.md` (English) is the source. `README.hy.md` and `README.ru.md` mirror it in every
   change (the `translator` subagent).
 - Line 1 of each is the language bar `English · Հայերեն · Русский`: its own language in bold, the others as
-  links. `README.md` links to GitHub's full URLs (it is also the PyPI page, where relative links lead
-  nowhere); the translations link relatively.
+  links. `README.md` links to GitHub's full URLs, here and to any file of the project (it is also the PyPI page, where
+  relative links lead nowhere); the translations link relatively.
 - An in-page link uses the translated heading's GitHub anchor (lower case, punctuation dropped, spaces as
   `-`): renaming a heading breaks the links to it. Keep headings plain text (no inline Markdown, links or
   emoji), as the check models only those. `tests/test_docs.py` checks the bar and the anchors.
@@ -37,6 +37,19 @@ description: "Languages, style and layout of the docs. Read before changing a RE
   `https://apps.microsoft.com/detail/9PLC0R4HZM6S`, and its `winget … -s msstore` line), then PyPI (`uvx`,
   `uv tool install`, every platform), and the clone under "From source". The Store badge sits second in the
   badge row.
+- **"Clean computer" (rule 20)** takes a computer with nothing installed to the running app, without guesses: the programs with
+  their versions, then the code, the author's `restore`, `uv sync`, the app, the checks. It changes in the session that changes one
+  of them. What only one part needs (the website, the Store's package) is a row with a link to its rules file, which has the steps.
+  - Everybody can read it: no secrets, and what needs the owner's accounts is marked "only for the author".
+  - `tests/test_docs.py` keeps the order and compares Python, uv and Node with `.python-version`, the `uv_build` range and
+    Wrangler's `engines`. No test compares the others: Git 2.31 and gh 2.28 are the first with an option we use
+    (`rev-parse --path-format` in the author's script, `run list --event` in `ci.md`), the Windows SDK is the one of the
+    manifest's `MaxVersionTested`.
+  - Each winget line names its source (`-s winget`): without it a new Windows asks about the Store's terms, and takes the
+    next pasted lines for the answer.
+  - Try a changed step where nothing is installed: a fresh clone, only Git and uv on PATH, empty `APPDATA` and `LOCALAPPDATA`
+    folders, `UV_PYTHON_PREFERENCE=only-managed`. `USERPROFILE` stays as short as a real one (`C:\Users\x`, it needn't exist): the
+    guard takes no deeper folder for a home, so three of its tests fail in one.
 - Every line of a code block must be in `ALLOWED` (fetches something) or `HARMLESS` in
   `tests/test_docs.py`, word for word; so must any inline command that installs or downloads. Add one
   only after checking what it fetches. The old name only through uvx (`uvx dota-netcheck`),

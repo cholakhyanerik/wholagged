@@ -27,8 +27,12 @@ description: "The website on Cloudflare: hosting, deploy, security headers, page
   that every locked package comes from registry.npmjs.org with a sha512 hash).
 - `cf` (Cloudflare's newer CLI) keeps its own login and can't sign in unattended; Wrangler uses the owner's
   saved login and refreshes it by itself. Don't mix the two in this project.
+- A new computer (README, "Clean computer"): Node, the install below, then once, from `web/`,
+  `node node_modules/wrangler/bin/wrangler.js login`: a browser opens, and the owner signs in to Cloudflare. `deploy --dry-run` works
+  without the login. PowerShell runs no scripts on a new Windows, and `npm` is one there (`npm.ps1`): type `npm.cmd`.
 - Install exactly the lock, without install scripts (a static deploy needs none):
-  `npm ci --ignore-scripts --prefix web`. Wrangler 4.173 needs Node 22.19 or newer (its `engines`).
+  `npm ci --ignore-scripts --prefix web`. The Node it needs (Wrangler's `engines`) is in README's "Clean computer", which
+  `test_docs.py` compares with the lock.
 - Deploy after every change to `web/` (finish-task), from `web/`:
   `node node_modules/wrangler/bin/wrangler.js deploy`, then check the live headers with
   `curl -sI https://wholagged.cholakhyanerik.workers.dev/privacy/`. CI never deploys: no Cloudflare token lives

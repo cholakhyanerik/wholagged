@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.18.3] - 2027-01-01
+
+Nothing changes in the app.
+
+### Added
+- README: "Clean computer", the way from a computer with nothing installed to the app running from its source code: which programs
+  and versions it takes, the commands in order, and how to check that everything works.
+
+### Changed
+- README: the winget line that installs uv names its source (`-s winget`), so a new Windows doesn't ask about the Microsoft
+  Store's terms first.
+- For contributors: the project's rules have a 20th one that keeps "Clean computer" up to date, and the tests compare its versions
+  with the project's own files.
+- For contributors: on a new computer the session check says where the list of private details is copied from, and the rules say how
+  to set up the website's tool and the Windows SDK.
+
+### Fixed
+- On the PyPI page, the README's links to the license, the changelog and the project's other files led nowhere. They open GitHub now.
+- README: it said that the window's own tests run on Windows only. They run on Linux too.
+
 ## [0.18.2] - 2027-01-01
 
 Nothing changes in the app.
@@ -1287,7 +1307,8 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
-[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.2...HEAD
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.3...HEAD
+[0.18.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.17.0...v0.18.0

@@ -63,6 +63,8 @@ description: "The Windows programs and their MSIX package: PyInstaller spec, mak
 - `packaging/windows/make_msix.py` packs PyInstaller's folder with the Windows SDK's newest `makepri` and
   `makeappx` (about 33 MB), into a folder outside the repo:
   `uv run --group build python packaging/windows/make_msix.py --app <dir>/dist/wholagged --out <dir>/msix`
+  A new computer gets the SDK with `winget install --id=Microsoft.WindowsSDK.10.0.26100 -e -s winget` (the manifest's
+  `MaxVersionTested`).
 - `msix/AppxManifest.xml` is a template with `{identity_name}`, `{publisher}`, `{publisher_display_name}`,
   `{version}`, `{app_name}`, `{cli_program}`. The Store identity comes from Partner Center and is passed as
   `--identity-name`, `--publisher`, `--publisher-display-name`, never committed: it can name the owner (rule 9).

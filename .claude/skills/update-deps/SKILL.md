@@ -14,7 +14,7 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
    `uv lock --upgrade --python X.Y` on a scratch copy of the tree, or check that PyPI has wheels
    (PySide6 / shiboken6 are the usual blockers).
 3. If supported: `uv python pin X.Y`, set `requires-python = ">=X.Y"` in `pyproject.toml` and `alias/dota-netcheck/pyproject.toml`, `uv lock`,
-   `uv sync`, then update the Python badge and text in `README.md`, `README.hy.md`, `README.ru.md`,
+   `uv sync`, then update the Python badge and text ("Clean computer" too) in `README.md`, `README.hy.md`, `README.ru.md`,
    and the Python version in `.github/workflows/*` if it is set there. ruff takes its target version from
    `requires-python`, so nothing else to change there.
 4. If not supported yet: keep the current pin, log it in `DECISIONS.md`, and add
@@ -63,11 +63,12 @@ uv only. Never pip, venv or bare `python` (the guard hook blocks them).
 - The website's Wrangler (`web/`, `.claude/rules/web.md`): `npm outdated --prefix web`; to update, in `web/`
   run `npm install --save-dev --save-exact --ignore-scripts wrangler@<version>`, then `npm audit --prefix web`
   (no known vulnerabilities), `npm audit signatures --prefix web` (valid registry signatures) and, from `web/`,
-  `node node_modules/wrangler/bin/wrangler.js deploy --dry-run`.
+  `node node_modules/wrangler/bin/wrangler.js deploy --dry-run`. Its `engines` want a newer Node → the READMEs' "Clean computer".
 - `[build-system] requires` must be `uv_build>=<CI's uv>,<next minor>` (for example uv 0.13.9 →
   `uv_build>=0.13.9,<0.14.0`), where CI's uv is the newest one the pinned `setup-uv` knows (below), even when the
   local uv is newer. This is the one table that is edited by hand, in
-  `pyproject.toml` and in `alias/dota-netcheck/pyproject.toml` alike (`tests/test_alias.py`).
+  `pyproject.toml` and in `alias/dota-netcheck/pyproject.toml` alike (`tests/test_alias.py`). A new minor of uv goes into the
+  READMEs' "Clean computer" too (`tests/test_docs.py`).
 - GitHub Actions (when workflows exist): bump each pinned action to its latest release SHA,
   for example `gh api repos/actions/checkout/releases/latest --jq .tag_name` and then
   `gh api repos/actions/checkout/commits/<tag> --jq .sha`. Keep the `# vX.Y.Z` comment next to the SHA.

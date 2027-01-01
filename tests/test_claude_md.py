@@ -116,12 +116,12 @@ def test_the_rule_files_import_nothing():
 
 
 def test_the_owners_rules_keep_their_numbers_and_reasons():
-    """The owner's list has 19 rules with the same numbers in every project; each says what and why."""
+    """The owner's list has 20 rules with the same numbers in every project; each says what and why."""
     text = CLAUDE_MD.read_text(encoding="utf-8")
     section = re.search(r"(?ms)^## The owner's rules.*?$(.*?)^## ", text)
     assert section
     rules = re.split(r"(?m)^(?=\d+\. \*\*)", section[1])[1:]
-    assert [int(rule.split(".", 1)[0]) for rule in rules] == list(range(1, 20))
+    assert [int(rule.split(".", 1)[0]) for rule in rules] == list(range(1, 21))
     assert not [rule.split("\n", 1)[0] for rule in rules if "*Why:*" not in rule]
 
 

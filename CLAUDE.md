@@ -9,8 +9,7 @@ pointers (rule 17). Details are in `.claude/rules/`: **before changing a file, r
 
 **wholagged** answers one question for a gamer whose Dota 2, CS2 or Deadlock lags or is stuck while it connects
 ("Searching for Game Coordinator"): *is it your internet, your provider, or Valve's servers?*
-- Seven network checks in 10–20 s → whose side the problem is on → practical advice → a plain-text report
-  for the provider.
+- Seven network checks in 10–20 s → whose side the problem is on → practical advice → a plain-text report for the provider.
 - **Stack:** Python 3.15 · PySide6 (`pyside6-essentials`) for the window · standard library for all networking · uv · pytest · ruff · ty.
 - **Platforms:** Windows 10/11, macOS and Linux: the same checks and verdict, advice written for each system.
 - **Where players get it:** the Microsoft Store on Windows (rule 18), PyPI (`uvx wholagged`) everywhere; what changes on Windows goes to both.
@@ -22,8 +21,7 @@ pointers (rule 17). Details are in `.claude/rules/`: **before changing a file, r
 
 ```
 src/wholagged/
-  __init__.py  entry point: GUI by default, --cli for the terminal, --game dota2|cs2|deadlock, --lang hy|ru|en,
-               --screen (with --cli), --help, --version; __version__, APP_NAME
+  __init__.py  entry point: GUI by default, --cli, --game, --lang, --screen, --help, --version; __version__, APP_NAME
   games.py     Game: what differs between the games (Valve's addresses, names, process, screens, own texts)
   checks.py    the seven checks (CHECKS, the router first) + run_checks(); standard library only
   icmp.py      ping: IcmpSendEcho via ctypes on Windows, an ICMP socket elsewhere (the `ping` command if refused)
@@ -40,23 +38,19 @@ src/wholagged/
 tests/         offline tests; fakes.py (FakeNet) replaces the network
 alias/dota-netcheck/  the package for the old name: no code, only installs wholagged; release.yml builds both
 packaging/icon/       wholagged.svg, the one source of every icon file; make_icons.py renders them
-packaging/windows/    the Windows build: PyInstaller spec (one folder: wholagged.exe + wholagged-cli.exe);
-                      make_msix.py packs the Store's MSIX with license texts; install_test.ps1 (CI runner only)
-packaging/store/      the Store listing: en-us.md (source), hy-am.md, ru-ru.md; screenshots/ (make_screenshots.py
-                      draws the real window on FakeNet runs); submit.py sends a release to the Store
+packaging/windows/    PyInstaller spec (wholagged.exe + wholagged-cli.exe), make_msix.py (the MSIX), install_test.ps1 (CI only)
+packaging/store/      the listing: en-us.md (source), hy-am.md, ru-ru.md; make_screenshots.py; submit.py (sends a release)
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json
 .claude/       rules/, skills/, agents/, hooks/, settings.json: the setup of both agents
 .agents/       Antigravity's pointers into .claude/ (rules.json, skills.json, hooks.json, agents/), nothing of its own
-.github/       dependabot.yml; workflows: ci.yml (lint, types, tests; macOS on PRs and by hand only), release.yml (PyPI, Trusted Publishing),
-               store.yml (the Store's MSIX; job submit sends it through Entra ID OIDC, no secret)
+.github/       dependabot.yml; workflows: ci.yml (lint, types, tests), release.yml (PyPI), store.yml (the Store's MSIX)
 TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md + README.hy.md + README.ru.md
 ```
 
 - `run_checks(game=DOTA2)` runs `CHECKS` in order → `{key: CheckResult}`; multi-target checks use `checks.parallel()`.
 - `decide(results, screen=None, game=DOTA2)` → `Verdict`; `build_report(results, verdict, game=DOTA2)` → the text the
   user copies. The rules are the same for every game; only the texts depend on it.
-- The window runs the same flow in `CheckWorker` and updates its rows through Qt signals; `--cli` prints
-  it without Qt.
+- The window runs the same flow in `CheckWorker` and updates its rows through Qt signals; `--cli` prints it without Qt.
 - Qt lives only in `gui.py`: every other module must run without Qt, so `--cli` works without PySide6.
 
 ## Commands
@@ -94,11 +88,10 @@ The Windows build and the MSIX: `windows-build.md`. The website's deploy: `web.m
 4. **Never break what works.** New code must not break old code: existing commands, flags, check keys,
    `data` flags, the report layout and behaviour keep working. Tests stay green (the Stop hook runs them).
    *Why:* the verdict, the tests and users' reports depend on them.
-5. **TASKS.md is the board, and a task is an epic** (Jira/Trello): one large, complete part of the project with its
-   goal, what to do and when it is done, never many small cards. It is sized to be done completely in one session:
-   a session takes one epic and does all of it, never half. No TASKS.md, or a new project: write the epics that lead
-   to 1.0. Every session updates and improves the epics and deletes finished ones.
-   *Why:* each session ends with a complete part, and either agent can pick up where the last one stopped.
+5. **TASKS.md is the board, and a task is an epic** (Jira/Trello): one large, complete part of the project with its goal,
+   what to do and when it is done, sized for one session, never many small cards. A session takes one epic and does all of
+   it, never half. No TASKS.md, or a new project: write the epics that lead to 1.0. Every session updates and improves the epics
+   and deletes finished ones. *Why:* each session ends with a complete part, and either agent can pick up where the last one stopped.
 6. **Bugs are fixed now.** A bug found during a task is fixed in the same session, never filed in TASKS.md.
    Features and improvements join the epic they belong to. *Why:* filed bugs pile up and ship to users.
 7. **After every task:** CHANGELOG entry, version bump, README update, and improve this file or the
@@ -111,7 +104,7 @@ The Windows build and the MSIX: `windows-build.md`. The website's deploy: `web.m
    - No secrets in the repo: tokens, keys, certificates and `.env` are gitignored, and the guard hook scans every commit.
    - **The owner's private details** (business registration, tax and bank data, address, phone, email)
      never appear in the repo, commits, issues, PRs or requests to external services. The guard reads them
-     from `~/.claude/private-patterns.txt` (outside the repo; never copy it in).
+     from `~/.claude/private-patterns.txt` (outside the repo; never copy it in). `save` skips it: copy a change to `dev/_claude/`.
    - No business strategy, revenue numbers or partner names in any file: only what the README roadmap says is public.
    - Release secrets live in environments only `v*` tags may use; only the admin role may make, move or delete such a tag;
      actions run only at allow-listed commits; releases are immutable (`ci.md`). `uv audit` runs in `update-deps`.
@@ -119,10 +112,9 @@ The Windows build and the MSIX: `windows-build.md`. The website's deploy: `web.m
     *Why:* junk in the tree ends up in commits and packages.
 11. **Save GitHub Actions minutes.** Every workflow is minimal and budgeted (`ci-workflow`, `ci.md`). Run lint and tests
     locally before every push, then check the run once. *Why:* the owner runs Actions in many repositories.
-12. **Autonomy.** Always rely on yourself. Don't ask anyone or wait for an answer. Don't hand tasks to the
-    user (don't ask them to do something by hand): do everything that needs doing yourself. If something is
-    unclear, choose the most reasonable option, note it and why in
-    [DECISIONS.md](DECISIONS.md), and carry on. *Why:* the owner wants work to move without them.
+12. **Autonomy.** Always rely on yourself. Don't ask anyone or wait for an answer. Don't hand tasks to the user (don't ask
+    them to do something by hand): do everything that needs doing yourself. If something is unclear, choose the most reasonable
+    option, note it and why in [DECISIONS.md](DECISIONS.md), and carry on. *Why:* the owner wants work to move without them.
 13. **Use the project's subagents, skills and hooks** (below), and add one when a job repeats. Subagents run on the
     session's model and effort: `model: inherit` and no `effort` field; keep it so for new agents.
     *Why:* they carry the project's checklists; a fixed model would silently differ from the session.
@@ -139,13 +131,21 @@ The Windows build and the MSIX: `windows-build.md`. The website's deploy: `web.m
     - Details, new features and pitfalls: the matching `.claude/rules/*.md`, with the header both agents need
       (`claude-tooling.md`). Without `paths:` it loads in every session; without `trigger:` Gemini never sees it.
     - History ("since version X, task N") goes to CHANGELOG and git. READMEs are short lists too, no long paragraphs.
-    - `tests/test_claude_md.py` checks the sizes, the 19 numbers and the headers, in the Stop hook and in CI.
+    - `tests/test_claude_md.py` checks the sizes, the 20 numbers and the headers, in the Stop hook and in CI.
 18. **The Microsoft Store is the Windows channel.** The owner has an account there, and wholagged is published in it
     (Store ID `9PLC0R4HZM6S`). `store.yml` sends every app release; its "What's new" is updated first (`store.md`).
     *Why:* there a player installs and updates the app without uv or Python.
 19. **Best practices of the language, always** (`python.md`): idiomatic typed Python, narrow errors, a limit on all I/O,
     small functions, a comment that says why. The other languages in the repo follow theirs the same way.
     *Why:* code that follows its language is read, checked and changed safely by anyone.
+20. **The project comes up on a clean computer by the instructions, without guessing.** README's "Clean computer" holds the
+    programs with their versions, the commands in order (clone, `restore`, dependencies, run) and how to check that everything
+    works; no secrets. *Why:* computers get formatted and replaced, and nobody remembers the steps.
+    - A new program, version or step: that section changes in the same session (`docs.md`).
+    - A new project lives in `C:\dev` and goes at once into `G:\My Drive\dev\POSLE-FORMATIROVANIYA.txt`, step 3: into the clone
+      command and into the `restore` command. A deleted project leaves both.
+    - Only GitHub and Google Drive count as copies, OneDrive doesn't. A database with other people's personal data (names,
+      phones) lies outside the project folder; otherwise `save` would copy it to the Drive.
 
 ## Two agents, one setup
 
@@ -177,8 +177,7 @@ changed. Its last line goes into the report, as does an error or no Drive. Never
 3. `finish-task`: verify → `code-reviewer` (+ `security-auditor` when relevant) → TASKS.md → version → CHANGELOG →
    READMEs → rules → DECISIONS.md → commit → push + tag → release → `cleanup` → report.
 
-Skills: `start-task`, `finish-task`, `update-deps` (rules 1–2), `cleanup` (rule 10), `add-check`, `ci-workflow`. Hooks:
-`session_start.py` (what needs attention), `guard.py` (blocks lost work, secrets and force pushes, asks before risky
+Hooks: `session_start.py` (what needs attention), `guard.py` (blocks lost work, secrets and force pushes, asks before risky
 calls), `post_edit_lint.py` (ruff, the copy of this file), `stop_check.py` (ruff, ty, tests, unshipped work).
 
 ## Where the details are: `.claude/rules/`

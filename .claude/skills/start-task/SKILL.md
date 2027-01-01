@@ -8,7 +8,8 @@ argument-hint: "[WL-id]"
 
 A task is an epic: one large, complete part of the project (rule 5). A session takes one and finishes all of it.
 
-Before step 1, `check` the private copy (CLAUDE.md); files missing because the computer is new → `restore`.
+Before step 1, `check` the private copy (CLAUDE.md); files missing because the computer is new → `restore`, then the rest of
+README's "Clean computer" (rule 20).
 
 1. Read `TASKS.md`. Take the epic the user named (`/start-task WL-12`), if any; an epic left in **In Progress** comes next;
    otherwise the first one in **To Do** whose `depends on` are all done (no longer on the board). If To Do is empty, turn

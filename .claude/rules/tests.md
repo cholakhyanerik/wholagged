@@ -130,9 +130,12 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   line is split at `;` / `&` / `|` (cmd.exe and zsh don't read `#` as a comment).
   It also checks each README's language bar (`LANGUAGES`, in the bar's order) and that every `](#anchor)`
   link matches a heading's GitHub anchor (`_anchors()`: plain ATX headings, fenced code skipped, repeats
-  numbered like GitHub). A new language is one more `LANGUAGES` entry.
+  numbered like GitHub). A new language is one more `LANGUAGES` entry. A link to a file of the project leads to one that
+  exists, and on the two PyPI pages by GitHub's full address.
   The translations keep `README.md`'s structure (`_structure()`: headings, list items, table rows, quotes, fences, in order) and its
   code blocks but for the comments, and the project structure's names (WL-172).
+  "Clean computer" (rule 20, `docs.md`): its steps in order and its versions, in each language. A comment in a code block holds no
+  `;`, `&` or `|`: what follows one is read as a command.
   The website's pages (`web/public/**/*.html`) go through the same lists: `_HtmlCode` reads each `<pre>` line
   as a command block and `<code>` / `<kbd>` / `<samp>` as inline code, entities decoded first (`page=True`).
 - `test_web.py` checks the website offline: `_headers` (CSP `default-src 'none'` and the rest), that pages have

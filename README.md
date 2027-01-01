@@ -8,7 +8,7 @@
 [![Python 3.15+](https://img.shields.io/badge/python-3.15%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Platforms: Windows, macOS, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-0078D6)](#requirements)
 [![GUI: PySide6](https://img.shields.io/badge/GUI-PySide6-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
-[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](LICENSE)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue)](https://github.com/cholakhyanerik/wholagged/blob/main/LICENSE)
 [![Sponsor](https://img.shields.io/badge/sponsor-GitHub%20Sponsors-EA4AAA?logo=githubsponsors&logoColor=white)](#support-the-project)
 
 **Dota 2 is stuck on "Searching for Game Coordinator", or CS2 or Deadlock lags. Is the problem your internet, your provider, or Valve's servers?**
@@ -78,7 +78,7 @@ It runs on Windows ([get it from the Microsoft Store](https://apps.microsoft.com
 - Windows 10 or 11 (for macOS and Linux, see [Platform support](#platform-support))
 - From the Microsoft Store: nothing else.
 - From PyPI or from source: [uv](https://docs.astral.sh/uv/) by Astral. **uv is required:**
-  - install it on Windows with `winget install --id=astral-sh.uv -e`, then open a new terminal; or see
+  - install it on Windows with `winget install --id=astral-sh.uv -e -s winget`, then open a new terminal; or see
     [uv's install guide](https://docs.astral.sh/uv/getting-started/installation/);
   - the project is managed only with uv (`pyproject.toml` + `uv.lock`);
   - there is no `requirements.txt`, and `pip install` is not supported;
@@ -125,7 +125,8 @@ uv tool upgrade wholagged     # updates to the newest version
 
 ### From source
 
-For contributors, or to run code that isn't released yet:
+For contributors, or to run code that isn't released yet. With nothing installed yet, start at
+[Clean computer](#clean-computer).
 
 ```powershell
 git clone https://github.com/cholakhyanerik/wholagged.git
@@ -208,7 +209,7 @@ Shortcuts in the window:
 
 ## How the verdict is decided
 
-The rules in [`verdict.py`](src/wholagged/verdict.py) are checked from top to bottom, and the first one that matches decides the verdict:
+The rules in [`verdict.py`](https://github.com/cholakhyanerik/wholagged/blob/main/src/wholagged/verdict.py) are checked from top to bottom, and the first one that matches decides the verdict:
 
 1. No internet:
    - no router found → **your side**:
@@ -298,7 +299,7 @@ The checks and the verdict are the same on every platform; the advice is written
 - **The window on a Mac** has been tried on GitHub's test Macs only, not on a player's own. If it freezes as it opens, start
   the app with `--cli` (the same checks in the terminal) and [tell us](https://github.com/cholakhyanerik/wholagged/issues).
 - **Fewer test runs on macOS.** Every code change is tested on Windows and Linux; on macOS only pull requests and
-  runs started by hand. The window's own tests run on Windows only.
+  runs started by hand. The window's own tests run on Windows and Linux only.
 
 ### Minimum system versions
 
@@ -308,6 +309,64 @@ These come from the PySide6 wheels in `uv.lock`; the PyPI package stays on the s
 - Linux x86_64 with glibc 2.34+ (for example Ubuntu 22.04+, Debian 12+)
 - Linux ARM64 with glibc 2.39+ (for example Ubuntu 24.04+)
 - On Linux with X11, Qt also needs the `libxcb-cursor0` system package (`sudo apt install libxcb-cursor0` on Debian/Ubuntu)
+
+## Clean computer
+
+From a computer with nothing installed to the app running from its source code. Git and uv are enough for that; the other
+programs are for single parts of the project.
+
+| Program | Version | What for |
+|---|---|---|
+| [Git](https://git-scm.com/) | 2.31 or newer | The code. Before the first commit it asks for your name and email |
+| [uv](https://docs.astral.sh/uv/) | 0.13 or newer | Python, the packages and every command of the project |
+| Python | 3.15 | Nothing to do: uv downloads it if the computer doesn't have it |
+| [GitHub CLI](https://cli.github.com/) | 2.28 or newer | Only to push and release: sign in once with `gh auth login` |
+| [Node.js](https://nodejs.org/) | 22.19 or newer | Only to deploy the website: [the steps](https://github.com/cholakhyanerik/wholagged/blob/main/.claude/rules/web.md) |
+| Windows SDK | 10.0.26100 or newer | Only to pack the Microsoft Store's package by hand: [the steps](https://github.com/cholakhyanerik/wholagged/blob/main/.claude/rules/windows-build.md) |
+| Google Drive | any | Only for the author: the private copy of what isn't on GitHub |
+
+The commands are for PowerShell on Windows 10 or 11:
+
+- a freshly installed Windows may not have winget yet: get [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1) from
+  the Microsoft Store;
+- on macOS and Linux, take Git and uv from their websites; the other commands are the same, in a folder of your choice;
+- Linux with X11 also needs `libxcb-cursor0` ([Minimum system versions](#minimum-system-versions)).
+
+1. Install the programs. Then close the terminal and open a new one, or it won't find them:
+
+```powershell
+winget install --id=Git.Git -e -s winget
+winget install --id=astral-sh.uv -e -s winget
+winget install --id=GitHub.cli -e -s winget             # only to push and release
+winget install --id=OpenJS.NodeJS.LTS -e -s winget      # only for the website
+winget install --id=Google.GoogleDrive -e -s winget     # only for the author
+```
+
+2. Only the author: sign in to Google Drive and wait for the folder `G:\My Drive\dev` (the drive's letter may differ).
+
+3. Get the code and the private files (only the author has them), install what the project needs, and start the app:
+
+```powershell
+git clone https://github.com/cholakhyanerik/wholagged.git C:/dev/wholagged
+cd C:/dev/wholagged
+uv run --no-project python "G:/My Drive/dev/private_sync.py" restore .    # only for the author
+uv sync                       # installs exactly what uv.lock lists
+uv run wholagged              # opens the window (close it to go on)
+```
+
+4. Check that everything works:
+
+```powershell
+uv run ruff check             # "All checks passed!"
+uv run ty check               # "All checks passed!"
+uv run pytest                 # the last line says "passed" and no "failed" (offline, about a minute)
+uv run wholagged --cli        # seven checks and a verdict (needs the internet)
+```
+
+The `restore` line is for the author's own computers; the app, the tests and the build don't need it:
+
+- the last line it prints says `[OK]`;
+- run it before the first session of an AI agent in the project's folder: it also brings back the agents' notes.
 
 ## Project structure
 
@@ -337,7 +396,7 @@ tests/
   test_net_limits.py  deadlines, redirects, answers cut off in the middle, local addresses from DNS
   test_gateway.py     finding the router, Wi-Fi, a dial-up link and a VPN on Windows, Linux and macOS
   test_game_install.py finding a game's version in sample Steam folders, never opening a network path
-  test_docs.py        README, SECURITY.md and website commands are on a reviewed list; language, section and report links work
+  test_docs.py        README, SECURITY.md and website commands are on a reviewed list; language, section, file and report links work
   test_web.py         the website: security headers, no scripts, the privacy policy names every host
   test_alias.py       the dota-netcheck package stays an empty alias
   test_packaging.py   dependencies stay on the tested Qt version
@@ -370,10 +429,10 @@ web/                  the website on Cloudflare: the privacy policy in three lan
 
 Development notes:
 
-- planned work: [TASKS.md](TASKS.md);
-- the history of changes: [CHANGELOG.md](CHANGELOG.md);
-- the rules for contributors and AI agents: [CLAUDE.md](CLAUDE.md), with the details in [`.claude/rules/`](.claude/rules/).
-  [AGENTS.md](AGENTS.md) and [GEMINI.md](GEMINI.md) are the same text for other agents.
+- planned work: [TASKS.md](https://github.com/cholakhyanerik/wholagged/blob/main/TASKS.md);
+- the history of changes: [CHANGELOG.md](https://github.com/cholakhyanerik/wholagged/blob/main/CHANGELOG.md);
+- the rules for contributors and AI agents: [CLAUDE.md](https://github.com/cholakhyanerik/wholagged/blob/main/CLAUDE.md), with the details in [`.claude/rules/`](https://github.com/cholakhyanerik/wholagged/blob/main/.claude/rules/).
+  [AGENTS.md](https://github.com/cholakhyanerik/wholagged/blob/main/AGENTS.md) and [GEMINI.md](https://github.com/cholakhyanerik/wholagged/blob/main/GEMINI.md) are the same text for other agents.
 
 ## Roadmap
 
@@ -392,7 +451,7 @@ suggestions may be affiliate links. If that happens, these suggestions will:
 - always be clearly marked as a recommendation and as an affiliate link;
 - appear only when the verdict points to your provider's route or an unstable connection, where such a service can actually help;
 - never appear when the problem is on Valve's side, on your Wi-Fi or on your PC;
-- never change the verdict itself. The verdict logic is public in [`verdict.py`](src/wholagged/verdict.py), so anyone can check this.
+- never change the verdict itself. The verdict logic is public in [`verdict.py`](https://github.com/cholakhyanerik/wholagged/blob/main/src/wholagged/verdict.py), so anyone can check this.
 
 ## Support the project
 
@@ -409,7 +468,7 @@ Found a vulnerability in the app, its releases or the website? Please don't open
 
 ## License
 
-wholagged is **source-available** under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+wholagged is **source-available** under the [PolyForm Noncommercial License 1.0.0](https://github.com/cholakhyanerik/wholagged/blob/main/LICENSE).
 The code is public, but it is not open source in the OSI sense.
 
 - ✅ **Free for noncommercial use:** personal use, gaming, hobby projects and study, and use by charities,

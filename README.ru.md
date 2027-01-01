@@ -80,8 +80,8 @@ wholagged — небольшая программа для компьютера,
 - Windows 10 или 11 (про macOS и Linux смотри раздел [Поддержка платформ](#поддержка-платформ))
 - Из Microsoft Store: больше ничего не нужно.
 - Из PyPI или из исходного кода: [uv](https://docs.astral.sh/uv/) от Astral. **uv обязателен:**
-  - на Windows установи его командой `winget install --id=astral-sh.uv -e`, затем открой новый терминал; или смотри
-    [инструкцию по установке uv](https://docs.astral.sh/uv/getting-started/installation/);
+  - на Windows установи его командой `winget install --id=astral-sh.uv -e -s winget`, затем открой новый терминал;
+    или смотри [инструкцию по установке uv](https://docs.astral.sh/uv/getting-started/installation/);
   - проект управляется только через uv (`pyproject.toml` + `uv.lock`);
   - `requirements.txt` нет, а `pip install` не поддерживается;
   - если у тебя нет Python 3.15, uv скачает его сам.
@@ -127,7 +127,8 @@ uv tool upgrade wholagged     # обновляет до последней ве�
 
 ### Из исходного кода
 
-Для участников разработки или чтобы запустить код, который ещё не вышел в релиз:
+Для участников разработки или чтобы запустить код, который ещё не вышел в релиз. Если на компьютере пока ничего не
+установлено, начни с раздела [Чистый компьютер](#чистый-компьютер).
 
 ```powershell
 git clone https://github.com/cholakhyanerik/wholagged.git
@@ -304,7 +305,7 @@ uv sync
 - **Окно на Mac** проверено только на тестовых Mac от GitHub, а не на компьютере игрока. Если оно зависнет при открытии,
   запусти приложение с `--cli` (те же проверки в терминале) и [напиши нам](https://github.com/cholakhyanerik/wholagged/issues).
 - **На macOS тесты запускаются реже.** Каждое изменение кода тестируется на Windows и Linux, а на macOS тесты идут
-  только для пул-реквестов и при запуске вручную. Тесты самого окна идут только на Windows.
+  только для пул-реквестов и при запуске вручную. Тесты самого окна идут только на Windows и Linux.
 
 ### Минимальные версии систем
 
@@ -314,6 +315,64 @@ uv sync
 - Linux x86_64 с glibc 2.34+ (например, Ubuntu 22.04+, Debian 12+)
 - Linux ARM64 с glibc 2.39+ (например, Ubuntu 24.04+)
 - На Linux с X11 для Qt нужен ещё системный пакет `libxcb-cursor0` (`sudo apt install libxcb-cursor0` на Debian/Ubuntu)
+
+## Чистый компьютер
+
+Здесь весь путь от компьютера, на котором ничего не установлено, до приложения, запущенного из исходного кода. Для этого
+достаточно Git и uv; остальные программы нужны только для отдельных частей проекта.
+
+| Программа | Версия | Для чего |
+|---|---|---|
+| [Git](https://git-scm.com/) | 2.31 или новее | Исходный код. Перед первым коммитом Git попросит указать имя и email |
+| [uv](https://docs.astral.sh/uv/) | 0.13 или новее | Python, пакеты и все команды проекта |
+| Python | 3.15 | Делать ничего не нужно: если этой версии на компьютере нет, uv скачает её сам |
+| [GitHub CLI](https://cli.github.com/) | 2.28 или новее | Только для push и релизов: один раз войди в аккаунт командой `gh auth login` |
+| [Node.js](https://nodejs.org/) | 22.19 или новее | Только для деплоя сайта: [инструкция](.claude/rules/web.md) (на английском) |
+| Windows SDK | 10.0.26100 или новее | Только чтобы вручную собрать пакет для Microsoft Store: [инструкция](.claude/rules/windows-build.md) (на английском) |
+| Google Drive | любая | Только для автора: приватная копия того, чего нет на GitHub |
+
+Команды ниже написаны для PowerShell на Windows 10 или 11:
+
+- на только что установленной Windows ещё может не быть winget: скачай
+  [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1) из Microsoft Store;
+- на macOS и Linux установи Git и uv с их сайтов; остальные команды те же, только папку укажи свою;
+- на Linux с X11 нужен ещё пакет `libxcb-cursor0` (смотри раздел [Минимальные версии систем](#минимальные-версии-систем)).
+
+1. Установи программы, затем закрой терминал и открой новый (старый их не найдёт):
+
+```powershell
+winget install --id=Git.Git -e -s winget
+winget install --id=astral-sh.uv -e -s winget
+winget install --id=GitHub.cli -e -s winget             # только для push и релизов
+winget install --id=OpenJS.NodeJS.LTS -e -s winget      # только для сайта
+winget install --id=Google.GoogleDrive -e -s winget     # только для автора
+```
+
+2. Только для автора: войди в Google Drive и дождись, пока появится папка `G:\My Drive\dev` (буква диска может быть другой).
+
+3. Скачай код, восстанови приватные файлы (только для автора), установи всё, что нужно проекту, и запусти приложение:
+
+```powershell
+git clone https://github.com/cholakhyanerik/wholagged.git C:/dev/wholagged
+cd C:/dev/wholagged
+uv run --no-project python "G:/My Drive/dev/private_sync.py" restore .    # только для автора
+uv sync                       # устанавливает ровно то, что записано в uv.lock
+uv run wholagged              # открывает окно (закрой его, чтобы продолжить)
+```
+
+4. Проверь, что всё работает:
+
+```powershell
+uv run ruff check             # "All checks passed!"
+uv run ty check               # "All checks passed!"
+uv run pytest                 # в последней строке есть "passed" и нет "failed" (офлайн, около минуты)
+uv run wholagged --cli        # семь проверок и итоговый вывод (нужен интернет)
+```
+
+Приложению, тестам и сборке команда `restore` не нужна, она только для компьютеров самого автора:
+
+- в последней строке команда должна написать `[OK]`;
+- выполни её до первой сессии AI-агента в папке проекта: она восстанавливает ещё и заметки агентов.
 
 ## Структура проекта
 
@@ -343,7 +402,7 @@ tests/
   test_net_limits.py  лимиты времени, редиректы, оборванные на середине ответы, локальные адреса от DNS
   test_gateway.py     поиск роутера, Wi-Fi, подключения через PPPoE / модем и VPN на Windows, Linux и macOS
   test_game_install.py поиск версии игры в тестовых папках Steam, ни один сетевой путь не открывается
-  test_docs.py        команды из README, SECURITY.md и с сайта есть в проверенном списке, а ссылки на языки, разделы и приватную форму работают
+  test_docs.py        команды из README, SECURITY.md и с сайта есть в проверенном списке, а ссылки на языки, разделы, файлы и приватную форму работают
   test_web.py         сайт: заголовки безопасности, никаких скриптов, в политике конфиденциальности указаны все хосты
   test_alias.py       пакет dota-netcheck остаётся пустым алиасом
   test_packaging.py   зависимости остаются на проверенной версии Qt

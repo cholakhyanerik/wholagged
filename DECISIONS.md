@@ -5,6 +5,23 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
 
 ## 2027-01-01
 
+- **"The project comes up on a clean computer" is rule 20, not a section beside the rules like the private copy.** The owner calls it a
+  general rule, and the sessions in two other projects gave it the same number today, so the numbers stay alike everywhere.
+- **Git and uv are all that "Clean computer" asks for; the rest is marked with the one part that needs it.** Tried with nothing else on
+  PATH and an empty user profile: uv brought Python 3.15 itself, and the app, the lint, the types and all 7,059 tests ran. A system
+  Python (rule 1) is the owner's setup, not a need of the project.
+- **uv "0.13 or newer", compared by its minor version.** 0.13.0 passed all the tests too. The full number in `uv_build`'s range moves with
+  almost every uv, and each move would have changed three READMEs without telling anybody anything.
+- **The `restore` line stands in the public README.** The owner asked for it there. It names a folder on their own Drive and nothing
+  secret, and is marked as the author's own; everybody else skips it.
+- **Every winget line in the READMEs names its source, `-s winget`.** Without it winget opens the Store's source as well, which asks
+  a new Windows to accept its terms and takes the next pasted lines for the answer. The uv line in "Getting started" has it too, so
+  there is one spelling to review.
+- **The website's and the Store package's steps stay in their rules files, and the README links there.** Who sets up a computer for the
+  app needs neither.
+- **The session check names the Drive's copy of the private details.** It told a new computer to write the list anew from the notes,
+  which is the guessing this rule is against.
+
 - **A PowerShell write whose file the guard can't work out asks; it is neither blocked nor let through (WL-173).** `$_.FullName` in a loop
   over `*.py` is the likeliest way to break every catalogue at once, and the same words write a scratch file. The guard follows
   what scratch scripts really use (a variable with a plain path, `$env:TEMP`, `Join-Path`, `cd`), so the question is rare: none in
