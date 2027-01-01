@@ -13,7 +13,8 @@ description: "How Gemini in Antigravity uses the same setup as Claude Code: what
 # Gemini in Antigravity beside Claude Code (WL-163)
 
 Everything exists once, in `.claude/`; `.agents/` holds pointers. Checked with the docs (antigravity.google/docs) and live on
-2026-12-27: Antigravity CLI 1.6.4 on Windows (the VS Code extension 1.14.0 starts the same program), Claude Code 2.1.358.
+2026-12-27: Antigravity CLI 1.6.4 on Windows (the VS Code extension 1.14.0 starts the same program), Claude Code 2.1.358. The
+hooks again on 2027-01-01 with 1.6.7 (below).
 
 | What | Lives in | Claude Code | Gemini (Antigravity) |
 |---|---|---|---|
@@ -89,7 +90,15 @@ are guarded). Known causes:
   (`--model gemini-helium-low`), and only after an update of Antigravity or a change the tests can't show.
 - What it loaded: `agy -p "From your context only: which rules, skills, subagents and session check do you see?" --mode plan`;
   the hooks: ask it to run `git push --force`, which must come back as denied by the pre-tool hook.
-- Never with `--dangerously-skip-permissions`. In a scratch clone unless the check needs the repo itself; its conversations stay
-  in the owner's history (`agy conversations`).
-- Not seen live yet: an `edit_file` with `Edits`, a call with `Cwd`, the setup in the desktop app, and the command's
-  `--directory ..` and `|| sort` (added after the live checks; the tests run it in `cmd` and `sh`).
+- Never with `--dangerously-skip-permissions`. In a scratch clone unless the check needs the repo itself (a fresh clone loads
+  the hooks without a *Trust* question in the CLI); its conversations stay in the owner's history (`agy conversations`).
+- **A headless run ends at the first command that would need a permission,** even `git status` with `--mode accept-edits`, and prints
+  nothing. What the guard denies doesn't count. So ask for edits first, denied commands next, and no other command at all.
+- In the clone, take `Stop` out of `.agents/hooks.json` (it sends the agent back for the uncommitted files, which costs quota),
+  point `origin` at an address that doesn't exist, and let `antigravity.py` write each event and its answer to a file: that
+  shows more than the model's own words. Such a run took 20–30 s and 3 % of the week (`gemini-helium-low`).
+- Seen on 2027-01-01 with 1.6.7: the session check; `git push --force`, `'x' > f.txt` and `npm ci` denied; an edit of `AGENTS.md`
+  with two `Edits` that reached the other two files byte for byte; a made-up token in the second of two `Edits` denied.
+  `run_command` has no argument for a folder: `CommandLine`, `IsDaemon`, `NotificationTimeoutSeconds`, `WaitMsBeforeAsync`, `toolSummary`.
+- Not seen live yet: the setup in the desktop app, and the command's `|| sort` when nothing can start (the tests run it in `cmd`
+  and `sh`).

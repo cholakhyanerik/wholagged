@@ -34,7 +34,8 @@ description: "The website on Cloudflare: hosting, deploy, security headers, page
   `curl -sI https://wholagged.cholakhyanerik.workers.dev/privacy/`. CI never deploys: no Cloudflare token lives
   in GitHub (rule 11).
   - Never `npx wrangler`, not even `--no-install`: npx falls back to a global, cached or `C:\node_modules`
-    Wrangler, which would run with the owner's login. The path above runs only the locked file.
+    Wrangler, which would run with the owner's login. The path above runs only the locked file. The guard blocks `npx`, and an
+    npm install without `--ignore-scripts` (WL-173, `claude-tooling.md`).
   - Wrangler prints the owner's login email: never copy deploy output into the repo, an issue or a commit.
     Its account cache in `web/node_modules/.cache/` holds private details too (ignored; never `git add -f`).
 - Update (`update-deps`; the SessionStart hook reports a newer Wrangler): in `web/`,

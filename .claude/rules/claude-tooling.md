@@ -117,6 +117,52 @@ from where, and how it calls these hooks: `antigravity.md`.
     by a heredoc or a pipe (`bash <<'X'`, `… | bash`); for gh, a token gh never hands out (`GH_TOKEN` already set),
     aliases that exist already, and `GH_PAGER` / `GH_BROWSER` / `GH_EDITOR`. The guard is a net for mistakes, not a
     sandbox.
+- npm code nobody has read is blocked (`check_javascript()`, WL-173): it would run as the owner, whose Cloudflare login the
+  website's Wrangler uses.
+  - `npx`, `npm exec` / `x`, `npm init` / `create` with a name, and a bare `wrangler` (whatever copy is on PATH;
+    `web/node_modules/.bin/wrangler` is the locked one and passes). What installs or
+    rebuilds (`NPM_INSTALLS`: `install`, `ci`, `update`, `rebuild`, `link`, `dedupe`, their aliases and typos; `uninstall` and
+    `prune` too, which bring the whole tree in line with the lockfile) and `npm audit fix`, unless `--ignore-scripts` is on (the
+    last one counts; `=false`, a `false` after it, `--no-ignore-scripts` and anything after `--` don't). pnpm, yarn, bunx and
+    corepack altogether, `bun x` / `add` / `install` and `deno … npm:x`.
+  - The command is found as npm 12 finds it (`npm_command()`, from its own `lib/utils/cmd-list.js`): past options and their
+    values (`npm --prefix web ci`; `NPM_VALUE_OPTS`, from its `definitions.js`), in camelCase, by the start of a name. Also `npm.cmd`,
+    `npx.ps1` and `node …/npm-cli.js`.
+  - Passes: `view`, `ls`, `outdated`, `audit`, `audit signatures`, `npx --version`, `npm ci --help`, `npm run x` (the repo's own
+    script), and a lookup: `command -v npx` runs nothing (`unwrap()`).
+  - npm 12 runs only approved packages' scripts by default; older ones run all. The flag says it for both.
+- PowerShell's own writes to a text file of the repo are blocked (`check_powershell_writes()`, WL-173): 5.1 reads UTF-8 as the
+  ANSI code page and writes UTF-16 or a BOM. `Set-Content`, `Add-Content`, `Out-File`, `Tee-Object`, their aliases,
+  `[IO.File]::Write…` / `Append…`, and `>` of any stream; in the PowerShell tool, in Gemini's shell on Windows and in
+  `powershell -Command "…"`.
+  - Passes: a file outside the repo, `$null`, `NUL`, `2>&1`, `Tee-Object -Variable`, `env:X`, a binary file (`BINARY_FILE`), and
+    what a program writes itself (`cmd /c "git show HEAD:x > x"`, `Copy-Item`), which keeps the bytes. So does all of Bash.
+  - It has a small reader of its own (`powershell_statements()`: one pass; statements → words → pieces), since
+    `split_commands()` cuts at every `(`, which parts `Set-Content (Join-Path …)` from its path, and `2>&1` at its `&`.
+  - `>` redirects only where 5.1 says so (`redirects()`; the test's table was measured): after a space, a quoted word, a `(…)`,
+    a stream's number, `$x` at the start. In `echo a->b` it is a letter.
+  - A path is followed through what scratch scripts use: `$s = "…"`, `$env:TEMP`, `$PWD`, `"$s\x"`, `"a" + "b"`, `Join-Path`,
+    `[IO.Path]::Combine`, `Resolve-Path`, `mkdir`, `(Get-Item x).FullName`, temporary files, `cd` / `Push-Location` / `Pop-Location`.
+  - What it can't read becomes `UNSEEN` inside the text, not an unknown whole: in `"$env:TEMP\a_$PID.txt"` the folder decides.
+    With no folder to go by (`$_.FullName`, a parameter, a splat) it asks, but only while the command starts or works in the repo.
+  - `places` holds every folder PowerShell may be in, the likeliest last: a relative path there is blocked, one that is in the
+    repo only from another asks. A nested PowerShell starts where the last `cd` led if that folder exists and nothing may have
+    undone it (`CD_UNDONE`: a `(`, `cd -`, `popd`). A `cd` to a folder that doesn't exist, and that the command doesn't make, leads
+    nowhere known: the shell goes on in the old one. .NET doesn't follow `cd` at all (measured).
+  - A comma parts two files only outside quotes (`LISTED`).
+  - Its ask gives way to any other (`WriteAsk`, `weightier()`), from a nested command too: the owner approves the whole command
+    after reading one reason, and a token's or a key's matters more. Nothing from the command goes into a reason but through
+    `shown()` or as a fixed name.
+  - Time: `WRITE_SECONDS` of the hook's 30 s, checked at every path (one path of 2,000 parts × 600 took 34.5 s), then it asks and
+    the other rules go on. `moved()` has `CD_SECONDS` for the same reason. No text grows past `MAX_PATH_CHARS`.
+  - Not modelled: `Export-Csv`, `New-Item -Value`, `StreamWriter`, a script file (`-File`), `iex "…"`, `Start-Process`, quotes inside
+    `"$(… "x" …)"`, a temporary file moved over one of the repo, and text 5.1 pipes to a program (it sends Armenian and
+    Russian as `?`).
+  - A replay of 10,087 past commands changed eight answers, each a real breach: seven `npx wrangler`, and the `Set-Content`
+    that once put a BOM into both `pyproject.toml`.
+- PowerShell's `<# … #>` is a comment where a word could start (`quote_mask()`, WL-173), so what stands in it is no command.
+- Only one kind of quotes comes off a word (`without_quotes()`, WL-173): with both, `powershell -c "'x' | Out-Null; git push -f"`
+  kept an odd `'` that hid the push.
 - Documents and spreadsheets (pdf, docx, xlsx, csv) are not committed unless listed in
   `.claude/hooks/allowed-documents.txt`.
 - `stop_check.py` runs ruff, ty and the tests (`CHECKS`; all of them, as the next stop checks nothing) when code, a rule file, `.claude/`, `.agents/`, a

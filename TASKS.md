@@ -36,26 +36,8 @@ _Nothing in progress._
 
 ## To Do
 
-### WL-173 · The guard closes its known gaps
-`P2` · tooling, security · depends on: — · replaces WL-114, WL-164, WL-165
-
-**Goal.** Neither agent can run unreviewed npm code or damage Armenian and Russian text by accident.
-
-**To do**
-- [ ] block `npx` and `npm i|install|ci|add|update` without `--ignore-scripts`, nested in other shells too (the website's
-      Wrangler runs with the owner's Cloudflare login)
-- [ ] block PowerShell writes to a text file in the repo (`Set-Content`, `Add-Content`, `Out-File`, `Tee-Object`, their
-      aliases, `[IO.File]::Write…`, `>`): 5.1 breaks non-ASCII text. Files outside the repo, `$null` and `2>&1` pass
-- [ ] one live run in Antigravity in a scratch clone on the cheapest model, if `agy usage` shows quota to spare: the session
-      check is seen, a force push is denied, an edit of AGENTS.md reaches the other two files, several `Edits` in one call
-      are judged
-
-**Done when**
-- [ ] tests in both agents' formats; a replay of past commands shows no false block
-- [ ] `claude-tooling.md` is updated, and "Not seen live yet" in `antigravity.md` names only what is still unseen
-
 ### WL-174 · The 1.0 release
-`P1` · Store, docs · depends on: — (the other epics if they are done by then) · replaces WL-94, WL-122, WL-143
+`P1` · Store, docs · depends on: — · replaces WL-94, WL-122, WL-143
 
 **Goal.** wholagged 1.0 is on the Microsoft Store and PyPI, looks finished, and is ready for other people's contributions.
 

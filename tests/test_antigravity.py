@@ -93,6 +93,12 @@ def hooks_replaced(monkeypatch, **mains) -> list[dict]:
     # a command where it runs
     (call("run_command", CommandLine=f"rm -rf {ROOT.name}", Cwd=str(ROOT.parent)), "Recursive delete"),
     (call("run_command", CommandLine="rm -rf web/..") | {"cwd": str(ROOT)}, "Recursive delete"),
+    # npm code nobody has read, and the repo's text through PowerShell (WL-173)
+    (call("run_command", CommandLine="npx wrangler deploy"), "nobody has read"),
+    (call("run_command", CommandLine="npm ci", Cwd=str(ROOT / "web")), "--ignore-scripts"),
+    (call("manage_task", Action="send_input", TaskId="7", Input="npm install wrangler\n"), "--ignore-scripts"),
+    (call("run_command", CommandLine="powershell -Command \"'x' | Set-Content README.md\""), "through PowerShell"),
+    (call("run_command", CommandLine="powershell -Command \"'x' > ../README.ru.md\"", Cwd=str(ROOT / "web")), "README.ru.md"),
 ])
 def test_what_the_guard_blocks_is_denied(monkeypatch, capsys, event, reason):
     out = answer(monkeypatch, capsys, "PreToolUse", event)
@@ -125,6 +131,8 @@ def test_what_the_guard_asks_about_is_asked_even_where_everything_is_allowed(mon
 
 @pytest.mark.parametrize("event", [
     call("run_command", CommandLine="uv run pytest -q"),
+    call("run_command", CommandLine="npm ci --ignore-scripts --prefix web"),
+    call("run_command", CommandLine="uv run pytest -q 2>&1"),
     call("manage_task", Action="status", TaskId="7"),
     call("read_file", Path=str(ROOT / "README.md"), StartLine=1),
     call("write_file", Path=str(ROOT / "notes.md"), Content="nothing private"),
@@ -149,6 +157,15 @@ def test_a_command_is_read_as_the_shell_that_runs_it(monkeypatch, capsys):
     """Windows PowerShell on Windows (seen live), where an assignment runs its value; in `sh` this is no push."""
     out = answer(monkeypatch, capsys, "PreToolUse", call("run_command", CommandLine="$o = git push --force"))
     assert out["decision"] == ("deny" if os.name == "nt" else "allow")
+
+
+def test_geminis_own_shell_writes_no_text_file_of_the_repo(monkeypatch, capsys, tmp_path):
+    """On Windows that shell is PowerShell 5.1, which breaks Armenian and Russian (WL-173); `sh` keeps the bytes."""
+    for command in ("git log > log.txt", "echo x > README.ru.md"):
+        event = call("run_command", CommandLine=command)
+        assert answer(monkeypatch, capsys, "PreToolUse", event)["decision"] == ("deny" if os.name == "nt" else "allow")
+        elsewhere = event | {"cwd": str(tmp_path)}
+        assert answer(monkeypatch, capsys, "PreToolUse", elsewhere) == {"decision": "allow"}
 
 
 def test_relative_paths_are_judged_from_the_agents_folder(monkeypatch, capsys, tmp_path):

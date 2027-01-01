@@ -61,8 +61,9 @@ TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md + README.hy
 
 ## Commands
 
-uv is mandatory: never `pip`, `venv`, `requirements.txt` or a bare `python` (the guard hook blocks them). Never write a
-repo file through PowerShell (`Set-Content`, `Out-File`, `>`): 5.1 breaks Armenian and Russian. Use the edit tools.
+uv is mandatory: never `pip`, `venv`, `requirements.txt` or a bare `python`. Never write a repo file through PowerShell
+(`Set-Content`, `Out-File`, `>`): 5.1 breaks Armenian and Russian. Use the edit tools. Never `npx`, or an npm install without
+`--ignore-scripts`. The guard hook blocks all three.
 
 ```powershell
 uv sync                              # install exactly what uv.lock says

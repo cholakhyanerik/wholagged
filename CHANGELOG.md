@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.18.2] - 2027-01-01
+
+Nothing changes in the app.
+
+### Security
+- For contributors: the hook that checks the coding agents' commands also blocks npm code nobody has read: `npx`, and an npm
+  install without `--ignore-scripts`. (WL-173)
+
+### Changed
+- For contributors: the same hook blocks text files of the repo written by Windows PowerShell (`Set-Content`, `Out-File`, `>` …),
+  which breaks Armenian and Russian letters. (WL-173)
+
+### Fixed
+- For contributors: the hook overlooked a command inside another shell when quotes of both kinds stood around it, and one after
+  hundreds of `cd`s. (WL-173)
+
 ## [0.18.1] - 2026-12-31
 
 ### Fixed
@@ -1271,7 +1287,8 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
-[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.2...HEAD
+[0.18.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.16.0...v0.17.0

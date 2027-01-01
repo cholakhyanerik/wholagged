@@ -49,6 +49,7 @@ description: "Best practices for the project's Python 3.15 (rule 19), ruff, enco
 - Windows PowerShell 5.1's `Set-Content -Encoding utf8` / `Out-File` write a BOM (it slipped into both
   `pyproject.toml` files once). Worse, `Get-Content` reads a UTF-8 file as the ANSI code page: passed on to
   `Set-Content -Encoding utf8` or `>`, each Armenian and Russian letter becomes two wrong ones (measured 2026-12-27).
-  Edit files with the edit tools or `sed` in Bash, never PowerShell writes. 5.1 is Gemini's only shell on Windows.
+  Edit files with the edit tools or `sed` in Bash, never PowerShell writes: the guard blocks them in the repo (WL-173,
+  `claude-tooling.md`). 5.1 is Gemini's only shell on Windows. Logs and scratch files go outside the repo.
 - Through the Bash tool, a heredoc turns `\\` into `\`, even quoted (`<<'EOF'`): `'\\b'` in a Python string
   written that way became a backspace (WL-115). Write text with backslashes with the Write or Edit tool.

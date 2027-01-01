@@ -7,6 +7,9 @@ Shell commands (Bash, PowerShell), including commands nested in `uv run`, `bash 
   (`reset --hard`, `clean`, `checkout .`, `restore .`, `stash drop|clear`, `branch -D`);
 - recursive deletes of a root, the home folder, the repo, `.git` or a folder that holds them;
 - running a download directly (`curl ... | sh`, `iex (irm ...)`, `bash <(curl ...)`);
+- npm code nobody has read (WL-173): `npx`, `npm exec`, and an npm install, `ci` or update without `--ignore-scripts`;
+- a text file of the repo written by PowerShell (`Set-Content`, `Out-File`, `>` …), which breaks Armenian and Russian
+  (WL-173; asked where the guard can't see which file it is);
 - deleting the repo or changing its visibility (gh repo / gh api), and a force push or a deleted branch or tag
   through `gh api` (`git/refs`, WL-138);
 - secrets and the owner's private details in the command, in what `git commit` would record and in
@@ -56,6 +59,7 @@ import sys
 import time
 import urllib.parse
 from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWED_DOCUMENTS = Path(__file__).with_name("allowed-documents.txt")
@@ -186,6 +190,8 @@ SELECT_STRING_SWITCHES = ("-casesensitive", "-simplematch", "-notmatch", "-allma
 PATTERN_FILE_OPTIONS = {"-f", "--file", "--from-file"}  # a file of patterns: judged, and no word is the pattern
 MAX_GLOBS = 64  # folder reads for wildcards in one command, so a crafted one can't run past the hook's 30 s
 GLOB_SECONDS = 5.0  # and the time they may take
+WRITE_SECONDS = 5.0  # for PowerShell's writes: the other rules come after them
+CD_SECONDS = 3.0  # to follow a command's `cd`s (`moved()`)
 HOOK_SECONDS = 20.0  # all the guard may spend on one command before it asks (the hook times out at 30 s)
 MAX_FOLDER_NAMES = 4096  # names read from one folder; past them its wildcards are guessed (`globbed()`)
 MAX_GREP_NAMES = 50_000  # the same for the one or two folders a Grep searches (`credentials_in()`)
@@ -230,6 +236,7 @@ BRACE_LIST = re.compile(r"\{([^{},]*,[^{}]*)\}")  # up to its first comma: `[^{}
 REDIRECTION = re.compile(r"\d*(?:<<<|<>|[<>]&|>>|&>>?|[<>])(.*)", re.DOTALL)
 GLUED_REDIRECTION = re.compile(r"(\d*(?:<<<|<>|[<>]&|>>|&>>?|[<>]))")  # `split_redirections()`
 CD_COMMANDS = {"cd", "chdir", "set-location", "sl", "pushd", "push-location"}
+CD_UNDONE = re.compile(r"(?i)\(|\bpop(?:d|-location)\b|\b(?:cd|chdir|pushd)\s+-(?![\w-])")  # a subshell, or a way back
 MAX_FOLDERS = 16  # folders a command may be in after its `cd`s
 MAX_PATH_CHECKS = 2000  # targets × folders in one recursive delete: well under the hook's 30 s
 # Wrapper options that take a value, so the value isn't taken for the program (`sudo -u root rm`).
@@ -273,6 +280,69 @@ HEREDOC_START = re.compile(  # 1 quote, 2 its word; 3 a `\`, 4 the bare word, wh
     r"(?<!<)<<(?!<)-?[ \t]*(?:(['\"])([A-Za-z_]\w*)\1|(\\?)([A-Za-z_]\w*)(?=[\s;&|<>()]|$))"
 )
 LEADING_WORD = re.compile(r"\s*([A-Za-z_]\w*)")
+# npm (WL-173), by npm 12's own list (`lib/utils/cmd-list.js`): what installs or rebuilds packages, and so runs their
+# install scripts, with its aliases and typos. npm takes an unambiguous start of a name too (`npm_command()`).
+NPM_INSTALLS = frozenset({
+    "install", "i", "in", "ins", "inst", "insta", "instal", "isnt", "isnta", "isntal", "isntall", "add",
+    "ci", "ic", "clean-install", "install-clean", "isntall-clean", "update", "u", "up", "upgrade", "udpate",
+    "ud", "install-test", "it", "install-ci-test", "cit", "sit", "si", "clean-install-test", "rebuild", "rb", "link", "ln",
+    "dedupe", "ddp", "dd",
+    # these two bring the whole tree in line with the lockfile, missing packages included
+    "uninstall", "unlink", "remove", "rm", "r", "un", "prune",
+})
+NPM_RUNS = frozenset({"exec", "x"})  # `npx` by another name
+NPM_CREATES = frozenset({"init", "create", "cr", "innit"})  # with a name after it: `npm create vite` runs `create-vite`
+# Every option of npm 12 that takes a value (its `definitions.js`), so that value isn't taken for the command.
+NPM_VALUE_OPTS = frozenset({
+    "--_auth", "--access", "--allow-directory", "--allow-file", "--allow-git", "--allow-remote", "--allow-scripts",
+    "--also", "--audit-level", "--auth-type", "--before", "--ca", "--cache", "--cache-max", "--cache-min", "--cafile",
+    "--call", "--cert", "--cidr", "--cpu", "--depth", "--diff", "--diff-dst-prefix", "--diff-src-prefix",
+    "--diff-unified", "--editor", "--expect-result-count", "--expires", "--fetch-retries", "--fetch-retry-factor",
+    "--fetch-retry-maxtimeout", "--fetch-retry-mintimeout", "--fetch-timeout", "--git", "--globalconfig", "--heading",
+    "--https-proxy", "--include", "--init-author-email", "--init-author-name", "--init-author-url", "--init-license",
+    "--init-module", "--init-type", "--init-version", "--init.author.email", "--init.author.name", "--init.author.url",
+    "--init.license", "--init.module", "--init.version", "--install-strategy", "--key", "--libc", "--local-address",
+    "--location", "--lockfile-version", "--loglevel", "--logs-dir", "--logs-max", "--maxsockets", "--message",
+    "--min-release-age", "--min-release-age-exclude", "--name", "--node-gyp", "--node-options", "--noproxy", "--omit",
+    "--only", "--orgs", "--orgs-permission", "--os", "--otp", "--pack-destination", "--package", "--packages",
+    "--packages-and-scopes-permission", "--password", "--prefix", "--preid", "--provenance-file", "--proxy", "--reg",
+    "--registry", "--replace-registry-host", "--save-prefix", "--sbom-format", "--sbom-type", "--scope", "--scopes",
+    "--script-shell", "--searchexclude", "--searchlimit", "--searchopts", "--searchstaleness", "--shell", "--tag",
+    "--tag-version-prefix", "--token-description", "--umask", "--user-agent", "--userconfig", "--viewer", "--which",
+    "--workspace", "--browser", "--edit-dir", "--extension-file",
+    "--global-ignore-file", "--patches-dir", "--to", "-C", "-L", "-c", "-m", "-w",
+})
+NPM_CLI = {"npm-cli.js": "npm", "npx-cli.js": "npx"}  # `node …/npm/bin/npm-cli.js ci`
+OTHER_JS_MANAGERS = frozenset({"pnpm", "pnpx", "yarn", "yarnpkg", "bunx", "corepack"})
+BUN_INSTALLS = frozenset({"x", "create", "add", "install", "i", "update"})  # `bun x.ts` runs a file of the repo
+JS_LOOKS = {"--version", "-v", "--help", "-h"}  # a program given only these runs no package
+# PowerShell writes (WL-173), by what 5.1 itself does with each spelling. `[^{}\n]*` in `${…}`: without the `{` it read
+# to the end from every `${`, n² (42 s for 200 kB).
+PS_TOKEN = re.compile(
+    r"""(?P<single>'[^']*+')|(?P<double>"(?:[^"`]|`.)*+")|(?P<open>[$@]?\()|(?P<close>\))|(?P<end>[;|&\n{}])"""
+    r"""|(?P<space>[^\S\n]+)|(?P<redirect>>>?(?:&\d)?)"""
+    r"""|(?P<text>(?:`.|\$\{[^{}\n]*\}|[^\s'"();|&{}>`$@]|[$@](?!\())++|.)""", re.DOTALL)
+PS_STREAM = re.compile(r"[1-6*]")  # `2>x`, `*>x`; in `echo 12>x` it is text
+PS_ASSIGNED = re.compile(r"(?:\[[\w.\[\]]+\])?\$(?:(\w+):)?(\w+)(?:([^\w\s=]{0,2}=)(.*))?", re.DOTALL)
+PS_OPERATOR = re.compile(r"[^\w\s=]{0,2}=")  # `=`, `+=`, `??=`
+PS_NAME = re.compile(r"\$(?:\{(?:(\w+):)?(\w+)\}|(?:(\w+):)?(\w+))(\.\w+)?")
+PS_PATH_OF = re.compile(r"(?i)\.(?:path|fullname|providerpath)$")  # `$f.FullName`, `(Resolve-Path x).Path`: the path itself
+PS_TEMP = re.compile(r"(?i)\[(?:system\.)?io\.path\]::gettemp(?:path|filename)$")
+PS_COMBINE = re.compile(r"(?i)\[(?:system\.)?io\.path\]::combine$")
+PS_IO_WRITE = re.compile(r"(?i)\[(?:system\.)?io\.file\]::((?:write|append)\w*)$")
+PS_OPTION = re.compile(r"-([A-Za-z]+)(?::(.*))?", re.DOTALL)
+PS_WRITERS = frozenset({"set-content", "sc", "add-content", "ac", "out-file", "tee-object", "tee"})
+PS_FILE_PARAMS = ("-path", "-filepath", "-literalpath", "-pspath", "-lp")
+PS_SWITCHES = ("-append", "-force", "-noclobber", "-nooverwrite", "-nonewline", "-passthru", "-whatif", "-wi", "-confirm",
+               "-cf", "-asbytestream", "-usetransaction", "-usetx", "-verbose", "-vb", "-debug", "-db")
+PS_SAME_PATH = frozenset({"resolve-path", "rvpa", "convert-path", "cvpa", "get-item", "gi"})  # give back their argument
+PS_MAKERS = frozenset({"new-item", "ni", "mkdir", "md"})  # give back what they made
+UNSEEN = "\0"  # stands for a part of a path the guard can't read; no path holds one
+LISTED = "\1"  # a comma outside quotes, which parts two names
+UNSEEN_PART = re.compile(r"[\0$]")  # a `$` still there: bash fills it in before PowerShell sees it
+PS_PROVIDER = re.compile(r"(?i)^(?:microsoft\.powershell\.core[\\/])?filesystem::")
+NOT_A_FILE = re.compile(r"(?i)(?:nul$|\w{2,}:)")  # `NUL`, `env:X`, `variable:x`
+BINARY_FILE = re.compile(r"(?i)\.(?:png|ico|jpe?g|gif|webp|bmp|zip|gz|whl|exe|dll|pyd|pyc|msix|pri|ttf|otf|woff2?)$")
 EXTERNAL_TOOLS = re.compile(r"^(WebFetch|WebSearch|Artifact|ArtifactComments|mcp__.+)$")
 # The repo as `gh api` names it: owner/repo, one variable for both (`$GH_REPO`), or its numeric id, which GitHub
 # serves the same endpoints under (`repositories/1467055670/…`).
@@ -308,6 +378,15 @@ class Blocked(Exception):
 class Ask(Exception):
     """Not forbidden, but the user should see it first (permissionDecision "ask"). A command that also holds a
     blocked part is still blocked: `check_command` looks at every part before it lets an ask through."""
+
+
+class WriteAsk(Ask):
+    """A PowerShell write the guard can't place (WL-173). It gives way to any other ask, in a nested command too: the user
+    approves the whole command after reading one reason, and a token's or a key's matters more (`weightier()`)."""
+
+
+def weightier(held: Ask | None, new: Ask) -> Ask:
+    return new if held is None or (isinstance(held, WriteAsk) and not isinstance(new, WriteAsk)) else held
 
 
 def credential_ask(command: str) -> Ask:
@@ -474,9 +553,11 @@ def quote_mask(command: str, powershell: bool, comments: list[bool] | None = Non
                 continue
             if c == quote:
                 quote = None
-        elif comments is not None and c == "#" and (i == 0 or command[i - 1] in " \t\r\n;|&(){"):
-            end = command.find("\n", i)
-            end = len(command) if end < 0 else end
+        elif comments is not None and (c == "#" or (powershell and command.startswith("<#", i))) and (
+                i == 0 or command[i - 1] in " \t\r\n;|&(){"):
+            closing = "\n" if c == "#" else "#>"  # PowerShell's `<# … #>` (WL-173); never closed, it runs nothing at all
+            end = command.find(closing, i)
+            end = len(command) if end < 0 else end + (0 if c == "#" else 2)
             comments[i:end] = [True] * (end - i)
             i = end
             continue
@@ -533,10 +614,16 @@ def tokens_of(segment: str, powershell: bool = False) -> list[str]:
         segment = segment.replace("$'", "'")
     posix = not powershell and "\\" not in segment  # Windows paths would lose their backslashes
     try:
-        tokens = [t if posix else t.strip("'\"") for t in shlex.split(segment, posix=posix)]
+        tokens = [t if posix else without_quotes(t) for t in shlex.split(segment, posix=posix)]
     except ValueError:
         tokens = segment.split()
     return split_redirections(tokens)
+
+
+def without_quotes(word: str) -> str:
+    """A word without the quotes around it, of one kind only: `"'x' | Out-Null; git push -f"`, a nested shell's command, lost
+    the inner `'` too, and the odd one left hid the push (WL-173)."""
+    return word.strip(word[0]) if len(word) > 1 and word[0] == word[-1] and word[0] in "'\"" else word.strip("'\"")
 
 
 def split_redirections(tokens: list[str]) -> list[str]:
@@ -600,6 +687,8 @@ def unwrap(tokens: list[str]) -> tuple[list[str], list[str]]:
         if name not in WRAPPERS:
             break
         tokens = tokens[1:]
+        if name == "command" and tokens and re.fullmatch(r"-p?[vV]", tokens[0]):
+            return [], folders  # `command -v npx` only says where it is
         values, chdirs = WRAPPER_VALUE_OPTS.get(name, set()), WRAPPER_CHDIR_OPTS.get(name, set())
         while tokens and tokens[0].startswith("-"):
             option, has_inline, inline = tokens[0].partition("=")
@@ -633,16 +722,22 @@ def option_values(options: list[str], names: set[str]) -> list[str]:
 
 def moved(folders: tuple[Path | None, ...], targets: list[str]) -> tuple[Path | None, ...]:
     """`folders` plus where each target leads from each of them. Every folder a command may be in is kept (a `cd`
-    can fail, run in a subshell or be undone by `cd -` / `popd`), and a delete is judged from all of them."""
+    can fail, run in a subshell or be undone by `cd -` / `popd`), and a delete is judged from all of them. Past
+    CD_SECONDS it stops and says so in GLOB_STATE["lost"]: `check_command` asks then."""
     found = list(folders)
+    started = time.monotonic()
     for target in targets:
         for folder in folders:
+            if GLOB_STATE["cd_left"] <= time.monotonic() - started:  # `cd a; ` 700 times: 50 s (WL-173 audit)
+                GLOB_STATE["lost"] = True
+                break
             try:
                 path = shell_path(target, folder)
             except (OSError, RuntimeError, ValueError):
                 continue
             if path not in found:
                 found.append(path)
+    GLOB_STATE["cd_left"] -= time.monotonic() - started
     return (found[0], *found[1:][-(MAX_FOLDERS - 1) :])  # the session's folder and the newest ones
 
 
@@ -1103,6 +1198,64 @@ def check_gh(args: list[str]) -> None:
         check_gh_api(rest)
 
 
+def npm_command(args: list[str]) -> tuple[str, list[str]]:
+    """npm's subcommand as it is in NPM_INSTALLS and the like, and the words after it. npm finds it past its options
+    (`npm --prefix web ci`), in camelCase (`cleanInstall`) and by the start of its name (`npm upd`)."""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in NPM_VALUE_OPTS or args[i + 1 : i + 2] in (["true"], ["false"], ["always"]) else 1
+    if i >= len(args):
+        return "", []
+    given = re.sub(r"([A-Z])", r"-\1", args[i]).lower()
+    known = NPM_INSTALLS | NPM_RUNS | NPM_CREATES
+    if given not in known and len(given) > 2:  # two letters are npm's other aliases, or too few for it
+        given = next((name for name in sorted(known) if name.startswith(given)), given)
+    return given, args[i + 1 :]
+
+
+def ignores_scripts(args: list[str]) -> bool:
+    """`--ignore-scripts` as npm reads it: the last one counts, and `=false`, a `false` after it or `--no-…` is off."""
+    ignored = False
+    for i, arg in enumerate(args):
+        if arg == "--":
+            break
+        option, has_value, value = arg.partition("=")
+        if option == "--ignore-scripts":
+            value = value if has_value else (args[i + 1] if i + 1 < len(args) else "")
+            ignored = value.lower() not in ("false", "0", "null")
+        elif option == "--no-ignore-scripts":
+            ignored = False
+    return ignored
+
+
+def check_javascript(given: str, args: list[str]) -> None:
+    """npm code nobody has read (WL-173): a package can run its install scripts, or itself through `npx`, as the owner,
+    whose Cloudflare login the website's Wrangler uses. The lockfile's packages are installed without their scripts."""
+    name = re.sub(r"\.(?:cmd|ps1)$", "", program(given))
+    if name == "node":
+        script = next((i for i, arg in enumerate(args) if not arg.startswith("-")), None)
+        if script is None or program(args[script]) not in NPM_CLI:
+            return
+        name, args = NPM_CLI[program(args[script])], args[script + 1 :]
+    if args and set(args) <= JS_LOOKS:
+        return
+    if (name in OTHER_JS_MANAGERS or (name == "bun" and args[:1] and args[0] in BUN_INSTALLS)
+            or (name == "deno" and any(arg.startswith("npm:") for arg in args))):
+        raise Blocked(f"npm packages through `{name}` are not used here: the website's tools come through npm, "
+                      "`npm ci --ignore-scripts --prefix web` (.claude/rules/web.md).")
+    command, words = npm_command(args) if name == "npm" else ("", args)
+    if (name == "npx" or given.lower() in ("wrangler", "wrangler.cmd", "wrangler.ps1")  # not `web/node_modules/.bin/wrangler`
+            or (command in NPM_RUNS and not (words and set(words) <= JS_LOOKS))
+            or (command in NPM_CREATES and any(not word.startswith("-") for word in words))):
+        raise Blocked(f"`{f'{name} {command}'.strip()}` runs a package nobody has read, from the registry or another copy on "
+                      "this computer. Run the locked one: in `web/`, `node node_modules/wrangler/bin/wrangler.js …` "
+                      "(.claude/rules/web.md).")
+    fixes = command == "audit" and "fix" in words
+    if (command in NPM_INSTALLS or fixes) and not (ignores_scripts(args) or set(words) & {"--help", "-h"}):
+        raise Blocked(f"`npm {command}{' fix' if fixes else ''}` can run the install scripts of every package it brings. "
+                      "Add `--ignore-scripts` (.claude/rules/web.md).")
+
+
 def check_delete(name: str, args: list[str], folders: tuple[Path | None, ...] = (None,)) -> None:
     if name in ("rd", "rmdir", "del", "erase"):
         switches = {a.lower() for a in args if re.match(r"^/[a-z]$", a, re.IGNORECASE)}
@@ -1129,7 +1282,8 @@ def reset_globs(dotglob: bool = False) -> None:
     """A fresh budget for each command the hook judges (`check_command` at the top)."""
     now = time.monotonic()
     GLOB_STATE.update(until=now + HOOK_SECONDS, late=False, reads=MAX_GLOBS, read_until=now + GLOB_SECONDS,
-                      folders={}, globs={}, dotglob=dotglob)
+                      folders={}, globs={}, dotglob=dotglob, write_until=now + WRITE_SECONDS, cd_left=CD_SECONDS, lost=False,
+                      cd_undone=False)
 
 
 reset_globs()
@@ -1707,6 +1861,7 @@ def check_tokens(tokens: list[str], powershell: bool, depth: int, folders: tuple
     tokens, redirections = without_redirections(tokens)  # `git push --force >log`
     name = program(tokens[0]) if tokens else ""
     if tokens:
+        check_javascript(tokens[0], tokens[1:])
         check_program(name, tokens[1:], powershell, depth, folders)
     if not GLOB_STATE["late"]:  # out of time: the rules above still run on every part, so a block stays a block
         check_credential_words(name, words, tokens, redirections, folders, powershell)
@@ -1971,14 +2126,25 @@ def check_command(command: str, powershell: bool = False, depth: int = 0,
     plain = blank_quotes(body, powershell)
     if downloads_into_a_shell(plain) or any(pattern.search(plain) for pattern in DOWNLOAD_EXEC):
         raise Blocked("Never run a download directly. Download it, read it, then decide.")
+    if not depth and not inner:
+        GLOB_STATE["cd_undone"] = bool(CD_UNDONE.search(plain))
     ask: Ask | None = interpreter_ask(fed, body)
     crash = None
+    if powershell:
+        try:
+            check_powershell_writes(body, folders)
+        except Ask as exc:
+            ask = weightier(ask, exc)
+        except Blocked:
+            raise
+        except Exception as exc:  # noqa: BLE001 - as below: the other rules still judge the command
+            crash = exc
     for segment in split_commands(body, powershell):
         tokens = tokens_of(segment, powershell)
         try:
             check_tokens(tokens, powershell, depth, folders)
         except Ask as exc:  # a later part may still be blocked: an approved ask must not run it
-            ask = ask or exc
+            ask = weightier(ask, exc)
         except Blocked:
             raise
         except Exception as exc:  # noqa: BLE001 - judge the other parts first: a block or an ask still counts
@@ -1991,13 +2157,15 @@ def check_command(command: str, powershell: bool = False, depth: int = 0,
         try:
             check_command(text, powershell=powershell, depth=depth + 1, folders=folders, inner=True)
         except Ask as exc:
-            ask = ask or exc
+            ask = weightier(ask, exc)
         except Blocked:
             raise
         except Exception as exc:  # noqa: BLE001 - as above
             crash = crash or exc
+    if GLOB_STATE["lost"] and not ask:
+        ask = Ask("This command changes its folder more often than the guard follows; check where each part runs.")
     if ask and crash:  # the user approves the whole command, so say what wasn't checked
-        raise Ask(f"{ask} Another part of this command could not be checked ({type(crash).__name__}).")
+        raise type(ask)(f"{ask} Another part of this command could not be checked ({type(crash).__name__}).")
     if ask:
         raise ask
     if crash:
@@ -2005,14 +2173,398 @@ def check_command(command: str, powershell: bool = False, depth: int = 0,
 
 
 # --------------------------------------------------------------------------- #
+# The repo's text files written by PowerShell (WL-173)
+# --------------------------------------------------------------------------- #
+class Piece(NamedTuple):
+    """A piece of a PowerShell word. `kind`: "text" (bare), "single" / "double" (quoted, with its quotes), "group"
+    (`(…)`, whose statements are `inside`) or "redirect" (a `>` or `>>`, a word of its own)."""
+
+    kind: str
+    text: str = ""
+    inside: tuple[list[list[Piece]], ...] = ()
+
+
+type Word = list[Piece]
+type Known = dict[str, str]  # a variable's name in lower case → its text, with UNSEEN for what the guard can't read
+
+
+def powershell_statements(text: str) -> list[list[Word]]:
+    """A PowerShell command's statements as words, in the order they run: those inside a `(…)` before the one around it.
+    Read in one pass with a stack, so neither depth nor length costs more than its characters."""
+    every: list[list[Word]] = []
+    around: list[tuple[list[list[Word]], list[Word], Word]] = []
+    statements: list[list[Word]] = []  # of the group being read
+    words: list[Word] = []
+    word: Word = []
+
+    def end_word() -> None:
+        nonlocal word
+        if word:
+            words.append(word)
+            word = []
+
+    def end_statement() -> None:
+        nonlocal words
+        end_word()
+        if words:
+            statements.append(words)
+            every.append(words)
+            words = []
+
+    def end_group() -> None:
+        nonlocal statements, words, word
+        end_statement()
+        group = Piece("group", inside=tuple(statements))
+        statements, words, word = around.pop()
+        word.append(group)
+
+    for token in PS_TOKEN.finditer(text):
+        kind = token.lastgroup or "text"
+        if kind == "open":
+            around.append((statements, words, word))
+            statements, words, word = [], [], []
+        elif kind == "close":
+            if around:
+                end_group()
+        elif kind == "end":
+            end_statement()
+        elif kind == "space":
+            end_word()
+        elif kind == "redirect" and redirects(word, first=not words):
+            if len(word) == 1 and PS_STREAM.fullmatch(word[0].text):
+                word = []
+            end_word()
+            if "&" not in token[0]:  # `2>&1` writes no file
+                words.append([Piece("redirect", token[0])])
+        else:
+            word.append(Piece("text" if kind == "redirect" else kind, token[0]))
+    while around:  # a `(` that never closes
+        end_group()
+    end_statement()
+    return every
+
+
+def redirects(word: Word, first: bool) -> bool:
+    """Whether a `>` right after `word` redirects, as 5.1 reads it: after a space, a quoted word, a group, a stream's number,
+    `$x` at the start of a statement or `$x.Length`. In any other word it is a letter: `echo a->b`."""
+    if not word or word[-1].kind == "group" or word[0].kind != "text":
+        return True
+    text = word[0].text
+    return len(word) == 1 and bool(PS_STREAM.fullmatch(text) or (text.startswith("$") and (first or "." in text)))
+
+
+def expand_names(text: str, known: Known, quoted: bool, depth: int = 0) -> str:
+    """`text` with its variables and `$(…)` filled in, UNSEEN for each the guard can't read. In quotes `$x.md` is `$x` and
+    `.md`; bare, a member of `$x`, and only one that gives the same path back is read (PS_PATH_OF)."""
+    if len(text) > MAX_PATH_CHARS:
+        return UNSEEN
+    room = MAX_PATH_CHARS  # `$a = "$a$a$a"` sixty times over would fill the memory
+
+    def value(name: re.Match[str]) -> str:
+        nonlocal room
+        scope, variable, member = (name[1] or name[3] or "").lower(), name[2] or name[4], name[5] or ""
+        if member and not quoted and not PS_PATH_OF.fullmatch(member):
+            return UNSEEN
+        if scope == "env":
+            found = known.get(f"env:{variable.lower()}", os.environ.get(variable, UNSEEN))
+        else:
+            found = known.get(variable.lower(), UNSEEN)
+        room -= len(found)
+        return (found if room >= 0 else UNSEEN) + (member if quoted else "")
+
+    filled: list[str] = []
+    at = 0
+    while (start := text.find("$(", at)) >= 0:  # only inside double quotes: a bare one is a group
+        end = closing_paren(text, start + 2, "`")
+        inside = powershell_statements(text[start + 2 : end])
+        filled += [PS_NAME.sub(value, text[at:start]), value_text(inside[-1], known, depth + 1) if inside else ""]
+        at = end + 1
+    filled.append(PS_NAME.sub(value, text[at:]))
+    return "".join(filled).replace("`", "")
+
+
+def word_text(word: Word, known: Known, depth: int = 0) -> str:
+    """The text a word stands for (a path, a cmdlet's name), with UNSEEN for each part the guard can't read."""
+    texts: list[str] = []
+    for i, piece in enumerate(word):
+        before = word[i - 1] if i else Piece("")
+        found = UNSEEN
+        if piece.kind == "single":
+            found = piece.text[1:-1]
+        elif piece.kind == "double":
+            found = expand_names(piece.text[1:-1], known, True, depth)
+        elif piece.kind == "group":
+            if PS_TEMP.search(before.text):
+                found = ""  # its empty `()`
+            elif PS_COMBINE.search(before.text) and piece.inside:
+                found = "/".join(value_text(argument, known, depth + 1) for argument in arguments(piece.inside[0]))
+            elif before.kind != "text" and len(piece.inside) == 1:  # after a bare name it holds a method's arguments
+                found = value_text(piece.inside[0], known, depth + 1)
+        elif PS_TEMP.search(piece.text):  # `[IO.Path]::GetTempFileName()`
+            found = temporary_file()
+        elif PS_COMBINE.search(piece.text):
+            found = ""  # the path is in the group after it
+        elif before.kind == "group":  # `(Resolve-Path x).Path`
+            found = "" if PS_PATH_OF.fullmatch(piece.text) else UNSEEN if piece.text.startswith(".") else piece.text.replace(",", LISTED)
+        elif not piece.text.startswith(("@", "[")):  # a splat (`@options`), a type (`[string]$x`)
+            found = expand_names(piece.text.replace(",", LISTED), known, False, depth)
+        texts.append(found)
+    return path_text(texts)
+
+
+def path_text(texts: list[str], between: str = "") -> str:
+    """The texts as one, UNSEEN past the length of a path: a variable could grow in each statement and fill the memory."""
+    return between.join(texts) if sum(map(len, texts)) <= MAX_PATH_CHARS else UNSEEN
+
+
+def temporary_file() -> str:
+    """Some file in the temporary folder, to judge where a new one lands; nothing is opened."""
+    return f"{os.environ.get('TEMP') or '/tmp'}/x"  # noqa: S108 - as above
+
+
+def value_text(words: list[Word], known: Known, depth: int = 0) -> str:
+    """The text an expression gives: one word, `"a" + "b"`, `Join-Path a b`, `Resolve-Path x`, `mkdir x`, `Get-Location`;
+    else UNSEEN."""
+    if not words or depth > MAX_DEPTH:
+        return UNSEEN
+    texts = [word_text(word, known, depth) for word in words if not PS_OPTION.fullmatch(word[0].text)]
+    name = program(texts[0]) if texts and words[0][0].kind == "text" else ""
+    if name in ("get-location", "gl", "pwd"):
+        return known.get("pwd", UNSEEN)
+    if name == "new-temporaryfile":
+        return temporary_file()
+    if name in PS_MAKERS:
+        made = written_word(words[1:])
+        return word_text(made, known, depth) if made else UNSEEN
+    if len(words) == 1:
+        return texts[0] if texts else UNSEEN
+    if len(words) % 2 and all(word == [Piece("text", "+")] for word in words[1::2]):
+        return path_text(texts[::2])
+    if name == "join-path" or (name in PS_SAME_PATH and len(texts) == 2):
+        return path_text(texts[1:], "/")
+    return UNSEEN
+
+
+def assignment(words: list[Word]) -> tuple[str, list[Word]] | None:
+    """A variable's name (`env:x` for `$env:X`) and the words of the value it gets: `$x = …`, `$x=…`. `$x += …` and the
+    `$x in …` of a `foreach` give no words: what it holds then isn't worked out."""
+    assigned = PS_ASSIGNED.fullmatch(words[0][0].text) if words[0][0].kind == "text" else None
+    if not assigned:
+        return None
+    name = f"env:{assigned[2]}" if (assigned[1] or "").lower() == "env" else assigned[2]
+    if assigned[3]:
+        glued = ([Piece("text", assigned[4])] if assigned[4] else []) + words[0][1:]
+        operator, value = assigned[3], ([glued] if glued else []) + words[1:]
+    elif len(words) > 1 and len(words[0]) == 1 and (
+            PS_OPERATOR.fullmatch(words[1][0].text) or words[1][0].text.lower() == "in"):
+        operator, value = words[1][0].text, words[2:]
+    else:
+        return None
+    return name.lower(), value if operator == "=" else []
+
+
+def written_word(words: list[Word]) -> Word | None:
+    """The word after a writing cmdlet that names its file: `-Path` and the like by any start of the name (`-Fi x`,
+    `-Path:x`), else the first word that is no parameter and no parameter's value. None for `Tee-Object -Variable x`."""
+    first: Word | None = None
+    i = 0
+    while i < len(words):
+        option = PS_OPTION.fullmatch(words[i][0].text) if words[i][0].kind == "text" else None
+        if not option:
+            word, i = listed(words, i)
+            first = first or word
+            continue
+        value = ([Piece("text", option[2])] if option[2] else []) + words[i][1:]
+        i += 1
+        name = f"-{option[1].lower()}"
+        names_file = any(full.startswith(name) for full in PS_FILE_PARAMS)
+        if not names_file and any(full.startswith(name) for full in PS_SWITCHES):
+            continue
+        if not value and i < len(words):
+            value, i = listed(words, i)
+        if names_file:
+            return value or None
+    return first
+
+
+def listed(words: list[Word], i: int) -> tuple[Word, int]:
+    """The word at `i`, with the rest of its list if a comma joins them (`a.md, b.md`), and where the next word is."""
+    word = list(words[i])
+    i += 1
+    while i < len(words) and (word[-1].text.endswith(",") and word[-1].kind == "text" or words[i][0].text.startswith(",")):
+        word += words[i]
+        i += 1
+    return word, i
+
+
+def io_writes(words: list[Word], known: Known) -> list[tuple[str, str]]:
+    """Each `[IO.File]::WriteAllText(path, …)` (and its `Write…` / `Append…` kin) in a statement, with the path."""
+    found: list[tuple[str, str]] = []
+    for word in words:
+        for call, group in itertools.pairwise(word):
+            if group.kind == "group" and call.kind == "text" and (method := PS_IO_WRITE.search(call.text)):
+                given = arguments(group.inside[0])[:1] if group.inside else []
+                found.append((f"[IO.File]::{method[1]}", value_text(given[0] if given else [], known)))
+    return found
+
+
+def arguments(words: list[Word]) -> list[list[Word]]:
+    """A method's arguments: the words between the commas outside quotes."""
+    found: list[list[Word]] = [[]]
+    for word in words:
+        current: Word = []
+        for piece in word:
+            if piece.kind != "text":
+                current.append(piece)
+                continue
+            first, *others = piece.text.split(",")
+            if first:
+                current.append(Piece("text", first))
+            for other in others:
+                if current:
+                    found[-1].append(current)
+                found.append([])
+                current = [Piece("text", other)] if other else []
+        if current:
+            found[-1].append(current)
+    return found
+
+
+def unseen_write_ask(what: str) -> WriteAsk:
+    return WriteAsk(f"The guard can't see which file `{what}` writes here. PowerShell breaks Armenian and Russian letters in "
+                    "the repo's files: name the file by its plain path, or use the edit tools.")
+
+
+def late_write_ask() -> WriteAsk:
+    return WriteAsk("This command is too long for the guard to look for PowerShell's writes in time; check what it writes.")
+
+
+def check_repo_write(what: str, target: str, places: list[Path | None]) -> None:
+    """Block a write to a text file of the repo. A relative `target` starts at the last of `places` (None: nobody knows
+    where); if that is outside the repo but another one isn't, it asks. Where only the file's name is UNSEEN
+    (`"C:\\tmp\\$name.txt"`), its folder decides."""
+    folder = places[-1]
+    for path in target.split(LISTED):  # `Set-Content a.md,b.md`
+        path = expand_path(PS_PROVIDER.sub("", path.strip()))
+        if not path or NOT_A_FILE.match(path) or BINARY_FILE.search(path):  # `$null` is known as ""
+            continue
+        if time.monotonic() > GLOB_STATE["write_until"]:
+            raise late_write_ask()
+        if unseen := UNSEEN_PART.search(path):
+            path = path[: unseen.start()]
+            above = path[: max(path.rfind("/"), path.rfind("\\")) + 1]
+            path = above or ("." if path and not path.endswith(":") else "")
+        absolute = Path(path).is_absolute()
+        if not path or len(path) > MAX_PATH_CHARS or path.count("/") > MAX_PATH_PARTS or not (folder or absolute):
+            raise unseen_write_ask(what)
+        if name := repo_path(path, folder):
+            raise Blocked(f"`{what}` writes `{shown(name)}{'/…' if unseen else ''}` through PowerShell. Windows PowerShell 5.1 "
+                          "reads UTF-8 as the ANSI code page and writes UTF-16 or a BOM, which breaks Armenian and Russian "
+                          "letters. Change the repo's files with the edit tools; write logs and scratch files outside the repo.")
+        if not absolute and any(other and repo_path(path, other) for other in places[:-1]):
+            raise unseen_write_ask(what)
+        if unseen and ROOT.is_relative_to(resolved((folder or Path()) / path)):  # `C:/dev/$x`: the repo, or its neighbour
+            raise unseen_write_ask(what)
+
+
+def folder_exists(path: Path) -> bool:
+    """A network folder counts as one: a look at it would open an SMB session (`resolved()`)."""
+    return network_path(str(path)) or path.is_dir()
+
+
+def follow_cd(words: list[Word], known: Known, places: list[Path | None], made: set[Path]) -> list[Path | None]:
+    """Where PowerShell may be after `cd` and its arguments. It goes on in the old folder when the new one doesn't exist,
+    so one that the command itself hasn't `made` leads nowhere known."""
+    target = written_word(words)
+    if target is None:
+        return places
+    to = word_text(target, known)
+    if UNSEEN_PART.search(to):
+        return [None]
+    absolute = Path(expand_path(to)).is_absolute()
+    found: list[Path | None] = []
+    for place in places[-1:] if absolute else places:
+        late = time.monotonic() > GLOB_STATE["write_until"]
+        path = shell_path(to, place) if (place or absolute) and not late else None
+        sure = path and (path in made or folder_exists(path))
+        found.append(path if sure else None)
+    return found
+
+
+def forget_parameters(words: list[Word], known: Known) -> None:
+    """`param($f)` and `function x($f)` give `$f` a value nobody sees here, whatever it held before."""
+    if words[0][0].text.lower() in ("param", "function", "filter"):
+        for group in (piece for word in words for piece in word if piece.kind == "group"):
+            for piece in (piece for statement in group.inside for word in statement for piece in word):
+                for name in PS_NAME.finditer(piece.text if piece.kind == "text" else ""):
+                    known[(name[2] or name[4]).lower()] = UNSEEN
+
+
+def check_powershell_writes(body: str, folders: tuple[Path | None, ...]) -> None:
+    """Block PowerShell's own writes to the repo's text files: `Set-Content`, `Add-Content`, `Out-File`, `Tee-Object`,
+    `[IO.File]::Write…` / `Append…` and `>`. Paths are followed through plain variables (`$s = "C:\\tmp"; … > "$s\\x"`)
+    and `cd`; where that fails while the command starts or works in the repo, it asks. What a program writes itself
+    (`cmd /c "… > x"`, `git`) keeps its bytes and passes."""
+    if time.monotonic() > GLOB_STATE["write_until"]:  # a nested one of many
+        raise late_write_ask()
+    last = folders[-1] or session_folder()
+    sure = not GLOB_STATE["cd_undone"] and folder_exists(last)  # `cd /c/tmp && powershell …`: the `cd` has worked
+    started: list[Path | None] = [last] if sure else [folder or session_folder() for folder in folders]
+    places = started
+    left: list[list[Path | None]] = []  # where `Push-Location` was called
+    made: set[Path] = set()  # folders `mkdir` and `New-Item` make
+    known: Known = {"null": "", "home": str(Path.home())}
+    ask: Ask | None = None
+    for words in powershell_statements(body):
+        known["pwd"] = str(places[-1]) if places[-1] else UNSEEN
+        forget_parameters(words, known)
+        if assigned := assignment(words):
+            name, words = assigned
+            known[name] = value_text(words, known)
+        writes = [(word[0].text, word_text(words[i + 1], known) if i + 1 < len(words) else "", places)
+                  for i, word in enumerate(words) if word[0].kind == "redirect"]
+        words = [word for i, word in enumerate(words)
+                 if word[0].kind != "redirect" and not (i and words[i - 1][0].kind == "redirect")]
+        # .NET doesn't follow `cd`: its relative paths start where PowerShell was started.
+        writes += [(what, target, started) for what, target in io_writes(words, known)]
+        if words and words[0] == [Piece("text", ".")]:  # `. Set-Content x`
+            words = words[1:]
+        given = word_text(words[0], known) if words else ""
+        command = "" if given.lower().endswith(".exe") else program(given)  # `sc.exe` and Git's `tee.exe` are programs
+        written = written_word(words[1:]) if command in PS_WRITERS | PS_MAKERS else None
+        if written and command in PS_WRITERS:  # shown by its plain name: the text before it could forge the reason
+            writes.append((re.split(r"[\\/]", given)[-1], word_text(written, known), places))
+        elif written and places[-1] and not UNSEEN_PART.search(text := word_text(written, known)):
+            for path in (shell_path(name, places[-1]) for name in text.split(LISTED)):
+                made.update((path, *path.parents) if len(path.parts) <= MAX_PATH_PARTS else ())
+        elif command in CD_COMMANDS:
+            if command in ("pushd", "push-location"):
+                left.append(places)
+            places = follow_cd(words[1:], known, places, made)
+        elif command in ("popd", "pop-location") and left:
+            places = left.pop()
+        for what, target, where in writes:
+            try:
+                check_repo_write(what, target, where)
+            except Ask as exc:  # a later write may still be a block
+                ask = ask or exc
+        if time.monotonic() > GLOB_STATE["write_until"]:
+            ask = ask or late_write_ask()
+            break
+    if ask and any(place and inside_repo(str(place)) for place in (*started, *places)):
+        raise ask
+
+
+# --------------------------------------------------------------------------- #
 # Entry point
 # --------------------------------------------------------------------------- #
-def repo_path(path: str) -> str | None:
-    """A path as the repo names it (`/` separators), or None outside it: device and admin-share spellings
+def repo_path(path: str, folder: Path | None = None) -> str | None:
+    """A path (a relative one from `folder`, else the session's) as the repo names it (`/` separators), or None
+    outside it: device and admin-share spellings
     (`\\\\?\\C:\\dev\\…`, `//localhost/c$/…`) are read as `C:/…` first (`expand_path()`), or the secret scan was skipped
     for them (WL-139 audit)."""
     try:
-        return resolved(Path(expand_path(path))).relative_to(ROOT).as_posix()
+        return resolved((folder or Path()) / expand_path(path)).relative_to(ROOT).as_posix()
     except (ValueError, OSError):
         return None
 

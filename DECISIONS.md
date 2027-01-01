@@ -3,6 +3,28 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2027-01-01
+
+- **A PowerShell write whose file the guard can't work out asks; it is neither blocked nor let through (WL-173).** `$_.FullName` in a loop
+  over `*.py` is the likeliest way to break every catalogue at once, and the same words write a scratch file. The guard follows
+  what scratch scripts really use (a variable with a plain path, `$env:TEMP`, `Join-Path`, `cd`), so the question is rare: none in
+  10,087 past commands.
+- **A log file in the repo's folder is blocked too (WL-173),** also one git ignores. Asking git each time costs time, and the scratch
+  folder is the place for it. Binary files pass: there is no text in them to break.
+- **The npm rule covers more than the epic named (WL-173).** `npm exec` and `npm create` are `npx` by another name, and `rebuild`,
+  `link`, `dedupe`, `uninstall`, `prune` and `audit fix` can run install scripts as `install` does. A bare `wrangler` is a copy from
+  anywhere on the computer. pnpm, yarn, bunx and corepack are blocked whole: nothing here uses them. `npm run` passes: it runs the
+  repo's own scripts, which are read like other code.
+- **A relative write is asked about when it is in the repo from only one of the folders it may start in (WL-173, from the audit).** After
+  `(cd /c/tmp && ls); powershell …` the last `cd` has ended with its subshell. A delete is blocked in that case; here a question is
+  enough, since git still has the file.
+- **Two older gaps closed with it (rule 6).** A chain of 700 `cd`s kept the guard busy for 50 s, past the hook's limit, and the command
+  then ran. Following them now has 3 s, after which the guard asks. And `powershell -c "'x' | Out-Null; git push -f"` ran unread:
+  both kinds of quotes were taken off its ends.
+- **`npx` is blocked even with `--no-install` (WL-173).** The seven past uses all had it, and it still takes a global or cached copy (WL-84).
+- **The live check in Antigravity took two runs, not one (WL-173).** The first ended at a plain `git status`, which a headless run can't
+  ask about. The second held only edits. Together 6 % of the week's quota, with 74 % left.
+
 ## 2026-12-31
 
 - **The tests run in at most eight processes, split by single tests (WL-172).** On 16 cores eight took about 20 s and twelve 25 s, against

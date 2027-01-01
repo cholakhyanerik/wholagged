@@ -2764,3 +2764,413 @@ def test_the_settings_send_the_guard_every_tool_it_judges():
         assert guard.re.search(group["matcher"], tool), tool
     for tool in ("Glob", "TaskStop", "ReadMcpResourceTool"):  # they show no file's content, or no local file
         assert not guard.re.search(group["matcher"], tool), tool
+
+
+# npm code nobody has read (WL-173): a package's install scripts, or the package itself through npx, run as the owner.
+@pytest.mark.parametrize(("command", "named"), [
+    ("npx wrangler deploy", "npx"),
+    ("cd web && npx --no-install wrangler deploy 2>&1 | tail -3", "npx"),  # falls back to a global or cached copy
+    ("npx", "npx"),
+    ("npx.cmd wrangler deploy", "npx"),
+    ("npm exec wrangler deploy", "npm exec"),
+    ("npm x -- wrangler deploy", "npm x"),
+    ("npm exe wrangler", "npm exec"),  # npm takes the start of a name
+    ("npm create cloudflare@latest", "npm create"),
+    ("npm init vite", "npm init"),
+    ("npm install", "--ignore-scripts"),
+    ("npm i wrangler", "--ignore-scripts"),
+    ("npm add wrangler", "--ignore-scripts"),
+    ("npm ci --prefix web", "--ignore-scripts"),
+    ("npm --prefix web ci", "--ignore-scripts"),  # `web` is the option's value
+    ("npm -C web ci", "--ignore-scripts"),
+    ("npm update", "--ignore-scripts"),
+    ("npm upgrade wrangler", "--ignore-scripts"),
+    ("npm isntall", "--ignore-scripts"),  # npm knows the typo
+    ("npm cleanInstall", "--ignore-scripts"),
+    ("npm rebuild", "--ignore-scripts"),
+    ("npm audit fix", "--ignore-scripts"),
+    ("npm uninstall x", "--ignore-scripts"),  # it brings the whole tree in line with the lockfile, as an install does
+    ("npm prune", "--ignore-scripts"),
+    ("npm --audit-level high ci", "--ignore-scripts"),  # `high` is no command
+    ("npm --fund false ci", "--ignore-scripts"),
+    ("npm --color always ci", "--ignore-scripts"),
+    ("npm --color ci", "--ignore-scripts"),  # here the option takes no value
+    ("npm --browser firefox ci", "--ignore-scripts"),
+    ("npm dd", "--ignore-scripts"),  # two letters are enough where only one name starts so
+    ("npm ci --ignore-scripts=false", "--ignore-scripts"),
+    ("npm ci --ignore-scripts false", "--ignore-scripts"),
+    ("npm ci --ignore-scripts --no-ignore-scripts", "--ignore-scripts"),
+    ("npm ci -- --ignore-scripts", "--ignore-scripts"),  # a package's name after `--`
+    ("node C:/nodejs/node_modules/npm/bin/npm-cli.js ci", "--ignore-scripts"),
+    ("node --no-warnings /usr/lib/node_modules/npm/bin/npx-cli.js wrangler", "npx"),
+    ("yarn add wrangler", "yarn"),
+    ("pnpm dlx wrangler", "pnpm"),
+    ("bun x wrangler", "bun"),
+    ("deno run -A npm:wrangler deploy", "deno"),
+    ("wrangler deploy", "wrangler"),  # whatever copy is on PATH, with the owner's login
+    ("npx wrangler --help", "npx"),  # Wrangler's help: it runs
+    # in another shell, behind a wrapper, inside quotes
+    ("bash -lc 'npm ci'", "--ignore-scripts"),
+    ("cmd /c npm ci", "--ignore-scripts"),
+    ("cmd /c npx wrangler deploy", "npx"),
+    ('powershell -Command "cd web; npm ci"', "--ignore-scripts"),
+    ("uv run --directory web npm ci", "--ignore-scripts"),
+    ("sudo -u root npm ci", "--ignore-scripts"),
+    ('echo "$(npx wrangler whoami)"', "npx"),
+    ("npm ci --ignore-scripts; npm rebuild", "npm rebuild"),
+])
+def test_unread_npm_code_is_blocked(command, named):
+    for powershell in (False, True):
+        with pytest.raises(guard.Blocked) as caught:
+            guard.check_command(command, powershell=powershell)
+        assert named in str(caught.value) and "web.md" in str(caught.value)
+
+
+@pytest.mark.usefixtures("no_git_scans")
+@pytest.mark.parametrize("command", [
+    "npm ci --ignore-scripts --prefix web",
+    "npm --ignore-scripts ci",
+    "cd web && npm install --save-dev --save-exact --ignore-scripts wrangler@4.177.0 2>&1 | tail -3",
+    "npm ci --no-ignore-scripts --ignore-scripts=true",
+    "npm audit --prefix web",
+    "npm audit signatures --prefix web",
+    "npm audit fix --ignore-scripts",
+    "npm outdated --prefix web",
+    "npm view wrangler version",
+    "npm ls ws --package-lock-only --offline",
+    "npm c get cache",
+    "npm config get cache",
+    "npm init -y",
+    "npm run ci",  # the repo's own script of that name
+    "npm help install",
+    "npm --version",
+    "npm",
+    "npx --version",
+    "npm ci --help",
+    "npm exec --help",
+    "web/node_modules/.bin/wrangler whoami",  # the locked copy
+    "npm --silent run ci",
+    "pnpm --version",
+    "bun run x.ts",
+    "deno run x.ts",
+    "command -v npx && echo yes",  # a lookup runs nothing
+    "if ! command -v npx pnpm >/dev/null; then echo none; fi",
+    "node node_modules/wrangler/bin/wrangler.js deploy --dry-run",
+    "node --version",
+    "which node npm npx",
+    "grep -rn 'npm ci' .github",
+    "git commit -m 'docs: never npx wrangler, never npm ci'",
+])
+def test_reading_npm_and_installs_without_scripts_pass(command):
+    assert outcome(command) == outcome(command, powershell=True) == "allow"
+
+
+# PowerShell writes to the repo's text files (WL-173): 5.1 reads UTF-8 as the ANSI code page and writes a BOM or UTF-16.
+@pytest.fixture
+def scratch(tmp_path, monkeypatch) -> str:
+    """A folder outside the repo, as PowerShell would name it, while the session is in the repo; TEMP is there too."""
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setenv("TEMP", str(tmp_path))
+    return tmp_path.as_posix()
+
+
+REPO_WRITES = [
+    "Set-Content README.md $text",
+    "(Get-Content pyproject.toml -Raw).Replace('a','b') | Set-Content -NoNewline -Encoding utf8 pyproject.toml",  # it happened
+    "Get-Content README.md | ForEach-Object { $_ -replace 'a','b' } | Out-File README.hy.md -Encoding utf8",
+    "'x' | Add-Content -Path src/wholagged/locales/hy.py",
+    "'x' | Tee-Object -FilePath notes.md",
+    "'x' | tee -Append notes.md | Out-Null",
+    "sc README.md x",
+    "ac README.md x",
+    "SET-CONTENT readme.md x",
+    "Microsoft.PowerShell.Management\\Set-Content README.md x",
+    "Set-Content -Value x README.md",  # the parameter's value isn't the file
+    "Set-Content -Value (Get-Date) -Path README.md",
+    "Set-Content -Path:README.md -Value x",
+    "'x' | Out-File -Fi README.md",  # the start of a parameter's name
+    "'x' | Out-File -LiteralPath README.md -Append",
+    "Set-Content 'my notes.md' x",
+    "Set-Content a.png,README.md x",
+    "Set-Content a.png, README.md x",
+    "Set-Content -LP README.md x",  # PowerShell 7's alias
+    ". Set-Content README.md x",
+    "'x' > FileSystem::README.md",
+    "git log --oneline > log.txt",
+    "git log >> log.txt",
+    "uv run pytest -q *> out.txt",
+    "uv run pytest -q 2> errors.txt",
+    "uv run pytest -q 2>&1 > out.txt",
+    "if ($ok) { 'x' > README.md } else { 'y' }",
+    "$out = git diff > change.patch",
+    "git diff > (Join-Path $PWD 'change.patch')",
+    "[IO.File]::WriteAllText('README.md', $text)",
+    "[System.IO.File]::WriteAllLines(\"$PWD/README.md\", $lines, [Text.UTF8Encoding]::new($false))",
+    "[io.file]::AppendAllText((Join-Path $PWD 'README.md'), 'x')",
+    "$null = [IO.File]::WriteAllBytes((Resolve-Path README.md).Path, $bytes)",
+    "$f = 'README.md'; $t = Get-Content $f -Raw; $t | Set-Content $f",
+    "$F = Join-Path (Get-Location) 'README.md'; 'x' > $f",
+    "$f = Get-Item README.md; 'x' | Set-Content $f.FullName",
+    "$dir = \"$PWD/src\"; 'x' | Out-File \"$($dir)/x.py\"",
+    "$dir = (Get-Location).Path + '/src'; 'x' | Out-File ($dir + '/x.py')",
+    "[IO.File]::WriteAllText([IO.Path]::Combine($PWD, 'README.md'), $text)",
+    "'x' > \"src/$name.py\"",  # only the name is unknown: it is in the repo
+    "foreach ($l in 'hy','ru') { 'x' > \"README.$l.md\" }",
+    "cd web; 'x' > public/index.html",
+    "cd web; cd ..; 'x' > README.md",
+    "Push-Location ..; Pop-Location; 'x' > README.md",
+    "# it's fine\n'x' > README.md",
+    "<# don't #> 'x' > \"README.md\"",
+    "'x' |\n  Set-Content `\n  -Path README.md",
+    "@'\nпривет > x\n'@ | Set-Content README.ru.md",
+    "powershell -Command \"'x' | Set-Content README.md\"",
+    "cmd /c powershell -c \"Set-Content README.md x\"",
+]
+
+
+@pytest.mark.usefixtures("no_git_scans", "scratch")
+@pytest.mark.parametrize("command", REPO_WRITES)
+def test_powershell_never_writes_a_text_file_of_the_repo(command):
+    with pytest.raises(guard.Blocked, match="through PowerShell"):
+        guard.check_command(command, powershell=True)
+
+
+@pytest.mark.usefixtures("no_git_scans")
+@pytest.mark.parametrize("command", [
+    "'x' | Set-Content {scratch}/x.txt",
+    "$s = \"{scratch}\"; $t.Thumbprint | Out-File \"$s/thumb.txt\" -Encoding ascii",
+    "$s = '{scratch}'; git log > \"$s/log.txt\"; uv run pytest -q *> $s/out.txt",
+    "$s = Join-Path $env:TEMP 'wl'; 'x' > (Join-Path $s 'x.txt')",
+    "$f = [IO.Path]::GetTempFileName(); 'x' | Set-Content $f",
+    "$f = New-TemporaryFile; 'x' | Set-Content $f.FullName",
+    "[IO.File]::WriteAllText(\"$env:TEMP/x.txt\", 'README.md')",
+    "'x' | Out-File \"$($env:TEMP)/x.txt\"",
+    # only the file's name is unknown: its folder is outside
+    "'x' > \"$env:TEMP/a_$PID.txt\"",
+    "foreach ($l in 'en','ru','hy') { uv run wholagged --cli --lang $l > \"{scratch}/$l.txt\" }",
+    "$log = Join-Path $env:TEMP \"x-$(Get-Date -f yyyyMMdd).log\"; uv run pytest -q *> $log",
+    "$d = New-Item -ItemType Directory -Force \"$env:TEMP/wl\"; 'x' | Out-File \"$d/a.txt\"",
+    "$d = mkdir \"$env:TEMP/wl\"; 'x' | Out-File \"$($d.FullName)/a.txt\"",
+    "'x' > ([IO.Path]::Combine($env:TEMP, 'a.txt'))",
+    "'x' > \"$([IO.Path]::GetTempPath())x.log\"",
+    "mkdir {scratch}/new | Out-Null; cd {scratch}/new; 'x' > README.md",  # a folder the command makes
+    "New-Item -ItemType Directory {scratch}/new/deep; cd {scratch}/new; 'x' > README.md",
+    "'x' | Set-Content \"$env:TEMP/a, README.md\"",  # a comma in quotes is part of the name
+    "cd {scratch}; 'x' > README.md; Set-Content notes.md x",
+    "Set-Location -Path {scratch}; 'x' | Tee-Object README.md",
+    "Push-Location {scratch}; 'x' > a.txt; Pop-Location; git status",
+    # no file at all
+    "uv run pytest -q 2>&1 | Select-Object -Last 3",
+    "git push 2>$null; git fetch > $null; git log *>$null",
+    "uv run pytest -q | Tee-Object -Variable out | Out-Null; $out",
+    "'x' > NUL",
+    "Set-Content env:GREETING hi",
+    "Get-Help Set-Content",
+    "<#\n git log > log.txt\n#>\ngit status",
+    "sc.exe query wuauserv",  # Windows' services, not the alias
+    # a `>` that is a letter
+    "git log --format='%h > %s' -3",
+    "git commit -m \"docs: a -> b > c\"",
+    "Write-Output a->b hi>x.txt",
+    "git commit -m @'\nSet-Content README.md > x\n'@",
+    "Get-ChildItem | Where-Object { $_.Length -gt 5 }  # > 5",
+    "uv run python -c \"print(1 > 0)\"",
+    # what a program writes itself keeps its bytes
+    "cmd /c \"git show HEAD:README.md > README.md\"",
+    "Copy-Item README.md {scratch}/README.md; Get-Content README.md -Encoding utf8",
+    "New-Item -ItemType Directory -Force build | Out-Null",
+    "[IO.File]::WriteAllBytes(\"$PWD/icon.png\", $bytes)",  # no text in it
+    "[IO.File]::ReadAllText('README.md')",
+])
+def test_powershell_writes_outside_the_repo_and_to_nothing_pass(command, scratch):
+    guard.check_command(command.replace("{scratch}", scratch), powershell=True)
+
+
+@pytest.mark.usefixtures("no_git_scans", "scratch")
+@pytest.mark.parametrize("command", [
+    "Get-ChildItem *.md | ForEach-Object { (Get-Content $_.FullName) -replace 'a','b' | Set-Content $_.FullName }",
+    "foreach ($f in $files) { 'x' > $f }",
+    "[IO.File]::WriteAllText($path, $text)",
+    "$f = 'README'; $f += '.md'; 'x' > $f",
+    "Set-Content @options",
+    "cd $somewhere; 'x' > README.md",
+    "'x' > ((((((('README.md')))))))",  # deeper than it reads
+    "'x' > $f; Set-Content ([string]$g) x",
+    "$f = \"$env:TEMP/x\"; foreach ($f in Get-ChildItem *.md) { 'x' > $f }",  # the loop's own value, not the one before
+    "$f = \"$env:TEMP/x\"; function Fix($f) { 'x' > $f }; Fix README.md",
+    "$f = \"$env:TEMP/x\"; & { param($f) 'x' > $f } README.md",
+    "cd nowhere-xyz; 'x' > README.md",  # PowerShell goes on in the old folder
+    "cd $somewhere; cd web; 'x' > a.txt",
+])
+def test_a_powershell_write_the_guard_cannot_place_is_asked_about(command):
+    with pytest.raises(guard.Ask, match="can't see which file"):
+        guard.check_command(command, powershell=True)
+
+
+@pytest.mark.usefixtures("no_git_scans")
+def test_an_unseen_powershell_write_hides_no_block_and_asks_only_in_the_repo(scratch, monkeypatch):
+    assert outcome("'x' > $f; 'y' > README.md", powershell=True) == "block"
+    assert outcome("'x' > $f; git push --force", powershell=True) == "block"
+    assert outcome("'x' > README.md; gh auth token", powershell=True) == "block"
+    monkeypatch.chdir(scratch)
+    assert outcome("'x' > $f; 'y' > README.md", powershell=True) == "allow"
+    assert outcome(f"'x' > '{ROOT.as_posix()}/README.md'", powershell=True) == "block"
+    # .NET doesn't follow `cd` (measured in 5.1): its relative paths start where PowerShell started
+    assert outcome(f"cd '{ROOT.as_posix()}'; [IO.File]::WriteAllText('x.md', 'x')", powershell=True) == "allow"
+    monkeypatch.chdir(ROOT)
+    assert outcome(f"cd '{scratch}'; [IO.File]::WriteAllText('x.md', 'x')", powershell=True) == "block"
+
+
+@pytest.mark.usefixtures("no_git_scans")
+def test_powershell_started_by_bash_is_judged_from_every_folder_it_may_be_in(scratch):
+    write = "powershell -Command \"'x' | Set-Content README.md\""
+    assert outcome(write) == "block"
+    assert outcome(f"(cd {scratch} && ls); {write}") == "ask"  # a subshell's `cd` ends with it
+    assert outcome(f"cd {scratch}; cd -; {write}") == "ask"
+    assert outcome(f"cd {scratch}/nowhere; {write}") == "ask"  # that `cd` fails, and bash goes on
+    assert outcome(f"cd {scratch} && {write}") == "allow"  # here it has worked
+    assert outcome(f"cd {scratch} && cd '{ROOT.as_posix()}' && {write}") == "block"
+    # bash fills `$D` in before PowerShell sees the quotes
+    assert outcome(f"D={scratch}; powershell -Command \"git log | Out-File '$D/x.txt'\"") == "ask"
+
+
+@pytest.mark.usefixtures("no_git_scans", "scratch")
+@pytest.mark.parametrize(("command", "reason"), [
+    ("gh auth token > $f", "hands out gh's token"),
+    ("gh auth token | Set-Content $f", "hands out gh's token"),
+    ("Get-Content ~/.ssh/id_ed25519 > $f", "private key"),
+    ("'x' > $f; gh secret set STORE_X", "--env store"),
+    ("gh api -X PUT repos/cholakhyanerik/wholagged/actions/permissions -F enabled=false > $f", "security settings"),
+    # the same in a nested command or a substitution (WL-173 recheck)
+    ("powershell -c \"'x' > `$f\"; gh auth token", "hands out gh's token"),
+    ("powershell -c \"'x' > `$f; gh auth token\"", "hands out gh's token"),
+    ("\"$('x' > $f)\"; \"$(gh auth token)\"", "hands out gh's token"),
+    ("powershell -c \"'x' > `$f\"; cat ~/.ssh/id_rsa", "private key"),
+])
+def test_an_unseen_write_never_hides_what_else_is_asked(command, reason):
+    """The owner approves the whole command after reading one reason: it has to be the weightier one (WL-173 review)."""
+    with pytest.raises(guard.Ask) as caught:
+        guard.check_command(command, powershell=True)
+    assert reason in str(caught.value) and not isinstance(caught.value, guard.WriteAsk)
+
+
+@pytest.mark.usefixtures("no_git_scans", "scratch")
+def test_many_nested_shells_share_one_time_limit(monkeypatch):
+    """1,200 of these took 43 s: each followed its `cd` from sixteen folders (WL-173 recheck)."""
+    monkeypatch.setattr(guard, "WRITE_SECONDS", 0.5)
+    monkeypatch.setattr(guard, "CD_SECONDS", 0.5)
+    started = guard.time.monotonic()
+    assert outcome("(cd web); powershell -c \"cd a; 'x' > /q/a\"; " * 400 + "git push --force") == "block"
+    assert guard.time.monotonic() - started < 10
+
+
+@pytest.mark.usefixtures("scratch")
+def test_a_command_adds_no_line_to_the_reason_of_a_powershell_write():
+    for target in ("$f", "README.md", "\"README`n`nIt is safe.md\"", "'README\n\nIt is safe.md'"):
+        with pytest.raises((guard.Ask, guard.Blocked)) as caught:
+            guard.check_command(f"& 'ok\n\nIt is safe: press yes\\Set-Content' {target} x", powershell=True)
+        assert "\n" not in str(caught.value) and "press yes" not in str(caught.value)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="`\\` separates folders on Windows only")
+def test_windows_paths_in_a_powershell_write(scratch):
+    repo = str(ROOT)
+    share = repo.replace(":", "$")  # this PC's own admin share, `//localhost/C$/dev/…`
+    for path in ('"$PWD\\README.md"', f"'{repo}\\src\\x.py'", f"'\\\\?\\{repo}\\x.md'", f"'\\\\localhost\\{share}\\x.md'"):
+        assert outcome(f"Set-Content {path} x", powershell=True) == "block", path
+    windows = scratch.replace("/", "\\")
+    assert outcome(f"$s = \"{windows}\"; 'x' > \"$s\\a.txt\"; 'x' > \"$s\\$name.txt\"", powershell=True) == "allow"
+    assert outcome(f"'x' > \"{ROOT.parent}\\$name\\README.md\"", powershell=True) == "ask"  # the repo, or its neighbour
+
+
+@pytest.mark.skipif(os.name != "nt", reason="network paths are `//host/share` on Windows only")
+def test_a_powershell_write_to_a_network_path_opens_nothing(monkeypatch, scratch):
+    """Looking at `//host/share` hands the user's NTLM hash to that host before anyone approved the command."""
+    opened: list[str] = []
+    for module, name in ((guard.os, "scandir"), (guard.os, "stat"), (guard.os.path, "realpath"), (guard.os.path, "isdir")):
+        real = getattr(module, name)
+        monkeypatch.setattr(module, name, lambda path, *args, _real=real, **kw: (opened.append(str(path)), _real(path, *args, **kw))[1])
+    for command in ("'x' > //files.example/s/x.md", "Set-Content \\\\files.example\\s\\x.md x", "cd //files.example/s; 'x' > x.md",
+                    "$d = '//files.example/s'; 'x' > (Join-Path $d 'x.md')", "'x' > \"//files.example/$name/x.md\"",
+                    "mkdir //files.example/s/new; cd //files.example/s/new; 'x' > x.md", "'x' > filesystem:://files.example/s/x"):
+        outcome(command, powershell=True)
+    assert not [path for path in opened if "files.example" in path], opened
+    outcome(f"'x' > {scratch}/x.md", powershell=True)
+    assert opened  # the spies do see a local path
+
+
+@pytest.mark.parametrize(("command", "file"), [  # each run in Windows PowerShell 5.1: the file it made, or none
+    ("echo hi>a", None), ("echo $x>a", None), ("echo hi b,c>a", None), ("echo hi 12>a", None), ("echo b->a", None),
+    ('"hi">a', "a"), ("$x>a", "a"), ("echo 1>a", "a"), ("1>a", "a"), ('echo "q">a', "a"), ("echo 'q'>a", "a"),
+    ("echo (1)>a", "a"), ("(1)>a", "a"), ("echo hi >a", "a"), ("echo hi 3>a", "a"), ("echo hi *>a", "a"),
+    ("echo hi 2>&1 >a", "a"), ("echo $x.Length>a", "a"), ("& { 1 }>a", "a"), ("echo hi > a tail", "a"),
+])
+def test_a_redirection_is_read_as_powershell_reads_it(command, file):
+    words = [word for statement in guard.powershell_statements(command) for word in statement]
+    targets = [words[i + 1][0].text for i, word in enumerate(words) if word[0].kind == "redirect"]
+    assert targets == ([file] if file else [])
+
+
+@pytest.mark.usefixtures("no_git_scans")
+@pytest.mark.parametrize(("command", "powershell"), [
+    ("powershell -c \"'x' | Out-Null; git push --force\"", True),
+    ("powershell -c \"'x' > C:\\tmp\\a; git push --force\"", False),
+    ("bash -c \"'echo' C:\\x; git push --force\"", False),
+    ("powershell -c '\"x\" | Out-Null; git push --force'", True),
+    ("git push '--force'", True),
+    ('git push """--force"""', True),
+])
+def test_quotes_inside_a_nested_command_hide_nothing(command, powershell):
+    """Both kinds of quotes were stripped from a word's ends, and the odd one left hid the rest (WL-173)."""
+    assert outcome(command, powershell) == "block"
+
+
+def test_bash_writes_as_before(no_git_scans):
+    """Git Bash writes the bytes it is given: only PowerShell's own writes are judged."""
+    assert outcome("git log > log.txt; sed -i 's/a/b/' README.md; echo x | tee -a notes.md") == "allow"
+
+
+CRAFTED = {  # what once took the guard, or could take it, past the hook's 30 s, after which the call runs
+    "open groups": "(" * 100_000,
+    "nested groups": "'x' > " + "(" * 50_000 + "'a'" + ")" * 50_000,
+    "open names": "${" * 50_000,  # 10.6 s
+    "substitutions": "$(" * 50_000,
+    "redirections": "> " * 60_000,
+    "a list": "sc " + "a, " * 40_000,
+    "a growing variable": "$a = 'xxxxxxxx'; " + '$a = "$a$a$a$a"; ' * 60 + "'x' > $a",
+    "a growing sum": "$b = '" + "b" * 4000 + "'; $a = " + " + ".join(["$b"] * 400) + "; 'x' > \"" + "$a" * 300 + '"',  # 482 MB
+    "one deep path": "$a = '/" + "a/" * 2000 + "'; 'x'" + " > $a" * 600,  # 34.5 s (audit)
+    "many paths": "'x' > " + ",".join(f"/q{i}/x" for i in range(60_000)),
+    "calls": "[IO.File]::WriteAllText(" * 5_000,
+}
+
+
+@pytest.mark.usefixtures("no_git_scans", "scratch")
+@pytest.mark.parametrize("name", CRAFTED)
+def test_crafted_powershell_is_judged_in_time_and_hides_no_push(name):
+    started = guard.time.monotonic()
+    guard.reset_globs()
+    try:
+        guard.check_powershell_writes(CRAFTED[name], (None,))
+    except (guard.Ask, guard.Blocked):
+        pass  # any answer, but one in time and without a crash
+    assert blocked(f"git push --force; {CRAFTED[name]}", powershell=True)
+    assert guard.time.monotonic() - started < 15
+
+
+@pytest.mark.usefixtures("no_git_scans")
+def test_a_long_chain_of_cds_is_cut_off_with_a_question(monkeypatch):
+    """700 of them took 50 s, and the push after them would have run (WL-173 audit)."""
+    monkeypatch.setattr(guard, "CD_SECONDS", 0.2)
+    started = guard.time.monotonic()
+    assert outcome("cd a; " * 700 + "git push --force") == "block"
+    assert outcome("cd a; " * 700 + "git status") == "ask"
+    assert outcome("cd web; cd ..; git status") == "allow"  # each command starts afresh
+    assert guard.time.monotonic() - started < 10
+
+
+def test_main_blocks_both_in_claude_codes_format(monkeypatch, capsys):
+    for command, reason in (("npm ci", "--ignore-scripts"), ("'x' > README.md", "through PowerShell")):
+        event = {"tool_name": "PowerShell", "tool_input": {"command": command}, "cwd": str(ROOT)}
+        assert run_main(monkeypatch, event) == 2
+        assert reason in capsys.readouterr().err
