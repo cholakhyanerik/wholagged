@@ -20,10 +20,10 @@ jobs:
           plugin=$(find / -name libqxcb.so -not -path "/proc/*" 2>/dev/null | head -1); dir=$(dirname "$plugin")
           missing() { ldd "$plugin" "$dir"/../../lib/libQt6XcbQpa.so.6 "$dir"/../../lib/libQt6Gui.so.6 | grep "not found" | sort -u; }
           echo "== missing on the bare image"; missing
-          sudo apt-get update -qq; sudo apt-get install -y -qq libxcb-cursor0 2>&1 | grep -E "^(Setting up|E:)"
-          echo "== after libxcb-cursor0 alone"; missing
-          sudo apt-get install -y -qq xvfb imagemagick libegl1 xdotool 2>&1 | grep -E "^(E:|Setting up (xvfb|imagemagick|libegl))"
-          echo "== after the tools too"; missing
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 2>&1 | grep -E "^(Setting up|E:)"
+          echo "== after the full set"; missing
+          sudo apt-get install -y -qq xvfb imagemagick xdotool 2>&1 | grep -E "^E:"
           mkdir out; Xvfb :9 -screen 0 1400x950x24 > /dev/null 2>&1 & sleep 2
           export DISPLAY=:9
           for pair in "ru cs2" "hy dota2"; do set -- $pair
