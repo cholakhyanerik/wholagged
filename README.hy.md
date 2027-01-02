@@ -314,7 +314,8 @@ uv sync
 - macOS 14 Sonoma կամ ավելի նոր
 - Linux x86_64՝ glibc 2.34+ (օրինակ՝ Ubuntu 22.04+, Debian 12+)
 - Linux ARM64՝ glibc 2.39+ (օրինակ՝ Ubuntu 24.04+)
-- Linux-ում X11-ով Qt-ին պետք է նաև `libxcb-cursor0` system package-ը (Debian/Ubuntu-ում՝ `sudo apt install libxcb-cursor0`)
+- X11-ով Linux-ում պատուհանին պետք են նաև մի քանի system package-ներ։ Սովորական desktop համակարգում դրանց մեծ մասն
+  արդեն կա, իսկ մինիմալ համակարգում՝ ոչ մեկը։ Debian/Ubuntu-ում՝ `sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libegl1`
 
 ## Մաքուր համակարգիչ
 
@@ -337,7 +338,7 @@ uv sync
   [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1)-ը Microsoft Store-ից.
 - macOS-ում և Linux-ում Git-ը և uv-ն տեղադրիր դրանց կայքերից, իսկ մնացած հրամանները նույնն են, միայն թղթապանակն
   ընտրիր ինքդ.
-- X11-ով Linux-ում պետք է նաև `libxcb-cursor0` package-ը
+- X11-ով Linux-ում պետք է նաև `libxcb-cursor0` package-ը, երբեմն՝ նաև ուրիշները
   (տես [Համակարգի նվազագույն տարբերակներ](#համակարգի-նվազագույն-տարբերակներ))։
 
 1. Տեղադրիր ծրագրերը, հետո փակիր terminal-ը և բաց արա նորը (հինը դրանք չի գտնի).

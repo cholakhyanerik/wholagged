@@ -51,7 +51,7 @@ ALLOWED = frozenset({
     "winget install --id=9plc0r4hzm6s -e -s msstore",  # wholagged, our Store product (only from the Store's source)
     "git clone https://github.com/cholakhyanerik/wholagged.git",
     "git clone https://github.com/cholakhyanerik/wholagged.git c:/dev/wholagged",
-    "sudo apt install libxcb-cursor0",
+    "sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libegl1",  # all Ubuntu's own
 })
 # Commands that fetch nothing new (`uv sync` installs what uv.lock pins, by hash).
 HARMLESS = frozenset({

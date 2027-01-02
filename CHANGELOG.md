@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+- README: on a minimal Linux with X11 the window needs more system packages than the one named. The command installs all of them
+  now. (WL-174)
+
 ## [1.0.0] - 2027-01-02
 
 The first full version: Dota 2, CS2 and Deadlock, seven checks from your router to Valve's relays, a verdict that tells your home

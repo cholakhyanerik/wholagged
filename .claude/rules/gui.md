@@ -234,7 +234,8 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
     that listens to `focusWindowChanged` is disconnected right after the `QApplication` is made, Qt's own listener among them:
     our code must connect to it later, or use `focusChanged`. The Dock gets its icon from `setWindowIcon()`.
   - After a Qt upgrade, look at the window there again: nothing but a real screen shows it. A trial runs on a branch of its own with a
-    workflow that starts on a push to it, and is deleted afterwards. `sample <pid> 2` gives the stack of a frozen window, and
+    workflow that starts on a push to it. The guard deletes no branch on GitHub: that is left to the owner, so reuse one that is
+    there (`wl-174-mac-trial`). `sample <pid> 2` gives the stack of a frozen window, and
     itself holds the program up for some seconds.
 - `app_icon()`: every `ICONS/wholagged-<px>.png` (generated: `.claude/rules/packaging.md`), the size taken
   from the name; a name that isn't a number is skipped, never an error. Qt checks each file's format here and

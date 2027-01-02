@@ -307,7 +307,8 @@ These come from the PySide6 wheels in `uv.lock`; the PyPI package stays on the s
 - macOS 14 Sonoma or newer
 - Linux x86_64 with glibc 2.34+ (for example Ubuntu 22.04+, Debian 12+)
 - Linux ARM64 with glibc 2.39+ (for example Ubuntu 24.04+)
-- On Linux with X11, Qt also needs the `libxcb-cursor0` system package (`sudo apt install libxcb-cursor0` on Debian/Ubuntu)
+- On Linux with X11, the window also needs some system packages. A desktop usually has most of them already, a minimal
+  system none. On Debian/Ubuntu: `sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libegl1`
 
 ## Clean computer
 
@@ -329,7 +330,7 @@ The commands are for PowerShell on Windows 10 or 11:
 - a freshly installed Windows may not have winget yet: get [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1) from
   the Microsoft Store;
 - on macOS and Linux, take Git and uv from their websites; the other commands are the same, in a folder of your choice;
-- Linux with X11 also needs `libxcb-cursor0` ([Minimum system versions](#minimum-system-versions)).
+- Linux with X11 also needs `libxcb-cursor0`, sometimes more ([Minimum system versions](#minimum-system-versions)).
 
 1. Install the programs. Then close the terminal and open a new one, or it won't find them:
 

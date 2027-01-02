@@ -313,7 +313,8 @@ uv sync
 - macOS 14 Sonoma или новее
 - Linux x86_64 с glibc 2.34+ (например, Ubuntu 22.04+, Debian 12+)
 - Linux ARM64 с glibc 2.39+ (например, Ubuntu 24.04+)
-- На Linux с X11 для Qt нужен ещё системный пакет `libxcb-cursor0` (`sudo apt install libxcb-cursor0` на Debian/Ubuntu)
+- На Linux с X11 окну нужны ещё несколько системных пакетов. На обычной настольной системе большинство из них уже есть,
+  на минимальной нет ни одного. На Debian/Ubuntu: `sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libegl1`
 
 ## Чистый компьютер
 
@@ -335,7 +336,7 @@ uv sync
 - на только что установленной Windows ещё может не быть winget: скачай
   [App Installer](https://apps.microsoft.com/detail/9nblggh4nns1) из Microsoft Store;
 - на macOS и Linux установи Git и uv с их сайтов; остальные команды те же, только папку укажи свою;
-- на Linux с X11 нужен ещё пакет `libxcb-cursor0` (смотри раздел [Минимальные версии систем](#минимальные-версии-систем)).
+- на Linux с X11 нужен ещё пакет `libxcb-cursor0`, а иногда и другие (смотри раздел [Минимальные версии систем](#минимальные-версии-систем)).
 
 1. Установи программы, затем закрой терминал и открой новый (старый их не найдёт):
 

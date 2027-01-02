@@ -51,6 +51,10 @@ description: "Version, dependency caps, names, PyPI, the dota-netcheck alias, th
   once and check `https://pypi.org/pypi/wholagged/json` (`info.version`; cached, so it can show the old version for
   some minutes: `/pypi/<name>/X.Y.Z/json` answers at once). If it is refused anyway, give the
   owner the exact command and log it in DECISIONS. Never edit your own permission rules: only the owner does.
+- A new version is installable a few minutes after the upload, not at once: the index (`/simple/`) comes from a cache, a different
+  one in each place, and `uvx wholagged@X.Y.Z` says "no version" until then. Try it with `--refresh` (WL-174).
+- The Linux packages the README names are what `ldd` misses for Qt's `libqxcb.so` on GitHub's bare Ubuntu 26.04; Qt's own message names
+  `libxcb-cursor0` only, whichever is missing. After a Qt minor upgrade, look again (WL-174).
 - The READMEs install with `uvx wholagged` / `uv tool install wholagged`; the old name as
   `uvx dota-netcheck`. `tests/test_docs.py` keeps README commands to its reviewed lists
   (`.claude/rules/docs.md`).
