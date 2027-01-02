@@ -75,12 +75,13 @@ LISTS = {  # one item per line: its name, the most items, the most characters of
     "Search terms": ("keywords", 7, 40),
 }
 SCREENSHOT = "Screenshot"  # the `imageType` of a desktop screenshot (Microsoft Learn, "Image resource")
-# The Store's logos, the same files in every language (packaging/icon/make_icons.py makes them): each one's
-# `imageType`. They have no caption.
+# The Store's logos and its 16:9 hero art (WL-174), the same files in every language (packaging/icon/make_icons.py makes
+# them): each one's `imageType`. They have no caption.
 LOGOS = {
     "PosterArt-1440x2160.png": "StoreLogo9x16",  # 2:3, whatever the API calls it
     "BoxArt-2160x2160.png": "StoreLogoSquare",
     "AppTileIcon-300.png": "Icon",
+    "HeroArt-3840x2160.png": "PromotionalArt16x9",  # at the top of the Store's page, and in its promotions
 }
 Image = tuple[Path, str, str | None]  # a PNG, its imageType, and its caption if it has one
 # A language's listing as it goes out: its texts by their API names, and its images

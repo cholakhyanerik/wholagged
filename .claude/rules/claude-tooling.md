@@ -166,7 +166,7 @@ from where, and how it calls these hooks: `antigravity.md`.
 - Documents and spreadsheets (pdf, docx, xlsx, csv) are not committed unless listed in
   `.claude/hooks/allowed-documents.txt`.
 - `stop_check.py` runs ruff, ty and the tests (`CHECKS`; all of them, as the next stop checks nothing) when code, a rule file, `.claude/`, `.agents/`, a
-  README, `SECURITY.md`, `alias/`, `packaging/`, `web/` or `.github/` changed.
+  README, `SECURITY.md`, `CONTRIBUTING.md`, `CLA.md`, `alias/`, `packaging/`, `web/` or `.github/` changed.
 - `session_start.py` reports CLAUDE.md growing past ~200 lines, and AGENTS.md or GEMINI.md that no longer say the same.
 - One text in three files (WL-163): after an edit of CLAUDE.md, AGENTS.md or GEMINI.md, `post_edit_lint.py` copies it to
   the other two and says so.
@@ -281,6 +281,9 @@ from where, and how it calls these hooks: `antigravity.md`.
     command).
   - `gh secret set` / `delete` (alias `remove`) of any name outside environment `store`, as the same `gh api`
     write asks (`check_gh_secret_delete()`); `STORE_*` names keep their own reason.
+- And before someone else's pull request comes in (WL-174; `stranger_ask()`, `merge_ask()`; why: `ci.md`): `gh pr checkout` / `co`, `gh co`
+  (gh's own alias), `git fetch` / `pull` of `pull/<n>/head`, `gh pr merge`, and the API's `pulls/<n>/merge`. Not modelled: a clone
+  or a fetch of the stranger's own repository.
 - And before any command, Read or Grep names a private key or a credential file (WL-139, WL-140):
   `guard-credentials.md`. A tool the guard judges must be in the PreToolUse matcher of `settings.json` too
   (`test_the_settings_send_the_guard_every_tool_it_judges`).

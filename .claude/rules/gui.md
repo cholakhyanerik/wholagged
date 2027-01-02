@@ -73,14 +73,15 @@ the style sheet `STYLE` and `QPainter` (no QtSvg, no image files but the app ico
 **Colours**
 - Background `BG` `#0b0c10` with three glows, each an ellipse (x/y radii) that fades out at 70 % of its radius:
   wine `#7a1a3e` 55 % at (6 %, −8 %) of the window, 760 × 520; plum `#3b1a63` 45 % at (104 %, −4 %), 620 × 460;
-  ember `#e5482f` 20 % at (102 %, 108 %), 760 × 560.
+  ember `#e5482f` 20 % at (102 %, 108 %), 760 × 560. `draw_glows()` paints them, for the Store's hero art too (`store.md`).
 - Surfaces: glass = white 7.5 % → 3.5 % from top to bottom, border white 9 %; raised (ghost buttons, count) white
   6–7 %; hairline between rows white 6 %; inset (open details, language switcher) black 24 %; `SOLID` `#16181e` for a
   waiting number, menus and tooltips.
 - Text: `TEXT` `#f2efec` (explanation at 85 %, advice at 93 %), `TEXT2` `#a9aeb7` (summaries, captions), `TEXT3`
   `#6f7580` (latencies, "—", Details, disabled).
 - Accent `#f0603c`; main buttons and the chosen language are a gradient `#ff7a4d` → `#e5482f`; `ACCENT_TEXT` `#ff8a65`
-  for advice numbers and the keyboard focus; `RUNNING` `#5ab0ff`. The app icon keeps its own `#c8402e` (WL-174).
+  for advice numbers and the keyboard focus; `RUNNING` `#5ab0ff`. The app icon's plate is the main
+  button's gradient (`packaging.md`; `test_icons.py` compares them).
 - Status: OK `#3fc56b`, WARN `#f2b33d`, FAIL `#ff5a5f`, SKIP `#8a909b`.
   Side: you `#ff5a5f`, provider, your outdated game (`client`), only the router warning (`router`) and unclear `#f2b33d`,
   Valve `#b48cff`, PC / fine `#3fc56b`.
@@ -104,7 +105,8 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
 - The points are the design's px × 0.75, for 96 px to the inch. Qt on macOS counts 72, so `FONT_SCALE` enlarges them there.
 - Each Linux has its own font, often a wider one: DejaVu Sans by 14 %, Noto Sans by 7 %. `_fitting()` measures the languages' names
   against Segoe's (`SEGOE_WIDTHS`) and makes the points that much smaller, so every text keeps the room it has here (WL-172: buttons
-  and the lit zone were cut off). Windows and macOS are left alone.
+  and the lit zone were cut off). Windows and macOS are left alone: San Francisco is up to 6 % wider in Russian at 10 pt, and
+  every text still fits (WL-174).
 - Widths of a text are fractions there. Compare a widget's width with its `sizeHint()` before shortening: `elidedText()` cuts for a tenth of a
   pixel.
 - `_font()` also sets the `opsz` axis to the size: without it the offscreen platform draws the letters too wide.
@@ -224,11 +226,16 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
   (`packaging/store/make_screenshots.py`) both call it. It also sets a dark palette, for what Qt draws itself (its own file window
   on a Linux without one). A visible change to the window means running that script
   again (`.claude/rules/store.md`).
-- macOS, seen on GitHub's Intel Mac (macOS 26.7, PySide6 6.12.1, 2026-12-31): a Qt window that gets the focus never comes back
-  from it, a bare `QLabel` without our code too. `sample` shows Qt's cocoa plugin in `NSWorkspace iconForContentType:`,
-  waiting for IconServices. So offscreen isn't enough to say that the window works on a Mac, and a run on that machine needs
-  `WA_ShowWithoutActivating` and `WindowDoesNotAcceptFocus`: with them the whole check ran on the real screen. Not seen on
-  a player's Mac either way yet (WL-174).
+- macOS (WL-174, GitHub's Macs, 2027-01-02): with the keyboard focus the window opens, Enter starts the check, the verdict comes
+  and *About* opens on macOS 26.7 and 15.8, each on Apple Silicon and on Intel: `run_gui()` itself, on the real screen.
+  - `_leave_the_dock_icon_alone()` made that true for the image `macos-26-intel`, where any Qt window with the focus froze for good
+    (WL-169), a bare `QLabel` too. At the first focus Qt's cocoa plugin (`QCocoaIntegration::focusWindowChanged`) asks
+    `NSWorkspace iconForContentType:` whether the Dock has the generic icon, and that machine's IconServices never answers. So everything
+    that listens to `focusWindowChanged` is disconnected right after the `QApplication` is made, Qt's own listener among them:
+    our code must connect to it later, or use `focusChanged`. The Dock gets its icon from `setWindowIcon()`.
+  - After a Qt upgrade, look at the window there again: nothing but a real screen shows it. A trial runs on a branch of its own with a
+    workflow that starts on a push to it, and is deleted afterwards. `sample <pid> 2` gives the stack of a frozen window, and
+    itself holds the program up for some seconds.
 - `app_icon()`: every `ICONS/wholagged-<px>.png` (generated: `.claude/rules/packaging.md`), the size taken
   from the name; a name that isn't a number is skipped, never an error. Qt checks each file's format here and
   decodes a size only when it is drawn.
@@ -236,7 +243,8 @@ with `_font()` / `_set_font()`, never in the style sheet, which has no tabular d
   `SetCurrentProcessExplicitAppUserModelID(APP_NAME)` gives the window its own taskbar button with the "w"
   instead of Python's (checked on a real taskbar). Never in the frozen build: in the MSIX the package
   assigns the ID, and another one would part the window from its Start menu entry.
-- `_dark_title_bar()` asks Windows for a dark title bar (`DwmSetWindowAttribute`, attribute 20) before `show()`; any
+- `_dark_title_bar()` asks for a dark title bar before `show()`. On a Mac: `styleHints().setColorScheme(Dark)`, which makes the
+  system's "Save as" window dark too. On Windows `DwmSetWindowAttribute`, attribute 20; any
   failure, also on an older Windows 10, only leaves the light one. `run_gui()` and `Dialog` call it; an offscreen window (tests,
   screenshots) has no real handle, and Windows then refuses it.
 - System DLLs load from System32 only (`ctypes.WinDLL(name, winmode=LOAD_LIBRARY_SEARCH_SYSTEM32)`), here

@@ -30,30 +30,29 @@ Definition of done:
 
 ## In Progress
 
-_Nothing in progress._
-
----
-
-## To Do
-
 ### WL-174 · The 1.0 release
 `P1` · Store, docs · depends on: — · replaces WL-94, WL-122, WL-143
 
 **Goal.** wholagged 1.0 is on the Microsoft Store and PyPI, looks finished, and is ready for other people's contributions.
 
 **To do**
-- [ ] the app icon in the window's orange (gradient `#ff7a4d` → `#e5482f`) everywhere at once: `wholagged.svg`,
+- [x] the app icon in the window's orange (gradient `#ff7a4d` → `#e5482f`) everywhere at once: `wholagged.svg`,
       `make_icons.py`, `test_icons.py`, the Store's logos
-- [ ] a 16:9 hero image for the Store from the same icon, without text (`PromotionalArt16x9` in `submit.py`)
-- [ ] CONTRIBUTING.md: the rules (uv, tests, `ruff`, `ty`, languages; the setup is README's "Clean computer", linked) and a CLA, so
+- [x] a 16:9 hero image for the Store from the same icon, without text (`PromotionalArt16x9` in `submit.py`)
+- [x] CONTRIBUTING.md: the rules (uv, tests, `ruff`, `ty`, languages; the setup is README's "Clean computer", linked) and a CLA, so
       commercial licenses can still be sold; a checkbox in the PR template
+- [x] the window opened with the keyboard focus on a healthy Mac, and the README's known issue about it gone
 - [ ] every point of the milestone's definition of done above checked in the released app, not only in the tests, and in the
-      Store's app also: the remembered choices after an update, *About* → the license texts, `wholagged-cli` from Win+R; the window
-      opened with the keyboard focus on a healthy Mac (on GitHub's Intel one any Qt window freezes then: `gui.md`), and the
-      README's known issue about it gone
+      Store's app also: the remembered choices after an update, *About* → the license texts, `wholagged-cli` from Win+R
 
 **Done when**
 - [ ] 1.0.0 is on PyPI and certified in the Store, with new texts and screenshots in three languages
+
+---
+
+## To Do
+
+_Nothing planned yet: the next epic comes from Later._
 
 ---
 

@@ -12,6 +12,7 @@ Prose and indented code blocks aren't read: show commands only as fenced or inli
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import re
@@ -383,6 +384,48 @@ def test_vulnerabilities_are_reported_to_this_repo(name):
 def test_the_security_policy_shows_only_reviewed_commands():
     text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
     assert "uvx wholagged@latest" in _used(text) and not _unknown(text)
+
+
+# What a contributor reads (WL-174): English only, on GitHub only, so relative links work in the first two.
+CONTRIBUTING, CLA, PULL_REQUEST = "CONTRIBUTING.md", "CLA.md", ".github/pull_request_template.md"
+# Each version's text by its SHA-256 (LF line ends). What someone agreed to never changes under its number: a changed text is
+# a new version and a new line here.
+AGREEMENTS = {"1.0": "f8afceeb6f62d6ed3c8108f0459cd3ad63be2dfaa621bca0f56cfdfee1da6970"}
+
+
+@pytest.mark.parametrize("name", [CONTRIBUTING, CLA, PULL_REQUEST])
+def test_the_contributors_pages_have_reviewed_commands_and_living_links(name):
+    text = (ROOT / name).read_text(encoding="utf-8")
+    assert not _unknown(text)
+    links = re.findall(r"\]\(([^)\s#]*)(?:#([^)\s]*))?\)", text)
+    assert links
+    for link, anchor in links:
+        file = ROOT / link.removeprefix(GITHUB_FILES)
+        if "://" in link and not link.startswith(GITHUB_FILES):
+            continue
+        assert file.exists(), link
+        # GitHub shows the template's links inside a pull request, where a relative one leads nowhere
+        assert name != PULL_REQUEST or "://" in link
+        assert not anchor or anchor in _anchors(file.read_text(encoding="utf-8")), f"{link}#{anchor}"
+
+
+def test_a_pull_request_agrees_to_the_current_contributor_agreement():
+    """Without it the author couldn't sell a commercial license for the project any more, so the box names the very text it is
+    about: a changed agreement gets a new version in both files."""
+    agreement = (ROOT / CLA).read_text(encoding="utf-8")
+    version = re.search(r"^Version (\d+\.\d+), ", agreement, flags=re.MULTILINE)[1]
+    assert hashlib.sha256(agreement.encode()).hexdigest() == AGREEMENTS[version], "a changed agreement needs a new version"
+    [box] = [line for line in (ROOT / PULL_REQUEST).read_text(encoding="utf-8").splitlines() if "CLA.md" in line]
+    assert box.startswith("- [ ] I have read the ") and f"({GITHUB_FILES}{CLA}), version {version}, and I agree to it" in box
+    assert f"]({CLA})" in (ROOT / CONTRIBUTING).read_text(encoding="utf-8")
+    holder = re.search(r"Copyright \(c\) \d{4} (.+?) \(", (ROOT / "LICENSE").read_text(encoding="utf-8"))[1]
+    assert f"**The author** is {holder}, the copyright holder" in agreement
+
+
+@pytest.mark.parametrize("name", [name for name, _ in LANGUAGES])
+def test_the_readmes_lead_to_the_contributors_page(name):
+    base = GITHUB_FILES if name == "README.md" else ""
+    assert f"]({base}{CONTRIBUTING})" in (ROOT / name).read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("pyproject", ["pyproject.toml", "alias/dota-netcheck/pyproject.toml"])

@@ -11,6 +11,7 @@ import re
 import struct
 import zlib
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -24,8 +25,15 @@ WEB = ROOT / "web" / "public"  # the website's favicons (WL-84)
 LISTING = ROOT / "packaging" / "store"
 TILE = LISTING / "AppTileIcon-300.png"  # the Store listing's app tile icon (WL-121)
 # The listing's poster and box art (WL-131): width, height, and the pixels the icon's own square takes in the middle
-ART = {"PosterArt-1440x2160.png": (1440, 2160, 1080), "BoxArt-2160x2160.png": (2160, 2160, 1440)}
-ACCENT = "#c8402e"  # the icon's own accent; the window's is lighter since the Dark Glass design (WL-142)
+ART = {"PosterArt-1440x2160.png": (1440, 2160, 1080), "BoxArt-2160x2160.png": (2160, 2160, 1440),
+       "HeroArt-3840x2160.png": (3840, 2160, 1440)}  # the 16:9 hero art (WL-174)
+GUI = (ROOT / "src" / "wholagged" / "gui.py").read_text(encoding="utf-8")
+BACKGROUND = re.search(r'^BG = "(#[0-9a-f]{6})"', GUI, flags=re.MULTILINE)[1]
+# The plate's colour goes from the first at its top edge to the second at its bottom edge: the main button's orange (WL-174)
+PLATE = ("#ff7a4d", "#e5482f")
+# The glows of the window's background as the design has them (gui.md), compared with gui.py and with the hero art: centre (share of
+# the width and height), radii in px of a 1200 px wide window, colour, opacity in the centre
+GLOWS = ((0.06, -0.08, 760, 520, "#7a1a3e", 0.55), (1.04, -0.04, 620, 460, "#3b1a63", 0.45), (1.02, 1.08, 760, 560, "#e5482f", 0.2))
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -83,11 +91,16 @@ def test_ico_256_is_a_png():
     assert png_size(ico_images()[256]) == (256, 256)
 
 
-def test_icon_is_the_accent_colour():
-    assert f'fill="{ACCENT}"' in SVG
-    red, green, blue = (int(ACCENT[i : i + 2], 16) for i in (1, 3, 5))
-    # the plate above the "w" in the 48 px bitmap: exactly that accent, opaque
-    assert bgra(ico_images()[48], 48, 24, 6) == (blue, green, red, 255)
+def test_the_icon_is_the_main_buttons_orange():
+    """One orange for the icon, the window's main button and the chosen language: a new one changes all of them."""
+    assert re.findall(r'stop-color="(#[0-9a-f]{6})"', SVG) == [*PLATE]
+    button = re.search(r"^QPushButton#primary \{\{\n\s*background: \{_vertical\((.+?)\)\};", GUI, flags=re.MULTILINE)
+    chosen = re.search(r"^QPushButton#lang:checked \{\{ background: \{_vertical\((.+?)\)\};", GUI, flags=re.MULTILINE)
+    assert button[1] == chosen[1] == ", ".join(f'"{colour}"' for colour in PLATE)
+    # the plate above and below the "w" in the 48 px bitmap: lighter at the top, opaque
+    above, below = bgra(ico_images()[48], 48, 24, 6), bgra(ico_images()[48], 48, 24, 41)
+    assert above[3] == below[3] == 255
+    assert all(top > bottom for top, bottom in zip(above[:3], below[:3], strict=True))
 
 
 def test_window_icons_are_named_by_their_size():
@@ -224,32 +237,64 @@ def _opaque(colour: str) -> tuple[int, ...]:
     return (*(int(colour[i : i + 2], 16) for i in (1, 3, 5)), 255)
 
 
-def _shape_check(rows: list[bytes], inner: int | None = None, background: str | None = None,
-                 step: int = 1) -> Counter[str]:
+def _near(pixel: tuple[int, ...], want: tuple[float, ...]) -> bool:
+    """The same colour, give or take the rounding of Qt's gradients."""
+    return all(abs(ours - theirs) <= 2 for ours, theirs in zip(pixel, want, strict=True))
+
+
+def _plate_colour(y: float) -> tuple[float, ...]:
+    """The plate's colour at a height of the view box, from the SVG's own gradient (straight down, two stops)."""
+    x1, top, x2, bottom = (_number("linearGradient", name) for name in ("x1", "y1", "x2", "y2"))
+    assert x1 == x2 and 'gradientUnits="userSpaceOnUse"' in SVG and re.findall(r'offset="(.+?)"', SVG) == ["0", "1"]
+    share = min(1.0, max(0.0, (y - top) / (bottom - top)))
+    first, last = (_opaque(colour) for colour in re.findall(r'stop-color="(#[0-9a-f]{6})"', SVG))
+    return tuple(a + (b - a) * share for a, b in zip(first, last, strict=True))
+
+
+def _backdrop(width: int, height: int) -> Callable[[int, int], tuple[float, ...]]:
+    """The window's background with its glows, for a picture of this size: the colour of a pixel."""
+    scale = width / 1200
+    glows = [(x * width, y * height, rx * scale, ry * scale, _opaque(colour), alpha) for x, y, rx, ry, colour, alpha in GLOWS]
+
+    def colour(column: int, row: int) -> tuple[float, ...]:
+        seen: tuple[float, ...] = _opaque(BACKGROUND)
+        for x, y, rx, ry, glow, alpha in glows:
+            away = math.hypot((column + 0.5 - x) / rx, (row + 0.5 - y) / ry)
+            share = alpha * max(0.0, 1 - away / 0.7)  # gone at 70 % of the radius
+            seen = tuple(under + (over - under) * share for under, over in zip(seen, glow, strict=True))
+        return seen
+
+    return colour
+
+
+def _shape_check(rows: list[bytes], inner: int | None = None,
+                 background: Callable[[int, int], tuple[float, ...]] | None = None, step: int = 1) -> Counter[str]:
     """An icon's pixels against the SVG's own geometry: rendered over the whole image, or over a square of `inner`
-    pixels in its middle, on nothing or on a `background` colour. Every pixel, or one in `step` both ways.
+    pixels in its middle, on nothing or on a `background` (a pixel's column and row → its colour). Every pixel, or one in
+    `step` both ways.
 
     The plate is a rounded square and the "w" a polyline with round caps and joins, so the distance from a pixel's
     centre to each is plain geometry: a pixel well inside the stroke must be the stroke colour, one well inside the
-    plate the accent, and one outside both the background or fully transparent. Pixels within one image pixel of an
-    edge are skipped (anti-aliasing). Returns how many pixels of each kind were checked; fails at the first wrong one.
+    plate the gradient's colour at its height, and one outside both the background or fully transparent. Pixels within
+    one image pixel of an edge are skipped (anti-aliasing). Returns how many pixels of each kind were checked; fails at
+    the first wrong one.
     """
     view = float(re.search(r'viewBox="0 0 (\d+) \1"', SVG)[1])
     left, top, width, height, radius = (_number("rect", name) for name in ("x", "y", "width", "height", "rx"))
     points = [tuple(map(float, pair.split(","))) for pair in re.search(r'points="([^"]+)"', SVG)[1].split()]
     half_stroke = _number("polyline", "stroke-width") / 2
     stroke = _opaque(re.search(r'stroke="(#[0-9a-f]{6})"', SVG)[1])
-    wanted = {"stroke": stroke, "plate": _opaque(ACCENT), "outside": background and _opaque(background)}
     centre_x, centre_y = left + width / 2, top + height / 2
     segments = [(x1, y1, x2 - x1, y2 - y1, (x2 - x1) ** 2 + (y2 - y1) ** 2) for (x1, y1), (x2, y2) in itertools.pairwise(points)]
     columns = len(rows[0]) // 4
     inner = inner or len(rows)
-    margin_x, margin_y = (columns - inner) / 2, (len(rows) - inner) / 2
+    margin_x, margin_y = (columns - inner) // 2, (len(rows) - inner) // 2  # whole pixels, as the generator places it
     scale = inner / view
     edge = 1 / scale  # one image pixel, in the view box's units
     checked = Counter()
     for row in range(step // 2, len(rows), step):
         line, y = rows[row], (row - margin_y + 0.5) / scale
+        plate_colour = _plate_colour(y)
         for column in range(step // 2, columns, step):
             x = (column - margin_x + 0.5) / scale
             # signed distance to the rounded square: negative inside
@@ -264,8 +309,13 @@ def _shape_check(rows: list[bytes], inner: int | None = None, background: str | 
                 continue
             kind = "stroke" if to_line < half_stroke else "plate" if plate < 0 else "outside"
             pixel = tuple(line[column * 4 : column * 4 + 4])
-            want = wanted[kind]
-            assert (pixel[3] == 0) if want is None else (pixel == want), f"({column}, {row}) is {pixel}: {kind}"
+            if kind == "stroke":
+                right = pixel == stroke
+            elif kind == "plate":
+                right = _near(pixel, plate_colour)
+            else:
+                right = _near(pixel, background(column, row)) if background else pixel[3] == 0
+            assert right, f"({column}, {row}) is {pixel}: {kind}"
             checked[kind] += 1
     return checked
 
@@ -277,17 +327,36 @@ def test_the_store_tile_icon_is_the_svg_as_it_is_now():
     assert min(checked["stroke"], checked["plate"], checked["outside"]) > 1000  # every part of the icon is seen
 
 
+@pytest.mark.parametrize("name", sorted(name for name in STORE_ASSETS if "targetsize" not in name))
+def test_the_start_tile_and_the_logos_are_the_svg_as_it_is_now(name):
+    """No window icon has these sizes, so no equal bytes vouch for them. Windows 10's medium tile keeps a margin."""
+    px = STORE_ASSETS[name]
+    inner = round(px * 0.66) if name.startswith("Square150x150") else px
+    checked = _shape_check(png_rgba((STORE / name).read_bytes()), inner)
+    assert min(checked["stroke"], checked["plate"], checked["outside"]) > 50
+
+
+def test_the_glows_are_the_windows():
+    """`gui.draw_glows()` paints the window and the hero art. A change there fails here, and then the hero art's own test until
+    make_icons.py has run again."""
+    colours = dict(re.findall(r'^(GLOW_\w+) = "(#[0-9a-f]{6})"', GUI, flags=re.MULTILINE))
+    body = GUI.split("def draw_glows(", 1)[1].split("\n\n\n", 1)[0]
+    drawn = re.findall(r"_draw_glow\(p, QPointF\((\S+) \* w, (\S+) \* h\), (\d+), (\d+), (\w+), (\S+)\)", body)
+    assert body.count("_draw_glow(") == len(drawn)
+    assert [(float(x), float(y), int(rx), int(ry), colours[name], float(alpha)) for x, y, rx, ry, name, alpha in drawn] == [*GLOWS]
+
+
 @pytest.mark.parametrize("name", ART)
 def test_the_store_art_is_the_svg_on_the_windows_background(name):
-    """Poster and box art: the size Partner Center takes, the icon in the middle, nothing else on the window's own
+    """Poster, box and hero art: the size Partner Center takes, the icon in the middle, nothing else on the window's own
     background (the Store adds the name). One pixel in 7 both ways, as all of them would take about 20 s: still
-    enough to see the icon move by a pixel."""
+    enough to see the icon move by a pixel. The hero art is twice as wide, and one in 13 is enough there."""
     width, height, inner = ART[name]
     data = (LISTING / name).read_bytes()
     assert png_size(data) == (width, height)
-    gui = (ROOT / "src" / "wholagged" / "gui.py").read_text(encoding="utf-8")
-    background = re.search(r'^BG = "(#[0-9a-f]{6})"', gui, flags=re.MULTILINE)[1]
-    checked = _shape_check(png_rgba(data), inner, background, step=7)
+    hero = name.startswith("HeroArt")
+    background = _backdrop(width, height) if hero else lambda column, row: _opaque(BACKGROUND)
+    checked = _shape_check(png_rgba(data), inner, background, step=13 if hero else 7)
     assert min(checked["stroke"], checked["plate"], checked["outside"]) > 1000
 
 

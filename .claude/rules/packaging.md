@@ -16,7 +16,8 @@ description: "Version, dependency caps, names, PyPI, the dota-netcheck alias, th
 ## Version and dependencies
 - The version lives in `pyproject.toml`, `__init__.__version__` and `alias/dota-netcheck/pyproject.toml`;
   tests fail if they differ.
-- Bump with `uv version --bump patch|minor`, then set the same `__version__` and the alias's `version`.
+- Bump with `uv version --bump patch|minor`, then set the same `__version__` and the alias's `version`. Since 1.0 a major version
+  means that an old command, option or format stopped working, which rule 4 avoids.
 - Dependencies: `uv add <pkg>` / `uv add --dev <pkg>`. Never hand-edit the lists.
 - Runtime dependencies are written `name>=A.B[.C…],<A.B+1` (today `pyside6-essentials>=6.12.1,<6.13`):
   players get the tested minor's patch releases, never an untested Qt (WL-104). PySide6 pins `shiboken6`
@@ -89,8 +90,9 @@ description: "Version, dependency caps, names, PyPI, the dota-netcheck alias, th
   its README says so. Never offer both tool installs side by side.
 
 ## App icon (WL-76)
-- `packaging/icon/wholagged.svg` is the one source: a white "w" (a ping graph) on an accent `#c8402e`
-  rounded square. Keep it hand-written: no editor metadata, `<image>` or `href` (`test_icons.py`).
+- `packaging/icon/wholagged.svg` is the one source: a white "w" (a ping graph) on a rounded square in the orange of
+  the window's main button, `#ff7a4d` at the top → `#e5482f` at the bottom (WL-174). Keep it hand-written: no editor metadata,
+  `<image>` or `href` (`test_icons.py`).
 - After changing it: `uv run python packaging/icon/make_icons.py` (Qt offscreen, QtSvg from
   `pyside6-essentials`), then commit everything it writes. Never edit a PNG or the `.ico` by hand.
   - `src/wholagged/icons/wholagged-<px>.png`: the window, 9 sizes; shipped in the wheel (uv_build takes every
@@ -99,23 +101,25 @@ description: "Version, dependency caps, names, PyPI, the dota-netcheck alias, th
     Qt's own ICO writer saves one image per file, so `ico()` / `dib()` write the container.
   - `packaging/windows/msix/Assets/`: the MSIX logos, named with MRT qualifiers (WL-82 needs `makepri`).
   - `packaging/store/`: the Store listing's logos, never packed: the app tile icon (WL-121), poster art and box art
-    (`STORE_ART`, WL-131), whose `ART_BACKGROUND` is `gui.BG`: a new window background needs a new run (a test says so).
+    (`STORE_ART`, WL-131) and the 16:9 hero art (`STORE_HERO`, WL-174), on the window's background (`gui.BG`, the hero art with
+    `gui.draw_glows()` too): a new window background needs a new run (a test says so).
   - `web/public/favicon.svg` (a byte copy of the source) and `favicon-32.png` (the same bytes as the window's
     32 px PNG): the website's icon (`.claude/rules/web.md`).
 - It deletes PNGs of sizes it no longer makes. The same SVG gives the same bytes (git stays clean); a Qt
   upgrade may change them, which is fine to commit.
 - PNGs hold only `IHDR`, `pHYs`, `IDAT`, `IEND`: no text chunk with a name or a path (public repo).
-- `tests/test_icons.py` pins the sizes, formats, mask, accent colour and that all files come from one run;
+- `tests/test_icons.py` pins the sizes, formats, mask, the plate's gradient and that all files come from one run;
   change its lists together with the generator's.
   - Where no other file holds the same image (the app tile icon), "one run" is checked by pixels: `png_rgba()`
     (zlib, the row filters undone; itself checked against the `.ico`'s bitmaps) reads the PNG, and `_shape_check()`
     compares every pixel with the SVG's geometry (`viewBox`, the `<rect>` with its `rx`, the polyline's `points`
-    and `stroke-width`): distances to the rounded square and to the line say stroke colour, accent or transparent;
+    and `stroke-width`): distances to the rounded square and to the line say stroke colour, the gradient's colour at that
+    height (± 2) or transparent;
     pixels within one image pixel of an edge are skipped. It also covers the window PNGs, so the byte chain to
-    the `.ico` and the MSIX logos starts at the current SVG, and the poster and box art (one pixel in 7 both ways:
-    all 7.8 million would take too long).
-  - It models exactly today's shapes: one rounded `<rect>` and one polyline with round caps and joins. A new
-    element, a path or another cap or join makes it fail until `_shape_check()` models it too.
+    the `.ico` and the MSIX logos starts at the current SVG, and the poster, box and hero art (one pixel in 7 both ways,
+    in 13 for the hero art: all of them would take too long; `_backdrop()` computes its glows from the design's numbers).
+  - It models exactly today's shapes: one rounded `<rect>` with a vertical two-stop gradient and one polyline
+    with round caps and joins. A new element, a path or another cap or join makes it fail until `_shape_check()` models it too.
 
 ## Pitfalls
 - After renaming the distribution or a script, `uv run` (inexact sync) installs the new one next to the old

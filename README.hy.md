@@ -128,7 +128,8 @@ uv tool upgrade wholagged     # թարմացնում է մինչև վերջին 
 ### Source code-ից
 
 Սա մասնակիցների համար է, կամ եթե ուզում ես գործարկել դեռ չթողարկված կոդ։ Եթե համակարգչում դեռ ոչինչ տեղադրված չէ,
-սկսիր [Մաքուր համակարգիչ](#մաքուր-համակարգիչ) բաժնից։
+սկսիր [Մաքուր համակարգիչ](#մաքուր-համակարգիչ) բաժնից։ Որևէ բան փոխելուց առաջ կարդա
+[CONTRIBUTING.md](CONTRIBUTING.md)-ն (անգլերեն)։
 
 ```powershell
 git clone https://github.com/cholakhyanerik/wholagged.git
@@ -297,17 +298,14 @@ uv sync
 |---|---|---|
 | Windows 10 / 11 | ✅ Աջակցվում է | Microsoft Store կամ PyPI |
 | Linux | ✅ Աջակցվում է | PyPI |
-| macOS | ✅ Աջակցվում է (պատուհանի մասին տես ներքևում) | PyPI |
+| macOS | ✅ Աջակցվում է | PyPI |
 
 ### Հայտնի խնդիրներ (կուղղվեն)
 
 - **Linux, որը սովորական օգտատերերին ping անել չի թողնում** (քո խումբը `net.ipv4.ping_group_range`-ի մեջ չէ). app-ը դրա
   փոխարեն օգտագործում է `ping` հրամանը, ուստի այն պետք է տեղադրված լինի։
-- **Պատուհանը Mac-ում** ստուգված է միայն GitHub-ի test Mac-երի վրա, ոչ թե խաղացողի համակարգչում։ Եթե այն բացվելիս կախվի,
-  գործարկիր app-ը `--cli`-ով (նույն ստուգումները terminal-ում) և [գրիր մեզ](https://github.com/cholakhyanerik/wholagged/issues)։
 - **macOS-ում test-երն ավելի հազվադեպ են գործարկվում։** Կոդի ամեն փոփոխություն ստուգվում է Windows-ում և Linux-ում,
-  իսկ macOS-ում test-երը գործարկվում են միայն pull request-ների համար կամ ձեռքով։ Հենց պատուհանի test-երը գործարկվում են
-  միայն Windows-ում և Linux-ում։
+  իսկ macOS-ում test-երը գործարկվում են միայն pull request-ների համար կամ ձեռքով։
 
 ### Համակարգի նվազագույն տարբերակներ
 
@@ -422,7 +420,7 @@ tests/
   test_i18n.py        թարգմանությունների որոնում, placeholder-ներ և fallback-ներ
   test_console.py     --help-ը և --version-ը, և թե երբ է terminal-ի ծրագիրը սպասում Enter-ի
   test_gui.py         պատուհանը՝ լեզուն փոխելու և խաղն ընտրելու կոճակները, օղակը, թվերը, ճանապարհը, դասավորությունը
-                      (Windows-ում և Linux-ում, Qt-ի offscreen պլատֆորմով)
+                      (Qt-ի offscreen պլատֆորմով)
   test_claude_hooks.py hook-երը, որոնք ստուգում են AI agent-ի աշխատանքն այս repo-ում
   test_antigravity.py նույն hook-երը՝ այն տեսքով, որով Gemini-ն դրանք ստանում է Antigravity-ում
   test_claude_md.py   ստուգում է, որ CLAUDE.md-ն կարճ է և նույնն է, ինչ AGENTS.md-ն ու GEMINI.md-ն, իսկ կանոնների ֆայլերը՝ ճիշտ կազմված
@@ -434,14 +432,16 @@ packaging/windows/    Windows build-ը (PyInstaller)՝ wholagged.exe և wholagge
                       ներառված են package-ում); install_test.ps1-ը տեղադրում է package-ը CI-ի մեքենայում և
                       գործարկում այն
 packaging/store/      Microsoft Store-ի listing-ը՝ անգլերենով, հայերենով և ռուսերենով, ինչպես նաև
-                      դրա screenshot-ները (make_screenshots.py), logo-ները (ստեղծվում են make_icons.py-ով) և
-                      submit.py-ը, որն ամեն release ուղարկում է Store
+                      դրա screenshot-ները (make_screenshots.py), logo-ներն ու լայն նկարը (ստեղծվում են
+                      make_icons.py-ով) և submit.py-ը, որն ամեն release ուղարկում է Store
 web/                  կայքը Cloudflare-ում՝ գաղտնիության քաղաքականությունը երեք լեզվով
 .claude/, .agents/    AI agent-ների կանոնները, skill-երը և hook-երը՝ մեկ ընդհանուր հավաքածու Claude Code-ի և Gemini-ի համար
 ```
 
 Մշակման նշումներ (անգլերեն).
 
+- ինչպես մասնակցել նախագծին՝ [CONTRIBUTING.md](CONTRIBUTING.md) և
+  [Contributor License Agreement](CLA.md), որին համաձայնում ես ամեն pull request-ում.
 - նախատեսված աշխատանքը՝ [TASKS.md](TASKS.md).
 - փոփոխությունների պատմությունը՝ [CHANGELOG.md](CHANGELOG.md).
 - մասնակիցների և AI agent-ների կանոնները՝ [CLAUDE.md](CLAUDE.md), մանրամասները՝ [`.claude/rules/`](.claude/rules/)-ում։

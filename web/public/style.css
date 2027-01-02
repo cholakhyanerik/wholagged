@@ -1,4 +1,4 @@
-/* wholagged's website: the app's own design tokens (src/wholagged/gui.py: BG, CARD, BORDER, TEXT, MUTED, ACCENT). */
+/* wholagged's website: the app's look in plain CSS. The accent is the window's (ACCENT in src/wholagged/gui.py). */
 :root {
   color-scheme: dark;
   --bg: #111317;
@@ -6,7 +6,7 @@
   --border: #2b3038;
   --text: #e9e7e4;
   --muted: #8d939e;
-  --accent: #c8402e;
+  --accent: #f0603c;
   --link: #58a6ff;
 }
 

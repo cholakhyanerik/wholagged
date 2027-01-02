@@ -9,6 +9,7 @@ import ssl
 import sys
 import time
 import traceback
+import warnings
 from collections.abc import Callable
 from datetime import datetime
 from itertools import pairwise
@@ -339,6 +340,14 @@ def _draw_glow(p: QPainter, center: QPointF, radius_x: float, radius_y: float, c
     p.restore()
 
 
+def draw_glows(p: QPainter, w: float, h: float) -> None:
+    """The three glows of the window's background, over `w` × `h`. The Store's hero art has them too
+    (packaging/icon/make_icons.py)."""
+    _draw_glow(p, QPointF(0.06 * w, -0.08 * h), 760, 520, GLOW_WINE, 0.55)
+    _draw_glow(p, QPointF(1.04 * w, -0.04 * h), 620, 460, GLOW_PLUM, 0.45)
+    _draw_glow(p, QPointF(1.02 * w, 1.08 * h), 760, 560, GLOW_EMBER, 0.20)
+
+
 def _draw_button_glow(p: QPainter, button: QPushButton) -> None:
     """The soft light under an enabled main button, drawn by its card: a few rounded rectangles, no effect object."""
     if not button.isEnabled():
@@ -453,11 +462,8 @@ class Backdrop(QWidget):
         pixmap = QPixmap(self.size() * ratio)
         pixmap.setDevicePixelRatio(ratio)
         pixmap.fill(QColor(BG))
-        w, h = self.width(), self.height()
         p = QPainter(pixmap)
-        _draw_glow(p, QPointF(0.06 * w, -0.08 * h), 760, 520, GLOW_WINE, 0.55)
-        _draw_glow(p, QPointF(1.04 * w, -0.04 * h), 620, 460, GLOW_PLUM, 0.45)
-        _draw_glow(p, QPointF(1.02 * w, 1.08 * h), 760, 560, GLOW_EMBER, 0.20)
+        draw_glows(p, self.width(), self.height())
         p.end()
         return pixmap
 
@@ -1998,8 +2004,10 @@ def _own_taskbar_button() -> None:
 
 
 def _dark_title_bar(win: QWidget) -> None:
-    """Windows draws the title bar: ask it for the dark one, like the window. An older Windows 10 doesn't know the
-    attribute and keeps its light bar."""
+    """The system draws the title bar: ask for the dark one, like the window. A Mac then draws everything of the app's
+    dark, its "Save as" window too. An older Windows 10 doesn't know the attribute and keeps its light bar."""
+    if sys.platform == "darwin":
+        QGuiApplication.styleHints().setColorScheme(Qt.ColorScheme.Dark)
     if sys.platform != "win32":
         return
     import ctypes
@@ -2020,9 +2028,19 @@ def _application() -> QApplication:
     app = QApplication.instance()
     if not isinstance(app, QApplication):  # none yet
         app = QApplication(sys.argv)
+        _leave_the_dock_icon_alone(app)  # before the first window
     app.setApplicationName(APP_NAME)
     app.setWindowIcon(app_icon())
     return app
+
+
+def _leave_the_dock_icon_alone(app: QApplication) -> None:
+    """On a Mac, Qt asks the system for its generic app icon when the first window gets the focus, to see whether the Dock
+    should show that window's icon. On GitHub's Intel Mac with macOS 26 no answer ever came, and the window stayed frozen
+    (WL-174). `setWindowIcon()` gives the Dock our icon anyway, so Qt needn't ask."""
+    if sys.platform == "darwin":
+        with warnings.catch_warnings(action="ignore"):  # PySide warns when nothing was listening
+            app.focusWindowChanged.disconnect()  # everyone: Qt's own listener has no name here
 
 
 def show_error(message: str) -> None:

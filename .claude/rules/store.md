@@ -38,7 +38,7 @@ description: "The Microsoft Store: the listing's fields and limits, how a releas
 - `tests/test_store_listing.py` checks the fields and their order, the limits, the layout across languages, a
   description bullet per check in `CHECKS`, `APP_NAME`, the alias and `gui.copy_report`'s label, and the legal
   lines against `LICENSE`. A new check, a renamed button or a new UI language updates the listings too.
-- The Store's logos are three PNGs in `packaging/store/` from `make_icons.py` (App icon, `packaging.md`). `submit.py` sends
+- The Store's logos and its hero art are four PNGs in `packaging/store/` from `make_icons.py` (App icon, `packaging.md`). `submit.py` sends
   them in every listing with each release that changes the app (`LOGOS`: file name → the API's `imageType`; WL-131), so
   nothing under *Store logos → Store display images* is uploaded by hand.
   - `AppTileIcon-300.png` (`Icon`): shown in place of the package's `StoreLogo`, so it fills the image the same way
@@ -47,6 +47,9 @@ description: "The Microsoft Store: the listing's fields and limits, how a releas
     Center calls the poster the main logo on Windows 10/11 and the box art its fallback; Microsoft Learn says both
     are for games. The icon on the window's background, no text. The Store may lay text over the bottom third, so
     the "w" ends above it.
+  - `HeroArt-3840x2160.png` (`PromotionalArt16x9`, WL-174): the "16:9 Super hero art", at the top of the Store's page and in its
+    promotions; no trailer needed. 1920 × 1080 or 3840 × 2160, PNG, no title or other text; the sides may be cut off and the
+    bottom third get a gradient, so the icon stands in the middle and the "w" ends above it.
   - Microsoft Learn (2026-12-24): PNG up to 50 MB, nothing on transparency or margins. Logos have no `description`
     (Microsoft's StoreBroker sends none).
   - A new logo or promotional image: its file from `make_icons.py`, and a line in `LOGOS` with its `imageType`; an

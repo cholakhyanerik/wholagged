@@ -126,7 +126,8 @@ uv tool upgrade wholagged     # updates to the newest version
 ### From source
 
 For contributors, or to run code that isn't released yet. With nothing installed yet, start at
-[Clean computer](#clean-computer).
+[Clean computer](#clean-computer). Before you change something, read
+[CONTRIBUTING.md](https://github.com/cholakhyanerik/wholagged/blob/main/CONTRIBUTING.md).
 
 ```powershell
 git clone https://github.com/cholakhyanerik/wholagged.git
@@ -290,16 +291,14 @@ The checks and the verdict are the same on every platform; the advice is written
 |---|---|---|
 | Windows 10 / 11 | ✅ Supported | Microsoft Store or PyPI |
 | Linux | ✅ Supported | PyPI |
-| macOS | ✅ Supported (about the window, see below) | PyPI |
+| macOS | ✅ Supported | PyPI |
 
 ### Known issues (fixes planned)
 
 - **A Linux that keeps ping from ordinary users** (`net.ipv4.ping_group_range` leaves your group out): the app uses the
   `ping` command instead, so that has to be installed.
-- **The window on a Mac** has been tried on GitHub's test Macs only, not on a player's own. If it freezes as it opens, start
-  the app with `--cli` (the same checks in the terminal) and [tell us](https://github.com/cholakhyanerik/wholagged/issues).
 - **Fewer test runs on macOS.** Every code change is tested on Windows and Linux; on macOS only pull requests and
-  runs started by hand. The window's own tests run on Windows and Linux only.
+  runs started by hand.
 
 ### Minimum system versions
 
@@ -409,8 +408,8 @@ tests/
   test_icons.py       the icon files: their sizes, formats and colour
   test_i18n.py        translation lookup, placeholders and fallbacks
   test_console.py     --help and --version, and when the terminal program waits for Enter
-  test_gui.py         the window: language switcher, game selector, ring, numbers, path, layout (Windows and
-                      Linux, on Qt's offscreen platform)
+  test_gui.py         the window: language switcher, game selector, ring, numbers, path, layout (on Qt's
+                      offscreen platform)
   test_claude_hooks.py the hooks that check an AI agent's work in this repo
   test_antigravity.py the same hooks as Gemini gets them in Antigravity
   test_claude_md.py   keeps CLAUDE.md short and the same as AGENTS.md and GEMINI.md, and its rules files valid
@@ -421,14 +420,16 @@ packaging/windows/    the Windows build (PyInstaller): wholagged.exe and wholagg
                       manifest and the logos; licenses/: the license texts the package carries);
                       install_test.ps1 installs the package on a CI machine and runs it
 packaging/store/      the Microsoft Store listing in English, Armenian and Russian, its screenshots
-                      (make_screenshots.py), its logos (made by make_icons.py) and submit.py, which sends
-                      each release to the Store
+                      (make_screenshots.py), its logos and wide picture (made by make_icons.py) and submit.py,
+                      which sends each release to the Store
 web/                  the website on Cloudflare: the privacy policy in three languages
 .claude/, .agents/    rules, skills and hooks for AI agents: one setup for Claude Code and Gemini
 ```
 
 Development notes:
 
+- how to contribute: [CONTRIBUTING.md](https://github.com/cholakhyanerik/wholagged/blob/main/CONTRIBUTING.md), and the
+  [Contributor License Agreement](https://github.com/cholakhyanerik/wholagged/blob/main/CLA.md) every pull request agrees to;
 - planned work: [TASKS.md](https://github.com/cholakhyanerik/wholagged/blob/main/TASKS.md);
 - the history of changes: [CHANGELOG.md](https://github.com/cholakhyanerik/wholagged/blob/main/CHANGELOG.md);
 - the rules for contributors and AI agents: [CLAUDE.md](https://github.com/cholakhyanerik/wholagged/blob/main/CLAUDE.md), with the details in [`.claude/rules/`](https://github.com/cholakhyanerik/wholagged/blob/main/.claude/rules/).

@@ -364,6 +364,9 @@ SECURITY_API_PATH = re.compile(REPO_PART + "/(?:" + "|".join(SECURITY_ENDPOINTS)
 USER_API_PATH = re.compile(r"(?i)^/?user/(?:keys|gpg_keys|ssh_signing_keys|codespaces/secrets|installations)(?:/|$)")
 GH_AUTH_VALUE_OPTS = {"-h", "--hostname", "-s", "--scopes", "-r", "--remove-scopes", "-p", "--git-protocol"}
 READ_METHODS = {"GET", "HEAD"}
+# Someone else's pull request (WL-174): the branch GitHub keeps for it, and its merge through the API.
+PULL_REF = re.compile(r"(?i)(?:^|[+:/])pull/[^/:]+/(?:head|merge)(?::|$)|^\+?(?:refs/)?pull/")
+MERGE_API_PATH = re.compile(REPO_PART + r"/pulls/[^/]+/merge(?:/|$)")
 # A GraphQL query the guard can't see: a command substitution, a variable, a here-string's `''` or nothing at all.
 UNSEEN_QUERY = re.compile(r"^\s*$|\$\(|`|<\(|^\s*\$\{?[\w:]+\}?\s*$")
 GH_FALSE = {"false", "f", "0"}  # pflag's ParseBool, lower-cased: `--allow-write=False` is off
@@ -950,6 +953,8 @@ def check_git(args: list[str]) -> None:
         if "--no-verify" in rest:
             raise Blocked("Skipping git hooks (--no-verify) is not allowed.")
         scan_push()
+    elif sub in ("fetch", "pull") and any(PULL_REF.search(unquoted(target)) for target in targets):
+        raise stranger_ask(f"`git {sub}` of a pull request")
     elif sub == "commit":
         if "--no-verify" in rest or "--no-gpg-sign" in rest or "n" in flags:
             raise Blocked("Skipping git hooks or signing (--no-verify / -n / --no-gpg-sign) is not allowed.")
@@ -1121,6 +1126,17 @@ def security_ask(what: str) -> Ask:
                "change is meant.")
 
 
+def stranger_ask(what: str) -> Ask:
+    """The hooks run from the working tree, so a stranger's branch checked out here runs as the owner at the next call."""
+    return Ask(f"{what} brings someone else's code onto this computer, where the hooks and `uv run` would run it as the "
+               "owner. Read it with `gh pr diff` instead; its tests run on GitHub (.claude/rules/ci.md).")
+
+
+def merge_ask(what: str) -> Ask:
+    return Ask(f"{what}: has the whole diff been read, is the box about the CLA ticked, and is this the commit that was "
+               "read (`--match-head-commit <sha>`)? See .claude/rules/ci.md.")
+
+
 def unseen_endpoint(endpoint: str) -> bool:
     """An endpoint the guard can't read: none (`xargs gh api -X DELETE`), a substitution, or a variable past the
     repo part (`repos/$GH_REPO/…` alone is read)."""
@@ -1156,6 +1172,8 @@ def check_gh_api(args: list[str]) -> None:
                                     for value in query):
             raise security_ask("A GraphQL mutation (or a query the guard can't read: `@file`, `--input`, `$(…)`, "
                                "a variable)")
+    elif method not in READ_METHODS and MERGE_API_PATH.match(endpoint):
+        raise merge_ask(f"`gh api -X {shown(method)} {shown(endpoint)}` merges a pull request")
     elif method not in READ_METHODS and (SECURITY_API_PATH.match(endpoint) or USER_API_PATH.match(endpoint)
                                          or unseen_endpoint(endpoint)):
         raise security_ask(f"`gh api -X {shown(method)} {shown(endpoint) if endpoint else '(no endpoint)'}`")
@@ -1196,6 +1214,10 @@ def check_gh(args: list[str]) -> None:
                 raise security_ask("A deploy key with write access")
     elif command == "api":
         check_gh_api(rest)
+    elif command == "co" or (command == "pr" and (subcommand := gh_subcommand(rest)[0]) in ("checkout", "co")):
+        raise stranger_ask("`gh pr checkout`")  # `gh co` is gh's own alias for it
+    elif command == "pr" and subcommand == "merge":
+        raise merge_ask("`gh pr merge`")
 
 
 def npm_command(args: list[str]) -> tuple[str, list[str]]:

@@ -67,7 +67,7 @@ PNGS = ("1-provider.png", "2-valve.png")
 # The logos (WL-131): each one's `imageType` in the API (Microsoft Learn, "Image resource"; msstore-cli's
 # SubmissionImageType). Written out like the texts' names below, and for the same reason.
 LOGOS = {"PosterArt-1440x2160.png": "StoreLogo9x16", "BoxArt-2160x2160.png": "StoreLogoSquare",
-         "AppTileIcon-300.png": "Icon"}
+         "AppTileIcon-300.png": "Icon", "HeroArt-3840x2160.png": "PromotionalArt16x9"}
 WHATS_NEW, CAPTIONS = "What's new in this version", "Screenshot captions"
 # A listing file's other headings: each one's name in the Store API's base listing (Microsoft Learn, "Base listing
 # resource"; msstore-cli's BaseListing) and Partner Center's limits. Written out, not taken from the script: the fake
@@ -236,8 +236,8 @@ def _submission(submission_id: str, version: str = "0.10.1.0", notes: str = OLD_
                  "description": "An old caption", "imageType": "Screenshot"},
                 {"fileName": "tile.png", "fileStatus": "Uploaded", "id": f"{language}-tile",
                  "imageType": "Icon"},
-                {"fileName": "hero.png", "fileStatus": "Uploaded", "id": f"{language}-hero",
-                 "imageType": "PromotionalArt16x9"},
+                {"fileName": "promo.png", "fileStatus": "Uploaded", "id": f"{language}-promo",
+                 "imageType": "PromotionalArtwork414X180"},
                 {"fileName": f"old/{language}-2.png", "fileStatus": "Uploaded", "id": f"{language}-2",
                  "description": "Another old caption", "imageType": "Screenshot"},
             ],
@@ -424,11 +424,11 @@ def test_the_submission_gets_the_new_package_whats_new_and_images(store):
         assert listing["platformOverrides"] == before["platformOverrides"]
         base, given = listing["baseListing"], before["baseListing"]
         assert base.pop("releaseNotes") == _whats_new(language) and given.pop("releaseNotes") == OLD_NOTES
-        old_shot_1, tile, hero, old_shot_2 = given.pop("images")
+        old_shot_1, tile, promo, old_shot_2 = given.pop("images")
         assert base.pop("images") == [
             {**old_shot_1, "fileStatus": "PendingDelete"},
             {**tile, "fileStatus": "PendingDelete"},  # a logo we send, uploaded by hand once
-            hero,  # a kind we don't send: untouched
+            promo,  # a kind we don't send: untouched
             {**old_shot_2, "fileStatus": "PendingDelete"},
             *({"fileName": f"{language}/{name}", "fileStatus": "PendingUpload", "imageType": "Screenshot",
                "description": _caption(language, n)} for n, name in enumerate(PNGS, 1)),

@@ -61,9 +61,6 @@ Only the newest version gets security fixes: the newest one in the Microsoft Sto
 - A wrong verdict, or a check that fails when it shouldn't: that is an ordinary
   [issue](https://github.com/cholakhyanerik/wholagged/issues).
 
-Some hardening is already planned: see the epics marked `security` in [TASKS.md](TASKS.md). Report it anyway if the problem
-is worse than described there.
-
 ## While testing
 
 - Use your own computer, network and accounts. Test the workflows in your own fork, and the website from a local copy of

@@ -7,7 +7,8 @@ It writes, and commits nothing itself:
 - `packaging/windows/wholagged.ico`: the icon of both programs of the Windows build (`wholagged.spec`);
 - `packaging/windows/msix/Assets/`: the MSIX logos for the Start menu, the taskbar and the Store (WL-82);
 - `packaging/store/`: the Store listing's logos, `AppTileIcon-300.png` (WL-121), `PosterArt-1440x2160.png` and
-  `BoxArt-2160x2160.png` (WL-131), which `submit.py` sends with a release;
+  `BoxArt-2160x2160.png` (WL-131), and its wide picture `HeroArt-3840x2160.png` (WL-174), which `submit.py` sends with a
+  release;
 - `web/public/favicon.svg` (a copy of the source) and `favicon-32.png`: the website's icon (WL-84).
 
 The same SVG always gives the same bytes, so running it again without a change leaves git clean.
@@ -22,6 +23,8 @@ from pathlib import Path
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, Qt
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
+
+from wholagged import gui
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).with_name("wholagged.svg")
@@ -54,14 +57,18 @@ STORE_ASSETS = {
 LISTING = ROOT / "packaging" / "store"
 STORE_TILE = LISTING / "AppTileIcon-300.png"
 STORE_TILE_SIZE = 300
-# The listing's poster and box art (WL-131), the icon in the middle of the window's background (`gui.BG`), no text.
-# Each name: (width, height, the share of the width the icon fills). The Store may lay text over the bottom third,
-# so the "w" ends above it.
+# The listing's poster and box art (WL-131): the icon in the middle of the window's background, no text. Each name:
+# (width, height, the share of the width the icon fills). The Store may lay text over the bottom third, so the "w" ends
+# above it.
 STORE_ART = {
     "PosterArt-1440x2160.png": (1440, 2160, 3 / 4),
     "BoxArt-2160x2160.png": (2160, 2160, 2 / 3),
 }
-ART_BACKGROUND = QColor("#0b0c10")
+# The 16:9 hero art (WL-174), the wide picture at the top of the Store's page: the same with the window's glows, as if the
+# window were this wide. The icon is as big as on the box art; the Store may cut the sides off.
+STORE_HERO = "HeroArt-3840x2160.png"
+HERO_SIZE, HERO_SHARE, HERO_WINDOW_WIDTH = (3840, 2160), 3 / 8, 1200
+ART_BACKGROUND = QColor(gui.BG)
 
 WEB = ROOT / "web" / "public"
 # The website's favicon: the SVG itself, and a PNG for browsers without SVG icons.
@@ -75,11 +82,30 @@ def render(svg: QSvgRenderer, width: int, share: float = 1.0, height: int | None
     height = height or width
     image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(background)
+    painter = QPainter(image)
+    draw_icon(painter, svg, width, height, share)
+    painter.end()
+    return image
+
+
+def draw_icon(painter: QPainter, svg: QSvgRenderer, width: int, height: int, share: float) -> None:
     inner = round(width * share)
     left, top = (width - inner) // 2, (height - inner) // 2  # whole pixels: a half-pixel offset blurs every edge
-    painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     svg.render(painter, QRectF(left, top, inner, inner))
+
+
+def hero_art(svg: QSvgRenderer) -> QImage:
+    width, height = HERO_SIZE
+    image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(ART_BACKGROUND)
+    scale = width / HERO_WINDOW_WIDTH
+    painter = QPainter(image)
+    painter.save()
+    painter.scale(scale, scale)
+    gui.draw_glows(painter, width / scale, height / scale)
+    painter.restore()
+    draw_icon(painter, svg, width, height, HERO_SHARE)
     painter.end()
     return image
 
@@ -152,6 +178,7 @@ def main() -> int:
     write(STORE_TILE, png(render(svg, STORE_TILE_SIZE)))
     for name, (width, height, share) in STORE_ART.items():
         write(LISTING / name, png(render(svg, width, share, height, ART_BACKGROUND)))
+    write(LISTING / STORE_HERO, png(hero_art(svg)))
     write(WEB_SVG, SOURCE.read_bytes())
     write(WEB_PNG, png(render(svg, 32)))
     return 0

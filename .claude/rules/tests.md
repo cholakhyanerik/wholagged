@@ -108,7 +108,9 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   `processEvents()`. It also loads
   `make_screenshots.py` and checks, for every language and scenario, that `_texts()` is what the window holds
   (`_widget_texts()`), so a changed label in `gui.py` stales the Store screenshots' texts visibly (WL-130).
-  - On Windows and Linux (WL-172), not on a Mac yet (`gui.md`; WL-174). A bare Linux needs `libegl1 libgl1 libxkbcommon0 libfontconfig1
+  - On every system (Windows and Linux since WL-172, macOS since WL-174). On a Mac the offscreen platform counts 96 points to the inch
+    like everywhere, not its screen's 72, so `qapp` sets `gui.FONT_SCALE` to 1: else every text is a third too large and 14
+    layout tests fail. A bare Linux needs `libegl1 libgl1 libxkbcommon0 libfontconfig1
     libdbus-1-3 libglib2.0-0t64` (Ubuntu 26.04) and a font; without them the file is skipped, but fails where `CI` is set.
   - Windows has its Segoe UI, Linux whatever font there is: what depends on the font's width asks `SEGOE_UI` first. After a layout
     change run it with a wide font too (Docker, `ubuntu:26.04`, `fonts-dejavu-core`, then `fonts-noto-core`), with the system's own
@@ -195,9 +197,9 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
   `WinDLL` / `CDLL` / `OleDLL` / `PyDLL` / `LoadLibrary` call passes `winmode=…LOAD_LIBRARY_SEARCH_SYSTEM32`.
 - `test_icons.py` reads the generated icon files with the standard library (no Qt): the `.ico`'s sizes and
   formats (bitmaps with a real AND mask below 256 px, PNG at 256), the window PNGs named by their size, the
-  MSIX logos' sizes, that the plate is `gui.ACCENT` (read from the source text), that the PNGs hold image
+  MSIX logos' sizes, that the plate is the main button's gradient (read from `gui.py`'s text), that the PNGs hold image
   chunks only, and that every file comes from one generator run (equal sizes are equal bytes). The Store's app
-  tile icon, poster and box art have no twin, so `png_rgba()` decodes them and `_shape_check()` compares their pixels
+  tile icon, poster, box and hero art have no twin, so `png_rgba()` decodes them and `_shape_check()` compares their pixels
   with the SVG's geometry, for the window PNGs too (`packaging.md`, App icon). Its lists change together with
   `packaging/icon/make_icons.py`.
 - `test_workflows.py` reads `.github/workflows/*.yml` and `dependabot.yml` as text (no YAML parser in the standard library):

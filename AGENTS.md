@@ -14,8 +14,9 @@ pointers (rule 17). Details are in `.claude/rules/`: **before changing a file, r
 - **Platforms:** Windows 10/11, macOS and Linux: the same checks and verdict, advice written for each system.
 - **Where players get it:** the Microsoft Store on Windows (rule 18), PyPI (`uvx wholagged`) everywhere; what changes on Windows goes to both.
 - **Names:** product, repo, package and command are `wholagged`; `dota-netcheck` is a deprecated alias that keeps working. In code: `APP_NAME`.
-- **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. External contributions will need a CLA.
-- **Status:** v0.18.x. The road to 1.0 is in [TASKS.md](TASKS.md).
+- **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. Other people's work is merged only with
+  the [CLA](CLA.md) agreed to in the pull request ([CONTRIBUTING.md](CONTRIBUTING.md)).
+- **Status:** v1.0.x, released 2027-01-02. What comes next is in [TASKS.md](TASKS.md).
 
 ## Architecture
 
@@ -43,8 +44,8 @@ packaging/store/      the listing: en-us.md (source), hy-am.md, ru-ru.md; make_s
 web/           the website on Cloudflare (static assets only): public/ (privacy policy in en/hy/ru), wrangler.json
 .claude/       rules/, skills/, agents/, hooks/, settings.json: the setup of both agents
 .agents/       Antigravity's pointers into .claude/ (rules.json, skills.json, hooks.json, agents/), nothing of its own
-.github/       dependabot.yml; workflows: ci.yml (lint, types, tests), release.yml (PyPI), store.yml (the Store's MSIX)
-TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · README.md + README.hy.md + README.ru.md
+.github/       dependabot.yml, pull_request_template.md; workflows: ci.yml (lint, types, tests), release.yml (PyPI), store.yml (the Store's MSIX)
+TASKS.md · CHANGELOG.md · DECISIONS.md · SECURITY.md · CONTRIBUTING.md · CLA.md · README.md + README.hy.md + README.ru.md
 ```
 
 - `run_checks(game=DOTA2)` runs `CHECKS` in order → `{key: CheckResult}`; multi-target checks use `checks.parallel()`.
@@ -75,6 +76,9 @@ uv run python packaging/store/make_screenshots.py   # Windows; after a UI or tex
 The Windows build and the MSIX: `windows-build.md`. The website's deploy: `web.md`.
 
 ## The owner's rules (always follow)
+
+They are for the owner's own sessions. In a contributor's fork or clone (no right to push here), [CONTRIBUTING.md](CONTRIBUTING.md)
+replaces rules 5, 7, 8 and 12, `finish-task` and the private copy: no version, tag or release, only a pull request.
 
 1. **Python version = system Python.** `.python-version` and `requires-python` match the newest stable
    CPython on the system; upgrade together with it (`update-deps`). The session check reports a mismatch.
@@ -194,7 +198,7 @@ calls), `post_edit_lint.py` (ruff, the copy of this file), `stop_check.py` (ruff
 | `tests.md` | `tests/` | FakeNet, scenarios, pytest pitfalls |
 | `ci.md` | `.github/` | what CI runs, budget, releases, the repo's security settings |
 | `web.md` | `web/` | the Cloudflare site: deploy, headers, keeping the privacy policy true |
-| `docs.md` | READMEs, SECURITY, CHANGELOG, TASKS, DECISIONS | doc languages and style |
+| `docs.md` | READMEs, CONTRIBUTING, CLA, SECURITY, CHANGELOG, TASKS, DECISIONS | doc languages and style |
 | `claude-tooling.md` | `.claude/`, this file, hook tests | the hooks in detail, agents, the header of a rules file |
 | `guard-credentials.md` | `guard.py` | the ask before a key or credential file is opened |
 | `antigravity.md` | `.agents/`, `antigravity.py` | what Gemini loads from where, its hooks and limits, how to check it |

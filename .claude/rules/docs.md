@@ -2,12 +2,15 @@
 paths:
   - "README*.md"
   - "SECURITY.md"
+  - "CONTRIBUTING.md"
+  - "CLA.md"
+  - ".github/pull_request_template.md"
   - "alias/*/README.md"
   - "CHANGELOG.md"
   - "TASKS.md"
   - "DECISIONS.md"
 trigger: model_decision
-description: "Languages, style and layout of the docs. Read before changing a README, SECURITY.md, CHANGELOG.md, TASKS.md or DECISIONS.md."
+description: "Languages, style and layout of the docs. Read before changing a README, SECURITY.md, CONTRIBUTING.md, CLA.md, CHANGELOG.md, TASKS.md or DECISIONS.md, and before merging a pull request."
 ---
 
 # Docs
@@ -23,7 +26,7 @@ description: "Languages, style and layout of the docs. Read before changing a RE
   emoji), as the check models only those. `tests/test_docs.py` checks the bar and the anchors.
 - `alias/dota-netcheck/README.md` (its PyPI page) holds en, hy and ru in one file: change all three
   together (the `translator` subagent). PyPI renders no heading anchors, so no in-page language links.
-- `SECURITY.md`, `CLAUDE.md` (= `AGENTS.md` = `GEMINI.md`), `CHANGELOG.md`, `TASKS.md`, `DECISIONS.md` and everything in
+- `SECURITY.md`, `CONTRIBUTING.md`, `CLA.md`, `CLAUDE.md` (= `AGENTS.md` = `GEMINI.md`), `CHANGELOG.md`, `TASKS.md`, `DECISIONS.md` and everything in
   `.claude/` and `.agents/` are English only.
 - The translations keep README.md's structure and code: the same headings, list items, table rows and commands in the same order
   (`tests/test_docs.py`). Only words and the comments in code differ.
@@ -64,6 +67,12 @@ description: "Languages, style and layout of the docs. Read before changing a RE
 - SECURITY.md: how to report a vulnerability privately, and what is in scope. The form's address in it and in the three
   READMEs is `REPORT_FORM` in `tests/test_docs.py`; its commands go through the READMEs' reviewed list. A new part
   players use (a server, an update feed) joins its scope in the same task.
+- CONTRIBUTING.md: what helps, the rules for the code and the pull request, for people who never saw this repo; the setup is a link to
+  "Clean computer", the details a link to `.claude/rules/`. A rule here that changes what a contributor does changes it too.
+- CLA.md (WL-174): without it a stranger's code could not be in a commercial license, so **nothing of theirs is merged before the box
+  in their pull request is ticked**, a one-line fix and a translation included. A changed text gets a new version number, in the
+  box of `.github/pull_request_template.md` and in `AGREEMENTS` (`tests/test_docs.py`, its hash) too, and holds only for what is submitted after it was agreed to.
+  Its author is the holder that `LICENSE` names. How a stranger's pull request is read and merged: `ci.md`, Security.
 - TASKS.md: epics, each a complete part of the project done in one session (rule 5); the format is in its header.
   Small new work goes into the epic it belongs to. A rules file that points at planned work names the epic's id.
 - DECISIONS.md: newest first; date, decision, why. Revisit by adding an entry, never by rewriting one.

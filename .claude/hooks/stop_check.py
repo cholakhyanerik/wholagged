@@ -21,11 +21,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE_FILES = (".py", "pyproject.toml", "uv.lock")
-# rule 17's limits, one setup for both agents; commands and links in the READMEs and SECURITY.md; the dota-netcheck package
+# rule 17's limits, one setup for both agents; commands and links in the READMEs, SECURITY.md and the contributors' pages (and
+# that the CLA's text is the one of its version); the dota-netcheck package
 # (tests/test_alias.py, its README) and the LICENSE it ships a copy of; the Windows build's spec
 # (tests/test_windows_build.py); the website (tests/test_web.py and the site part of tests/test_docs.py)
 TESTED_DOCS = ("CLAUDE.md", "AGENTS.md", "GEMINI.md", ".claude/", ".agents/", ".gitattributes", "README", "SECURITY.md",
-               "alias/", "LICENSE", "packaging/", "web/", ".github/")
+               "CONTRIBUTING.md", "CLA.md", "alias/", "LICENSE", "packaging/", "web/", ".github/")
 CHECKS = (  # the tests stop at their first failure and take some 20 s, the other two a second
     ("ruff reports problems.", ("ruff", "check", "--output-format", "concise")),
     ("ty reports type errors.", ("ty", "check", "--output-format", "concise")),

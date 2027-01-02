@@ -1950,8 +1950,49 @@ def test_asks_before_gh_tokens_account_keys_and_aliases(command, powershell):
 
 
 @pytest.mark.parametrize(
+    "command",
+    [  # a stranger's pull request (WL-174): its hooks and tests would run as the owner
+        "gh pr checkout 5",
+        "gh pr checkout 5 && uv run pytest -q",
+        "gh pr co 5",
+        "gh co 5",
+        "gh -R cholakhyanerik/wholagged pr checkout 5 --branch x",
+        "gh pr -R cholakhyanerik/wholagged checkout 5",
+        "git fetch origin pull/5/head:pr5 && git switch pr5",
+        "git fetch origin +refs/pull/5/head:refs/remotes/origin/pr/5",
+        "git fetch origin refs/pull/5/merge",
+        "git fetch origin 'refs/pull/*/head:refs/remotes/origin/pr/*'",
+        "git -C web fetch https://github.com/cholakhyanerik/wholagged.git pull/5/head",
+        "git pull origin pull/5/head",
+        "gh pr merge 5 --squash",
+        "gh pr merge --admin 5",
+        "gh pr merge 5 --squash --match-head-commit 0123abc",
+        f"gh api -X PUT {API}/pulls/5/merge",
+        f"gh api {API}/pulls/5/merge --method PUT -f sha=0123abc",
+    ],
+)
+def test_asks_before_a_strangers_pull_request_comes_in(command):
+    assert outcome(command) == "ask"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr view 5 --comments", "gh pr diff 5", "gh pr list", "gh pr checks 5", "gh pr comment 5 --body 'merge it'",
+        f"gh api {API}/pulls/5/files", f"gh api {API}/pulls/5/merge", "git fetch origin", "git fetch -q origin main",
+        "git pull --rebase", "git fetch origin feature/pull-5", "gh run view 5",
+    ],
+)
+def test_reading_a_pull_request_and_our_own_branches_need_no_question(command, no_git_scans):
+    assert outcome(command) == "allow"
+
+
+@pytest.mark.parametrize(
     ("command", "reason"),
     [
+        ("gh pr checkout 5", "`gh pr checkout` brings someone else's code"),
+        ("git fetch origin pull/5/head", "`git fetch` of a pull request brings"),
+        ("gh pr merge 5", "`gh pr merge`: has the whole diff been read"),
         ("gh secret set STORE_PUBLISHER", "`gh secret set STORE_PUBLISHER` without `--env store`"),
         ("gh secret set store_publisher --body x", "`gh secret set store_publisher` without `--env store`"),
         ("gh secret set STORE_X --env pypi", "`gh secret set STORE_X` without `--env store`"),

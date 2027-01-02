@@ -3,6 +3,39 @@
 Decisions taken without asking ([CLAUDE.md](CLAUDE.md) rule 12), newest first.
 Each entry: the decision, then why. Revisit an entry by adding a new one; don't rewrite history.
 
+## 2027-01-02
+
+- **The icon's plate is the main button's own gradient, straight down (WL-174).** The epic named the two colours; the direction
+  comes from the button, so the icon and the button beside it in the window look alike. A test compares the two.
+- **The hero art shows the icon on the window's background with its glows (WL-174).** Plain `BG`, as on the poster and box art, looked
+  empty at 16:9. The glows come from the window's own code (`gui.draw_glows()`), and the test computes them from the design's numbers. 3840 × 2160, the larger of
+  the two sizes Partner Center takes.
+- **The website's accent became the window's `#f0603c` (WL-174).** The old red beside the new icon looked like a mistake.
+- **Qt no longer asks a Mac for its generic icon (WL-174).** No Mac is at hand, so GitHub's were asked: the real `run_gui()`, with the
+  keyboard focus, Enter, a whole check and *About*. Three were fine; the Intel one with macOS 26 froze for good, as in WL-169. Its
+  stack named the cause: a question of Qt's whose answer we don't need. Calling that one machine broken would have been easier, but
+  a player's Mac can be in the same state. Disconnecting the signal is the only way to stop it: Qt has no switch for it. With that
+  all four work, the Dock shows our icon, and the README's known issue is gone.
+- **The Mac's text stays as large as it is (WL-174).** The window's tests first failed there with cut-off buttons, and a smaller font was
+  ready. But Qt's offscreen platform draws for 96 points to the inch where a Mac's screen has 72, so the tests saw text a third
+  too large. At the true size all of them pass with the old code, so the fix went into the test.
+- **CI's Mac stays `macos-26-intel` (WL-174).** The window's 205 tests pass there too, in 25 s, and a machine with something broken in it
+  finds more than a healthy one.
+- **The agreement is a file of its own with a version number, and the pull request's box names it (WL-174).** What someone agreed to must
+  stay clear when the text changes. It is a license, not a transfer: the contributor keeps the copyright, which is all that a
+  commercial license needs and asks less of a person who fixes a typo. No bot checks the box: that would be one more app with
+  access to the repo, for a handful of pull requests that are read anyway.
+- **The agreement was written for this project, not by a lawyer (WL-174).** It follows the structure of the well-known ones (Apache's and
+  Harmony's). Nothing depends on it yet: no stranger's code is in the repo. A lawyer's reading before the first larger contribution would
+  be worth its price.
+- **CONTRIBUTING.md and CLA.md are in English only (WL-174),** like SECURITY.md: who writes code here reads English, and an agreement in
+  three languages would need a rule for which one counts. Issues and pull requests may be in any of the three.
+- **A stranger's pull request never runs on the owner's computer (WL-174, from the security audit).** CONTRIBUTING.md invites them, and the
+  hooks run from the working tree: a checked-out branch would run its own guard as the owner. So it is read as a diff, its tests run
+  on GitHub, and the guard asks before a checkout, a fetch of its branch or a merge. A question, not a block: the owner may want it.
+- **1.0.0 is published before its last checks (WL-174).** The epic wants the released app checked, in the Store's version also, and only a
+  release gets there. The epic stays in progress until then; whatever turns up goes into 1.0.1.
+
 ## 2027-01-01
 
 - **"The project comes up on a clean computer" is rule 20, not a section beside the rules like the private copy.** The owner calls it a

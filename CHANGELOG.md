@@ -2,9 +2,35 @@
 
 All notable changes to wholagged are listed here, newest first.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/) (0.x until the 1.0 release).
+[Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.0.0] - 2027-01-02
+
+The first full version: Dota 2, CS2 and Deadlock, seven checks from your router to Valve's relays, a verdict that tells your home
+network, your provider and Valve apart, in Armenian, Russian and English, on Windows, macOS and Linux.
+
+### Added
+- The Microsoft Store page has a wide picture at the top, the app's icon on the window's background. (WL-174)
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to help, with the rules for the code. A pull request agrees to the
+  [Contributor License Agreement](CLA.md): your work stays yours, and it may also be
+  a part of wholagged's commercial licenses. (WL-174)
+
+### Changed
+- The app icon has the orange of the window's main button: in the window, in Start, on the taskbar, in the Store and on the
+  website. (WL-174)
+- On a Mac, the window's title bar and the "Save as" window are dark, like the rest of the app. (WL-174)
+- For contributors: the window's tests run on macOS too, for every pull request. (WL-174)
+
+### Security
+- For contributors: the hook that checks the coding agents' commands asks before someone else's pull request is checked out or
+  merged, and the rules say how one is read. (WL-174)
+
+### Fixed
+- On a Mac, the window could freeze for good as soon as it opened, seen on an Intel one with macOS 26: Qt, which draws the window,
+  waited for an icon the system never sent. The app doesn't let it ask any more. The window now works on macOS 15 and 26, on
+  Apple Silicon and on Intel. (WL-174)
 
 ## [0.18.3] - 2027-01-01
 
@@ -1307,7 +1333,8 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
-[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.3...HEAD
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.3...v1.0.0
 [0.18.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.1...v0.18.2
 [0.18.1]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.0...v0.18.1

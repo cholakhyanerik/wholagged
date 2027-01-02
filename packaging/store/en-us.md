@@ -3,7 +3,8 @@
 The listing for Partner Center → wholagged → Store listings → English: each block is the text of the field its
 heading names. A release that changes the app sends them itself (`store.yml`, job `submit`): every text that differs
 from the Store's, the screenshots with their captions, and the Store logos from this folder: `PosterArt-1440x2160.png`
-(poster art), `BoxArt-2160x2160.png` (1:1 box art) and `AppTileIcon-300.png` (1:1 app tile icon), which
+(poster art), `BoxArt-2160x2160.png` (1:1 box art), `AppTileIcon-300.png` (1:1 app tile icon) and
+`HeroArt-3840x2160.png` (16:9 super hero art, at the top of the Store's page), which
 `packaging/icon/make_icons.py` makes. Change a text or an image here, never in Partner Center: the next such release
 would put this one back.
 
@@ -37,12 +38,10 @@ Free for noncommercial use. Dota 2, Counter-Strike 2, Deadlock and Steam are nam
 ## What's new in this version
 
 ```text
-New: the app remembers the language and the game you picked, and opens with them. Both are kept on your PC only.
-New: "Save report" writes the report to a text file, next to "Copy report".
-New: keyboard shortcuts. Enter starts the check, Ctrl+Shift+C copies the report. Screen readers now read each check and each number as one line.
-New: while a check runs, the window shows how many seconds have passed.
-New: "About" at the top of the window: the version, the license and the open-source parts inside.
-New: in the terminal, wholagged-cli --help and --version. Started with Win+R, its window now waits for Enter before it closes.
+wholagged 1.0: everything planned for the first full version is here.
+It checks Dota 2, Counter-Strike 2 and Deadlock, from your router to Valve's game relays, and says whose side the problem is on and what to try, in Armenian, Russian and English.
+New: the app icon has the orange of the window's main button now, in the window, in Start and on the taskbar.
+Your language, your game and the way the checks work stay as they were.
 ```
 
 ## Short description

@@ -3,7 +3,8 @@
 The listing for Partner Center → wholagged → Store listings → Armenian: each block is the text of the field its
 heading names. A release that changes the app sends them itself (`store.yml`, job `submit`): every text that differs
 from the Store's, the screenshots with their captions, and the Store logos from this folder: `PosterArt-1440x2160.png`
-(poster art), `BoxArt-2160x2160.png` (1:1 box art) and `AppTileIcon-300.png` (1:1 app tile icon), which
+(poster art), `BoxArt-2160x2160.png` (1:1 box art), `AppTileIcon-300.png` (1:1 app tile icon) and
+`HeroArt-3840x2160.png` (16:9 super hero art, at the top of the Store's page), which
 `packaging/icon/make_icons.py` makes. Change a text or an image here, never in Partner Center: the next such release
 would put this one back.
 
@@ -23,7 +24,7 @@ Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա։ Count
 
 Հետո հստակ եզրակացությունն ասում է, թե ում կողմից է խնդիրը (քո, provider-ի, Valve-ի, թե համակարգչի և Steam client-ի), և առաջարկում է քայլեր, որոնք կարող ես փորձել. վերագործարկիր router-ը, փոխիր DNS-ը, Windows Firewall-ում թույլատրիր խաղը, փորձիր հեռախոսի hotspot-ով, ստուգիր խաղի ֆայլերը։
 
-Պետք է զանգե՞ս provider-ին։ «Պատճենել report-ը» կոճակը բոլոր արդյունքները պատճենում է clipboard-ում որպես պարզ text, իսկ «Պահպանել report-ը» կոճակը դրանք գրում է տեքստային ֆայլում, որը կարող ես անմիջապես ուղարկել provider-ի support-ին որպես ապացույց։
+Պետք է զանգե՞ս provider-ին։ «Պատճենել report-ը» կոճակը բոլոր արդյունքները պատճենում է clipboard-ում որպես պարզ տեքստ, իսկ «Պահպանել report-ը» կոճակը դրանք գրում է տեքստային ֆայլում, որը կարող ես անմիջապես ուղարկել provider-ի support-ին որպես ապացույց։
 
 • Հայերեն, ռուսերեն և անգլերեն. լեզուն ընտրվում է ըստ քո Windows-ի լեզվի կարգավորումների, և այն կարող ես փոխել ցանկացած պահի
 • Հիշում է քո ընտրած լեզուն և խաղը՝ միայն քո համակարգչում
@@ -37,12 +38,10 @@ Dota 2-ը կախվե՞լ է «Searching for Game Coordinator»-ի վրա։ Count
 ## What's new in this version
 
 ```text
-Նոր. app-ը հիշում է քո ընտրած լեզուն և խաղը ու բացվում է դրանցով։ Երկուսն էլ պահվում են միայն քո համակարգչում։
-Նոր. «Պահպանել report-ը» կոճակը, որը «Պատճենել report-ը» կոճակի կողքին է, report-ը գրում է տեքստային ֆայլում։
-Նոր. արագ ստեղներ։ Enter-ը սկսում է ստուգումը, Ctrl+Shift+C-ն պատճենում է report-ը։ Screen reader-ներն այժմ ամեն ստուգումը և ամեն թիվը կարդում են որպես մեկ տող։
-Նոր. ստուգման ընթացքում պատուհանը ցույց է տալիս, թե քանի վայրկյան է անցել։
-Նոր. պատուհանի վերևում հայտնվել է «Ծրագրի մասին» կոճակը. այնտեղ կտեսնես տարբերակը, լիցենզիան և app-ի open-source բաղադրիչները։
-Նոր. terminal-ում կարող ես գրել wholagged-cli --help և --version։ Իսկ Win+R-ով գործարկելիս դրա պատուհանն այժմ փակվելուց առաջ սպասում է, որ սեղմես Enter։
+wholagged 1.0-ում կա այն ամենը, ինչ պլանավորված էր առաջին լիարժեք տարբերակի համար։
+Այն ստուգում է Dota 2-ի, Counter-Strike 2-ի և Deadlock-ի կապը՝ քո router-ից մինչև Valve-ի խաղային relay-ները, և ասում է, թե ում կողմից է խնդիրը և ինչ կարող ես փորձել։ Հասանելի է հայերեն, ռուսերեն և անգլերեն։
+Նոր. app-ի icon-ն այժմ ունի պատուհանի գլխավոր կոճակի նարնջագույնը՝ պատուհանում, Start menu-ում և taskbar-ում։
+Քո ընտրած լեզուն և խաղը մնում են նույնը, և ստուգումներն աշխատում են այնպես, ինչպես նախկինում։
 ```
 
 ## Short description
@@ -60,9 +59,9 @@ One feature per line.
 Յոթ ցանցային ստուգում 10–20 վայրկյանում՝ քո router-ից մինչև Valve-ի խաղային relay-ները
 Հստակ եզրակացություն. քո տնային ցանցը, provider-ը, Valve-ի սերվերները կամ համակարգիչը և Steam client-ը
 Տարբերում է Wi-Fi-ի կամ router-ի խնդիրը provider-ի խնդրից, երբ քո router-ը պատասխանում է ping-ին
-Ping, packet loss և jitter Valve-ի ամենամոտ խաղային relay-ներին
+Ping, packet loss և jitter մինչև Valve-ի ամենամոտ խաղային relay-ները
 Գործնական քայլեր ամեն եզրակացության համար. router, DNS, firewall, հեռախոսի hotspot, խաղի ֆայլեր
-«Պատճենել report-ը» և «Պահպանել report-ը». բոլոր արդյունքները որպես պարզ text՝ provider-ի support-ին ուղարկելու համար
+«Պատճենել report-ը» և «Պահպանել report-ը». բոլոր արդյունքները որպես պարզ տեքստ՝ provider-ի support-ին ուղարկելու համար
 Հայերեն, ռուսերեն և անգլերեն. լեզուն կարող ես փոխել ցանկացած պահի
 Admin իրավունք և account պետք չեն, ոչ մի տվյալ չի հավաքվում
 Կա նաև terminal-ի տարբերակ՝ wholagged-cli
