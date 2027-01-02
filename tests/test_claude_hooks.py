@@ -2074,13 +2074,14 @@ def test_an_ask_inside_quotes_and_a_crash_elsewhere_ask_together(monkeypatch):
 
 
 def test_long_heredoc_and_substitution_input_is_judged_in_time():
-    with in_time():
+    # up to 240 kB, 2 s here and 14 s on GitHub's busy Intel Mac; twice the length takes twice the time
+    with in_time(25):
         assert blocked("cat <<a\n" * 20_000 + "git push -f")  # each `<<a` scanned to the end: quadratic, past 30 s
-    with in_time():
+    with in_time(25):
         assert blocked("echo " + '"$(a)" ' * 40_000 + "; git push -f")
-    with in_time():
+    with in_time(25):
         assert blocked('echo "$(echo "$(' + "x <<a\n" * 16_000 + 'git push -f)")"')  # each level read once
-    with in_time():
+    with in_time(25):
         assert blocked('@"\n' * 20_000 + "git push --force", powershell=True)
 
 
