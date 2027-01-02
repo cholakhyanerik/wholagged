@@ -1,4 +1,4 @@
-# One-off (WL-174): the window with the keyboard focus on several Macs. The branch is deleted afterwards.
+# One-off (WL-174): the window's tests on Macs, offscreen and on the real screen. The branch is deleted afterwards.
 name: Mac trial
 on:
   push:
@@ -10,7 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15, macos-15-intel, macos-26-intel]
+        os: [macos-latest, macos-15]
+        code: [old, new]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -23,16 +24,21 @@ jobs:
           require-checksums: true
           enable-cache: false
       - run: uv sync --locked
+      - if: matrix.code == 'new'
+        run: cp gui_new.py src/wholagged/gui.py
       - run: |
           source .venv/bin/activate
-          mkdir out; uname -m; sw_vers -productVersion
-          python mac_trial.py tiny out en 2>&1 || echo "tiny: exit $?"
-          python mac_trial.py ours out en 2>&1 || echo "ours en: exit $?"
-          python mac_trial.py ours out hy 2>&1 || echo "ours hy: exit $?"
-      - run: |
-          perl -e 'alarm 150; exec @ARGV' .venv/bin/python -m pytest tests/test_gui.py -q 2>&1 | tail -40
-        if: always()
-      - if: always()
+          mkdir out; sw_vers -productVersion
+          python mac_fonts.py offscreen; python mac_fonts.py cocoa
+          echo "== offscreen"
+          perl -e 'alarm 120; exec @ARGV' python -m pytest tests/test_gui.py -q --tb=line -rf --color=no 2>&1 | grep -v '^\.' | cut -c1-600 | tail -40 || true
+          echo "== the real screen"
+          TRIAL_PLATFORM=cocoa perl -e 'alarm 170; exec @ARGV' python -m pytest tests/test_gui.py -n0 -q --tb=line -rf --color=no 2>&1 | grep -v '^\.' | cut -c1-600 | tail -50 || true
+      - if: matrix.code == 'new'
+        run: |
+          source .venv/bin/activate
+          python mac_trial.py ours out ru 2>&1 || echo "ours ru: exit $?"
+      - if: matrix.code == 'new'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac-${{ matrix.os }}
