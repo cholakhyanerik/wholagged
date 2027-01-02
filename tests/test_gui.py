@@ -24,8 +24,6 @@ from types import SimpleNamespace
 
 import pytest
 
-if sys.platform == "darwin":  # GitHub's Mac freezes in any Qt window that gets the focus (gui.md, WL-174)
-    pytest.skip("the window isn't tested on a Mac yet", allow_module_level=True)
 if "CI" not in os.environ:  # a Linux without Qt's system libraries (tests.md); CI installs them, so there it must fail
     pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
 
