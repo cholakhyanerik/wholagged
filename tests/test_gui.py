@@ -53,8 +53,8 @@ REAL_SETTINGS = gui._settings
 @pytest.fixture(scope="module")
 def qapp():
     # The platform as an argument, not QT_QPA_PLATFORM: the environment of the other tests stays as it was.
-    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["pytest", "-platform", os.environ.get("TRIAL_PLATFORM", "offscreen")])
-    if sys.platform == "darwin":
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["pytest", "-platform", "offscreen"])
+    if sys.platform == "darwin":  # offscreen Qt counts 96 points to the inch on a Mac too, not its screen's 72
         gui.FONT_SCALE = 1.0
     font, style = app.font(), app.styleSheet()
     # On Windows the offscreen platform has no fonts. Only the window's own are loaded, not the whole folder
@@ -1833,7 +1833,16 @@ def test_title_bar_stays_light_where_windows_cannot_make_it_dark(window, monkeyp
     assert len(loads) == 1
 
 
-def test_title_bar_is_left_alone_off_windows(window, monkeypatch):
+def test_a_macs_title_bar_is_dark_too(window, monkeypatch):
+    asked = []
+    loads = _fake_dwmapi(monkeypatch, AssertionError("loaded"))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(gui.QGuiApplication, "styleHints", lambda: SimpleNamespace(setColorScheme=asked.append))
+    gui._dark_title_bar(window)
+    assert asked == [Qt.ColorScheme.Dark] and loads == []
+
+
+def test_title_bar_is_left_alone_on_linux(window, monkeypatch):
     loads = _fake_dwmapi(monkeypatch, AssertionError("loaded"))
     monkeypatch.setattr(sys, "platform", "linux")
     gui._dark_title_bar(window)
