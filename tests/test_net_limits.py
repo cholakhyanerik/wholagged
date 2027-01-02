@@ -335,7 +335,9 @@ def test_within_hands_on_the_result_and_the_error():
 
 
 def test_calls_that_never_end_cannot_pile_up(monkeypatch):
-    monkeypatch.setattr(checks, "MAX_BOUNDED_CALLS", len(_bounded_threads()) + 3)
+    for thread in _bounded_threads():  # an earlier test's: one that ended meanwhile would make room for a fourth (WL-174)
+        thread.join(10)
+    monkeypatch.setattr(checks, "MAX_BOUNDED_CALLS", 3)
     release = threading.Event()
     started = []
 
@@ -347,7 +349,7 @@ def test_calls_that_never_end_cannot_pile_up(monkeypatch):
         for _ in range(10):
             with pytest.raises(TimeoutError):
                 checks._within(0.01, stuck)
-        assert len(started) <= 3
+        assert len(_bounded_threads()) == 3 >= len(started)
     finally:
         release.set()
 
