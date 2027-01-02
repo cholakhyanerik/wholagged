@@ -54,6 +54,8 @@ REAL_SETTINGS = gui._settings
 def qapp():
     # The platform as an argument, not QT_QPA_PLATFORM: the environment of the other tests stays as it was.
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(["pytest", "-platform", os.environ.get("TRIAL_PLATFORM", "offscreen")])
+    if sys.platform == "darwin":
+        gui.FONT_SCALE = 1.0
     font, style = app.font(), app.styleSheet()
     # On Windows the offscreen platform has no fonts. Only the window's own are loaded, not the whole folder
     # (QT_QPA_FONTDIR); one this Windows doesn't have is skipped. On Linux it uses the system's.
