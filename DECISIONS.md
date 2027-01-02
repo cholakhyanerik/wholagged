@@ -35,6 +35,14 @@ Each entry: the decision, then why. Revisit an entry by adding a new one; don't 
   on GitHub, and the guard asks before a checkout, a fetch of its branch or a merge. A question, not a block: the owner may want it.
 - **1.0.0 is published before its last checks (WL-174).** The epic wants the released app checked, in the Store's version also, and only a
   release gets there. The epic stays in progress until then; whatever turns up goes into 1.0.1.
+- **The released app passed them (WL-174).** From PyPI: the terminal on Windows, Linux and two Macs, in three languages and games, and
+  the window on Linux and the Macs. From the Store, updated from 0.18.0: Russian and CS2, picked before the update, were still chosen; a
+  check ran to its verdict; *About* opened the folder with the 45 license files; `wholagged-cli` started as Win+R does waited for
+  Enter. One thing stays open: right after the update, the first press on the license button opened nothing within four seconds.
+  Six more presses did at once, so the cause isn't known and nothing was changed.
+- **1.0.1 is for the README alone (WL-174).** PyPI shows the README of the newest upload, and 1.0.0's names one Linux package of seven.
+- **The board is empty after 1.0 (WL-174).** What is next, the paid monitoring by the README's roadmap, is a milestone of its own: the
+  session that takes it writes its goal with fresh eyes.
 
 ## 2027-01-01
 

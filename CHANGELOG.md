@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.1] - 2027-01-02
+
+Nothing changes in the app.
+
 ### Fixed
 - README: on a minimal Linux with X11 the window needs more system packages than the one named. The command installs all of them
   now. (WL-174)
@@ -1337,7 +1341,8 @@ all, the English and Russian translations, and the language picked from your com
   with practical advice, a copyable report, a PySide6 window and a `--cli` mode. Armenian interface.
 - License: PolyForm Noncommercial 1.0.0.
 
-[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/cholakhyanerik/wholagged/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/cholakhyanerik/wholagged/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.3...v1.0.0
 [0.18.3]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.2...v0.18.3
 [0.18.2]: https://github.com/cholakhyanerik/wholagged/compare/v0.18.1...v0.18.2

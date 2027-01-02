@@ -125,6 +125,8 @@ description: "The Microsoft Store: the listing's fields and limits, how a releas
     `PackageFullName`), then re-run the failed job while the `msix` artifact lasts (`retention-days: 3`); after that
     only a new patch release sends it. Two app releases within a day are best made one: the later one then reaches
     the Store by itself.
+  - 1.0.0 was certified within minutes (2027-01-02). `winget upgrade` finds the new version on a PC only later; `winget install --id
+    9PLC0R4HZM6S -s msstore --force` updates at once and keeps the app's settings (WL-174).
   - Partner Center doesn't show an API submission's changes before it is committed, and one edited in Partner
     Center can no longer be committed through the API: never touch a pending submission by hand.
   - The Store API's app is the Store ID; its token comes from Entra ID (memory and DECISIONS 2026-12-20 hold the

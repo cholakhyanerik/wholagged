@@ -14,8 +14,7 @@ pointers (rule 17). Details are in `.claude/rules/`: **before changing a file, r
 - **Platforms:** Windows 10/11, macOS and Linux: the same checks and verdict, advice written for each system.
 - **Where players get it:** the Microsoft Store on Windows (rule 18), PyPI (`uvx wholagged`) everywhere; what changes on Windows goes to both.
 - **Names:** product, repo, package and command are `wholagged`; `dota-netcheck` is a deprecated alias that keeps working. In code: `APP_NAME`.
-- **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. Other people's work is merged only with
-  the [CLA](CLA.md) agreed to in the pull request ([CONTRIBUTING.md](CONTRIBUTING.md)).
+- **License:** PolyForm Noncommercial 1.0.0. The repo is **public**. Others' pull requests need the [CLA](CLA.md) (`docs.md`).
 - **Status:** v1.0.x, released 2027-01-02. What comes next is in [TASKS.md](TASKS.md).
 
 ## Architecture
@@ -68,17 +67,14 @@ uv run ruff check; uv run ty check   # lint (default + security rules); types
 uv add <pkg> / uv add --dev <pkg>    # dependencies: never hand-edit the lists in pyproject.toml
 uv tree --outdated --depth 1 --all-groups   # what is behind;  uv audit  # known vulnerabilities
 uv version --bump patch|minor        # then the same __version__ (__init__.py) and alias version
-uv run --no-project python .claude/skills/cleanup/cleanup.py   # remove junk
 uv run --no-project python .claude/hooks/post_edit_lint.py --sync CLAUDE.md   # copy it to the other two by hand
 uv run python packaging/icon/make_icons.py   # after changing packaging/icon/wholagged.svg; commit what it writes
 uv run python packaging/store/make_screenshots.py   # Windows; after a UI or text change; commit what it writes
 ```
-The Windows build and the MSIX: `windows-build.md`. The website's deploy: `web.md`.
 
 ## The owner's rules (always follow)
 
-They are for the owner's own sessions. In a contributor's fork or clone (no right to push here), [CONTRIBUTING.md](CONTRIBUTING.md)
-replaces rules 5, 7, 8 and 12, `finish-task` and the private copy: no version, tag or release, only a pull request.
+In a contributor's fork, [CONTRIBUTING.md](CONTRIBUTING.md) replaces 5, 7, 8, 12, `finish-task` and the private copy: no version, tag or release.
 
 1. **Python version = system Python.** `.python-version` and `requires-python` match the newest stable
    CPython on the system; upgrade together with it (`update-deps`). The session check reports a mismatch.

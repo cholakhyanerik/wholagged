@@ -12,51 +12,28 @@ of **To Do** is the priority order.
 
 **Format:** `### WL-<id> · <title>`, then `priority · area · depends on · replaces` (the ids of the old small cards, which
 DECISIONS.md and CHANGELOG.md still name), then **Goal**, **To do** and **Done when**.
-Priority: `P1` 1.0 can't ship without it, `P2` should be in 1.0, `P3` nice to have.
+Priority: `P1` the milestone can't ship without it, `P2` should be in it, `P3` nice to have.
 
-## Milestone v1.0: wholagged 1.0 on the Microsoft Store
+## Milestone
 
-Definition of done:
-- the app, the package and the command are called **wholagged**;
-- the UI, the verdicts and the report are available in **Armenian, Russian and English**, picked from
-  the OS and switchable;
-- it tells a **Wi-Fi / router** problem apart from a **provider** problem (gateway ping);
-- it covers **Dota 2, CS2 and Deadlock**;
-- it runs on Windows 10/11, and on macOS/Linux with native ping and per-platform advice;
-- CI runs on every code push (cheaply) and is green on Windows and Linux;
-- it is published on the **Microsoft Store** with an AM/RU/EN listing and a privacy policy page.
+**v1.0 is out** (2027-01-02, WL-174): on the Microsoft Store and PyPI, in three languages, for three games and three systems. No
+milestone is open. The session that takes the next epic from *Later* opens one here and writes its definition of done.
 
 ---
 
 ## In Progress
 
-### WL-174 · The 1.0 release
-`P1` · Store, docs · depends on: — · replaces WL-94, WL-122, WL-143
-
-**Goal.** wholagged 1.0 is on the Microsoft Store and PyPI, looks finished, and is ready for other people's contributions.
-
-**To do**
-- [x] the app icon in the window's orange (gradient `#ff7a4d` → `#e5482f`) everywhere at once: `wholagged.svg`,
-      `make_icons.py`, `test_icons.py`, the Store's logos
-- [x] a 16:9 hero image for the Store from the same icon, without text (`PromotionalArt16x9` in `submit.py`)
-- [x] CONTRIBUTING.md: the rules (uv, tests, `ruff`, `ty`, languages; the setup is README's "Clean computer", linked) and a CLA, so
-      commercial licenses can still be sold; a checkbox in the PR template
-- [x] the window opened with the keyboard focus on a healthy Mac, and the README's known issue about it gone
-- [ ] every point of the milestone's definition of done above checked in the released app, not only in the tests, and in the
-      Store's app also: the remembered choices after an update, *About* → the license texts, `wholagged-cli` from Win+R
-
-**Done when**
-- [ ] 1.0.0 is on PyPI and certified in the Store, with new texts and screenshots in three languages
+_Nothing in progress._
 
 ---
 
 ## To Do
 
-_Nothing planned yet: the next epic comes from Later._
+_Empty: the next epic is the top idea of Later._
 
 ---
 
-## Later (after v1.0)
+## Later
 
 Ideas that become epics when they are pulled into a milestone.
 
