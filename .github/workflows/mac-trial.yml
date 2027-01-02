@@ -21,16 +21,16 @@ jobs:
           missing() { ldd "$plugin" "$dir"/../../lib/libQt6XcbQpa.so.6 "$dir"/../../lib/libQt6Gui.so.6 | grep "not found" | sort -u; }
           echo "== missing on the bare image"; missing
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 2>&1 | grep -E "^(Setting up|E:)"
+          sudo apt-get install -y -qq libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0 libegl1 2>&1 | grep -E "^(Setting up|E:)" || true
           echo "== after the full set"; missing
-          sudo apt-get install -y -qq xvfb imagemagick xdotool 2>&1 | grep -E "^E:"
+          sudo apt-get install -y -qq xvfb imagemagick xdotool 2>&1 | grep -E "^E:" || true
           mkdir out; Xvfb :9 -screen 0 1400x950x24 > /dev/null 2>&1 & sleep 2
           export DISPLAY=:9
           for pair in "ru cs2" "hy dota2"; do set -- $pair
             uvx wholagged@1.0.0 --lang $1 --game $2 & app=$!; sleep 7
-            xdotool search --name wholagged windowfocus 2>/dev/null; xdotool key Return; sleep 14
+            xdotool search --name wholagged windowfocus 2>/dev/null || true; xdotool key Return || true; sleep 14
             import -window root out/window-$1.png || magick import -window root out/window-$1.png
-            kill $app; pkill -x wholagged; sleep 1
+            kill $app || true; pkill -x wholagged || true; sleep 1
           done; ls -la out
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
