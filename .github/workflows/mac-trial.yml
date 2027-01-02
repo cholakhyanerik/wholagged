@@ -1,41 +1,41 @@
-# One-off (WL-174): the window without Qt's question about the icon. The branch is deleted afterwards.
-name: Mac trial
+# One-off (WL-174): 1.0.0 from PyPI, as a player starts it. The branch isn't merged.
+name: Released app
 on:
   push:
     branches: [wl-174-mac-trial]
 permissions:
   contents: read
-concurrency:
-  group: mac-trial
-  cancel-in-progress: true
 jobs:
-  mac:
+  released:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26-intel, macos-15-intel, macos-latest, macos-15]
+        os: [ubuntu-latest, macos-latest, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: latest-known
           require-checksums: true
           enable-cache: false
-      - run: uv sync --locked || uv sync --locked
+      - run: uvx wholagged@1.0.0 --version && uvx dota-netcheck@1.0.0 --version && uvx wholagged@1.0.0 --lang hy --help
       - run: |
-          source .venv/bin/activate
-          mkdir out; sw_vers -productVersion; uname -m
-          python mac_trial.py ours out ru 2>&1 || echo "ours ru: exit $?"
-          python mac_trial.py ours out en 2>&1 || echo "ours en: exit $?"
-      - run: |
-          perl -e 'alarm 150; exec @ARGV' .venv/bin/python -m pytest tests/test_gui.py -q --tb=short --color=no 2>&1 | grep -E "^(FAILED|[0-9]+ (failed|passed)|_____|E  )" | cut -c1-260 | head -60
+          mkdir out
+          uvx wholagged@1.0.0 --cli --lang en > out/dota-en.txt 2>&1 & uvx wholagged@1.0.0 --cli --lang ru --game cs2 > out/cs2-ru.txt 2>&1 &
+          uvx wholagged@1.0.0 --cli --lang hy --game deadlock --screen lag > out/deadlock-hy.txt 2>&1 & wait
+          cat out/dota-en.txt; head -8 out/cs2-ru.txt; grep -A12 "====" out/cs2-ru.txt; grep -A12 "====" out/deadlock-hy.txt
+      - if: runner.os == 'macOS'
+        run: |
+          uvx wholagged@1.0.0 --lang ru --game cs2 & sleep 14; screencapture -x out/window.png; pkill -f 'wholagged' ; ls -la out
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxcb-cursor0 xvfb imagemagick libegl1 > /dev/null 2>&1 || true
+          Xvfb :9 -screen 0 1400x900x24 > /dev/null 2>&1 & sleep 1
+          DISPLAY=:9 uvx wholagged@1.0.0 --lang ru --game cs2 & sleep 8; DISPLAY=:9 import -window root out/window.png; pkill -f wholagged; ls -la out
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mac-${{ matrix.os }}
+          name: released-${{ matrix.os }}
           path: out
           retention-days: 1
