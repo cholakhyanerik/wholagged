@@ -10,6 +10,8 @@ import io
 import json
 import os
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -39,6 +41,15 @@ def private_file(tmp_path, monkeypatch):
 def no_git_scans(monkeypatch):
     monkeypatch.setattr(guard, "scan_pending_commit", lambda: None)
     monkeypatch.setattr(guard, "scan_push", lambda: None)
+
+
+@contextmanager
+def in_time(seconds: float = 10) -> Iterator[None]:
+    """One command, judged well within the 30 s the hook has for it: later, the call would run unjudged. Each on its own, as
+    the hook gets them: four in a row under one limit failed on a slow Mac, with none of them slow (WL-174)."""
+    started = guard.time.monotonic()
+    yield
+    assert guard.time.monotonic() - started < seconds
 
 
 def blocked(command: str, powershell: bool = False) -> bool:
@@ -2063,10 +2074,14 @@ def test_an_ask_inside_quotes_and_a_crash_elsewhere_ask_together(monkeypatch):
 
 
 def test_long_heredoc_and_substitution_input_is_judged_in_time():
-    assert blocked("cat <<a\n" * 20_000 + "git push -f")  # each `<<a` scanned to the end: quadratic, past 30 s
-    assert blocked("echo " + '"$(a)" ' * 40_000 + "; git push -f")
-    assert blocked('echo "$(echo "$(' + "x <<a\n" * 16_000 + 'git push -f)")"')  # each level read once
-    assert blocked('@"\n' * 20_000 + "git push --force", powershell=True)
+    with in_time():
+        assert blocked("cat <<a\n" * 20_000 + "git push -f")  # each `<<a` scanned to the end: quadratic, past 30 s
+    with in_time():
+        assert blocked("echo " + '"$(a)" ' * 40_000 + "; git push -f")
+    with in_time():
+        assert blocked('echo "$(echo "$(' + "x <<a\n" * 16_000 + 'git push -f)")"')  # each level read once
+    with in_time():
+        assert blocked('@"\n' * 20_000 + "git push --force", powershell=True)
 
 
 @pytest.mark.usefixtures("no_git_scans")
@@ -2495,10 +2510,10 @@ def test_a_network_path_is_never_opened(monkeypatch):
 
 
 def test_a_long_word_of_dashes_is_judged_in_time():
-    started = guard.time.monotonic()
-    assert blocked("cat " + "-" * 64_000 + "; git push --force")  # `-*[\w.-]+[=:]` took 35 s: past the timeout
-    assert blocked("cat " + "-" * 64_000 + "=x " + "a" * 300 + "*/" * 2000 + "; git push --force")
-    assert guard.time.monotonic() - started < 5
+    with in_time(5):  # `-*[\w.-]+[=:]` took 35 s: past the timeout
+        assert blocked("cat " + "-" * 64_000 + "; git push --force")
+    with in_time(5):
+        assert blocked("cat " + "-" * 64_000 + "=x " + "a" * 300 + "*/" * 2000 + "; git push --force")
 
 
 @pytest.mark.usefixtures("no_git_scans")
@@ -2506,13 +2521,15 @@ def test_crafted_wildcards_and_braces_are_judged_in_time(tmp_path):
     for i in range(2000):
         (tmp_path / f"f{i}.txt").write_bytes(b"")
     folder = tmp_path.as_posix()
-    started = guard.time.monotonic()
     stars = "{" + ",".join(["*"] * 64) + "}"
-    assert outcome(f"true {folder}/{stars} " * 30 + "; git push --force origin main") != "allow"  # 31.6 s (audit)
-    assert outcome(f"true {folder}/* " * 2000 + "; git push --force origin main") != "allow"  # 32 s
-    assert blocked("true {" + "," * 75_000 + " ; git push --force origin main")  # `BRACE_LIST` was n²: 36.7 s
-    assert blocked("cat " + ".*/" * 30_000 + "x; git push --force")  # the home-folder join was n²: 11.8 s
-    assert guard.time.monotonic() - started < 10
+    with in_time():
+        assert outcome(f"true {folder}/{stars} " * 30 + "; git push --force origin main") != "allow"  # 31.6 s (audit)
+    with in_time():
+        assert outcome(f"true {folder}/* " * 2000 + "; git push --force origin main") != "allow"  # 32 s
+    with in_time():
+        assert blocked("true {" + "," * 75_000 + " ; git push --force origin main")  # `BRACE_LIST` was n²: 36.7 s
+    with in_time():
+        assert blocked("cat " + ".*/" * 30_000 + "x; git push --force")  # the home-folder join was n²: 11.8 s
 
 
 @pytest.mark.usefixtures("no_git_scans")
@@ -2527,13 +2544,15 @@ def test_the_guard_asks_once_it_runs_out_of_time_but_still_blocks(monkeypatch):
 @pytest.mark.usefixtures("no_git_scans")
 def test_the_second_audits_payloads_are_judged_in_time(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    started = guard.time.monotonic()
-    assert blocked("echo " + "shopt " * 28_000 + "\ngit push --force origin main")  # `DOTGLOB` was n²: 36 s
-    assert blocked("git push --force origin main; cat " + "<<A " * 14_000 + "\n" + "A\n" * 14_000)  # 37 s
+    with in_time():
+        assert blocked("echo " + "shopt " * 28_000 + "\ngit push --force origin main")  # `DOTGLOB` was n²: 36 s
+    with in_time():
+        assert blocked("git push --force origin main; cat " + "<<A " * 14_000 + "\n" + "A\n" * 14_000)  # 37 s
     cds = "".join(f"cd d{i}; " for i in range(15))
-    assert outcome(cds + "cat {1,2,3,4,5,6,7,8}{1,2,3,4,5,6,7,8}/" + ".a*/" * 28_000 + "x; git push --force") == "block"
-    assert outcome("cat " + "a/" * 300 + "x") == "ask"  # past MAX_PATH_PARTS: no path the guard judges
-    assert guard.time.monotonic() - started < 10
+    with in_time():
+        assert outcome(cds + "cat {1,2,3,4,5,6,7,8}{1,2,3,4,5,6,7,8}/" + ".a*/" * 28_000 + "x; git push --force") == "block"
+    with in_time():
+        assert outcome("cat " + "a/" * 300 + "x") == "ask"  # past MAX_PATH_PARTS: no path the guard judges
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Git Bash's `/c/` is the C: drive on Windows only")
@@ -2801,11 +2820,11 @@ def test_the_tools_network_paths_are_never_opened(monkeypatch):
 def test_crafted_globs_are_judged_in_time(tmp_path):
     for i in range(2000):
         (tmp_path / f"f{i}.txt").write_bytes(b"")
-    started = guard.time.monotonic()
     for glob in (",".join(f"a{i}*" for i in range(700)), "{" * 4000, "," * 4000, "*a" * 2000, "*/" * 2000 + "x"):
-        tool_outcome("Grep", pattern="x", path=str(tmp_path), glob=glob)
-    tool_outcome("Read", file_path="a/" * 30_000)
-    assert guard.time.monotonic() - started < 10
+        with in_time():
+            tool_outcome("Grep", pattern="x", path=str(tmp_path), glob=glob)
+    with in_time():
+        tool_outcome("Read", file_path="a/" * 30_000)
 
 
 def test_the_settings_send_the_guard_every_tool_it_judges():
@@ -3214,11 +3233,11 @@ def test_crafted_powershell_is_judged_in_time_and_hides_no_push(name):
 def test_a_long_chain_of_cds_is_cut_off_with_a_question(monkeypatch):
     """700 of them took 50 s, and the push after them would have run (WL-173 audit)."""
     monkeypatch.setattr(guard, "CD_SECONDS", 0.2)
-    started = guard.time.monotonic()
-    assert outcome("cd a; " * 700 + "git push --force") == "block"
-    assert outcome("cd a; " * 700 + "git status") == "ask"
+    with in_time():
+        assert outcome("cd a; " * 700 + "git push --force") == "block"
+    with in_time():
+        assert outcome("cd a; " * 700 + "git status") == "ask"
     assert outcome("cd web; cd ..; git status") == "allow"  # each command starts afresh
-    assert guard.time.monotonic() - started < 10
 
 
 def test_main_blocks_both_in_claude_codes_format(monkeypatch, capsys):

@@ -223,6 +223,9 @@ description: "FakeNet and its knobs, what each test file covers, pytest pitfalls
 ## Pitfalls
 - A test of who gets how much of a time limit replaces the module's `time` with a clock of its own: a real `sleep(0.1)` took
   over 0.15 s on GitHub's Mac and failed one that had always passed (WL-169).
+- A limit on how long something may take is for one call, never for several in a row (`in_time()` in `test_claude_hooks.py`): four of
+  the guard's commands under one limit of 10 s failed on GitHub's Intel Mac, six times slower than here, with none of them slow
+  (WL-174).
 - pytest puts its own `sys.stdout` and `sys.stdin` back between a fixture and the test: replace them inside the test (WL-171: set in
   the fixture, the "redirected" tests passed without testing anything).
 - pytest runs with `-p no:cacheprovider` (no `.pytest_cache`), so `--lf` is not available.
